@@ -456,7 +456,7 @@ const gamedHook = async (m) => {
 /* ===== phrase متيجي عادية anywhere -> voice note (groups + DMs) ===== */
 let MTEGY_BUF = null; try { MTEGY_BUF = fs.readFileSync(new URL('./assets/mtegy.ogg', import.meta.url)); } catch (e) { console.error('[ERIN-ERR] mtegy load', e?.message); }
 const mtegyLast = new Map();
-const MTEGY_RE = /(?:^|\s)[وف]?(?:مت|ت|م)ي?جي\s+عادي[هة]?(?:\s|$)/;
+const MTEGY_RE = /(?:^|\s)(?:[وف]?متي?جي(?=\s|$)|[وف]?تي?جي\s+عادي[هة]?(?=\s|$))/;
 const mtegyHook = async (m) => {
   try {
     if (globalThis.erinOff || m.key?.fromMe || !MTEGY_BUF) return false;
