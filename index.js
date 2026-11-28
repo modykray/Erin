@@ -1,3 +1,4 @@
+import "./lib/web.js";
 import { Client } from 'meowsab';
 import { group, access } from "./system/control.js";
 import UltraDB from "./system/UltraDB.js";

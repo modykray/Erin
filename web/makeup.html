@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Glam Girl — لعبة ميكب وتلبيس</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:linear-gradient(135deg,#ffe5f1,#e9ddff);color:#43233f}
+.app{max-width:1050px;margin:auto;padding:18px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
+h1{margin:0;font-size:28px}.score{background:#fff;border-radius:18px;padding:10px 16px;font-weight:800;box-shadow:0 8px 25px #8f5b8822}
+.game{display:grid;grid-template-columns:1fr 1.35fr;gap:16px}.panel,.stage{background:#ffffffd9;border:1px solid #fff;border-radius:28px;box-shadow:0 12px 35px #8d4d7820;backdrop-filter:blur(10px)}
+.panel{padding:16px}.tabs{display:flex;gap:8px;overflow:auto;margin-bottom:12px}.tab{border:0;background:#f7eaf4;border-radius:14px;padding:10px 14px;font-weight:800;cursor:pointer}.tab.active{background:#d85b9c;color:white}
+.items{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}.item{border:2px solid transparent;background:#fff7fb;border-radius:17px;padding:9px;cursor:pointer;min-height:82px;font-size:28px}.item:hover{transform:translateY(-2px)}.item.selected{border-color:#d85b9c;background:#ffe5f2}.label{font-size:12px;font-weight:700;display:block;margin-top:4px}
+.stage{min-height:610px;position:relative;overflow:hidden;background:radial-gradient(circle at 50% 20%,#fff 0 8%,transparent 9%),linear-gradient(#fce5f2 0 72%,#d8b9a4 72%)}
+.mirror{position:absolute;inset:20px 25px 85px;border-radius:160px 160px 35px 35px;background:linear-gradient(135deg,#fff8fc,#ead9ef);border:8px solid #f5d0e3;overflow:hidden}
+.avatar{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);width:260px;height:410px}
+.head{position:absolute;left:50%;top:20px;transform:translateX(-50%);width:130px;height:150px;border-radius:48% 48% 46% 46%;background:#f3b28f;z-index:4;box-shadow:inset 0 -5px #d99576}
+.hair{position:absolute;left:50%;top:5px;transform:translateX(-50%);width:166px;height:195px;border-radius:52% 52% 40% 40%;background:#4b2c29;z-index:5}.hair:after{content:"";position:absolute;left:8px;right:8px;bottom:-25px;height:80px;border-radius:40%;background:#4b2c29}
+.face{position:absolute;inset:0}.eye{position:absolute;top:82px;width:12px;height:7px;border-radius:50%;background:#43233f}.eye.l{left:39px}.eye.r{right:39px}.nose{position:absolute;top:98px;left:60px;width:10px;height:16px;border-left:2px solid #c7816a;border-radius:50%}.mouth{position:absolute;top:120px;left:51px;width:28px;height:12px;border-bottom:4px solid #a83d67;border-radius:50%}
+.body{position:absolute;top:164px;left:40px;width:180px;height:225px;border-radius:80px 80px 20px 20px;background:#f1b8d5;z-index:2}.neck{position:absolute;top:145px;left:111px;width:38px;height:42px;background:#f3b28f;z-index:3}
+.ear{position:absolute;top:78px;width:22px;height:35px;border-radius:50%;background:#edaa87;z-index:3}.ear.l{left:55px}.ear.r{right:55px}
+.overlay{position:absolute;inset:0;z-index:8;pointer-events:none}.lip{position:absolute;top:117px;left:50%;transform:translateX(-50%);width:30px;height:14px;border-radius:50%;background:#c93573;opacity:0}.blush{position:absolute;top:103px;width:30px;height:18px;border-radius:50%;background:#f06c93;opacity:0;filter:blur(3px)}.blush.l{left:34px}.blush.r{right:34px}
+.accessory{position:absolute;left:50%;transform:translateX(-50%);z-index:10;top:-8px;font-size:70px;white-space:nowrap}.outfit{position:absolute;inset:0;z-index:7;text-align:center;font-size:115px;padding-top:180px}
+.bottom{position:absolute;bottom:15px;left:0;right:0;text-align:center}.random,.reset{border:0;border-radius:15px;padding:12px 18px;font-weight:900;cursor:pointer;margin:4px}.random{background:#d85b9c;color:white}.reset{background:#fff}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#43233f;color:white;padding:12px 18px;border-radius:14px;display:none}
+@media(max-width:800px){.game{grid-template-columns:1fr}.stage{min-height:540px}.mirror{inset:12px 12px 80px}.avatar{transform:translate(-50%,-50%) scale(.88)}}
+</style>
+</head>
+<body>
+<div class="app">
+ <div class="top"><h1>💄 Glam Girl</h1><div class="score">✨ الستايل: <span id="score">0</span>/100</div></div>
+ <div class="game">
+  <section class="panel">
+   <div class="tabs">
+    <button class="tab active" data-cat="makeup">💄 ميكب</button>
+    <button class="tab" data-cat="hair">💇‍♀️ شعر</button>
+    <button class="tab" data-cat="outfit">👗 لبس</button>
+    <button class="tab" data-cat="accessory">💎 إكسسوارات</button>
+   </div>
+   <div id="items" class="items"></div>
+  </section>
+  <section class="stage">
+   <div class="mirror">
+    <div class="avatar">
+      <div class="hair" id="hair"></div>
+      <div class="ear l"></div><div class="ear r"></div>
+      <div class="body" id="body"></div><div class="neck"></div>
+      <div class="head"><div class="face"><span class="eye l"></span><span class="eye r"></span><span class="nose"></span><span class="mouth"></span></div><div class="blush l" id="blushL"></div><div class="blush r" id="blushR"></div><div class="lip" id="lip"></div></div>
+      <div class="overlay"><div class="accessory" id="accessory"></div><div class="outfit" id="outfit"></div></div>
+    </div>
+   </div>
+   <div class="bottom"><button class="random" onclick="randomLook()">✨ ستايل عشوائي</button><button class="reset" onclick="resetLook()">↺ إعادة</button></div>
+  </section>
+ </div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const data={
+ makeup:[
+  ["💋","روج وردي","pink"],["💄","روج أحمر","red"],["🩷","بلاشر","blush"],["✨","هايلايتر","glow"],["🌸","لوك ناعم","soft"],["🔥","لوك جريء","bold"]
+ ],
+ hair:[
+  ["🖤","شعر أسود","black"],["🤎","شعر بني","brown"],["🌟","شعر ذهبي","gold"],["🍫","شعر شوكولاتة","choco"],["💜","شعر بنفسجي","purple"],["🩷","شعر وردي","rose"]
+ ],
+ outfit:[
+  ["👗","فستان وردي","pinkdress"],["👗","فستان أسود","blackdress"],["👚","كاجوال","casual"],["👘","لوك ملكي","royal"],["🧥","شيك","chic"],["🩱","صيفي","summer"]
+ ],
+ accessory:[
+  ["👑","تاج","crown"],["🕶️","نظارة","glasses"],["💎","ألماسة","diamond"],["🎀","فيونكة","bow"],["🌸","وردة","flower"],["✨","نجوم","stars"]
+]};
+let state={makeup:null,hair:"brown",outfit:"pinkdress",accessory:null};
+const items=document.getElementById("items");
+function render(cat="makeup"){
+ items.innerHTML=data[cat].map((x,i)=>`<button class="item ${state[cat]===x[2]?'selected':''}" onclick="choose('${cat}','${x[2]}')">${x[0]}<span class="label">${x[1]}</span></button>`).join("");
+}
+function choose(cat,val){
+ state[cat]=val; apply(); render(cat); score();
+ showToast("تم اختيار "+data[cat].find(x=>x[2]===val)[1]+" ✨");
+}
+function apply(){
+ const hair=document.getElementById("hair"), outfit=document.getElementById("outfit"), acc=document.getElementById("accessory");
+ const lip=document.getElementById("lip"), b1=document.getElementById("blushL"), b2=document.getElementById("blushR"), body=document.getElementById("body");
+ const hc={black:"#282127",brown:"#4b2c29",gold:"#d4a24c",choco:"#633b27",purple:"#663a78",rose:"#c95b91"}; hair.style.background=hc[state.hair]||hc.brown;
+ const oc={pinkdress:["👗","#eaa5ca"],blackdress:["🖤","#29232c"],casual:["👚","#9bb9e8"],royal:["👑","#b9a0e8"],chic:["🧥","#9b9b9b"],summer:["🩱","#7ac9c2"]};
+ outfit.textContent=oc[state.outfit]?.[0]||"👗"; body.style.background=oc[state.outfit]?.[1]||"#f1b8d5";
+ lip.style.opacity=state.makeup==="pink"||state.makeup==="soft"?.95:state.makeup==="red"||state.makeup==="bold"?.95:0;
+ lip.style.background=state.makeup==="red"||state.makeup==="bold"?"#b52e59":"#d95b91";
+ b1.style.opacity=state.makeup==="blush"||state.makeup==="soft"||state.makeup==="bold"?.65:0;b2.style.opacity=b1.style.opacity;
+ const a={crown:"👑",glasses:"🕶️",diamond:"💎",bow:"🎀",flower:"🌸",stars:"✨"};acc.textContent=a[state.accessory]||"";
+ acc.style.top=state.accessory==="glasses"?"68px":"-8px";acc.style.fontSize=state.accessory==="glasses"?"45px":"70px";
+}
+function score(){let n=0;if(state.makeup)n+=25;if(state.hair)n+=20;if(state.outfit)n+=35;if(state.accessory)n+=20;document.getElementById("score").textContent=n}
+function randomLook(){for(const c of Object.keys(data)){state[c]=data[c][Math.floor(Math.random()*data[c].length)][2]}apply();score();render(document.querySelector(".tab.active").dataset.cat);showToast("عملنالك لوك عشوائي 💖")}
+function resetLook(){state={makeup:null,hair:"brown",outfit:"pinkdress",accessory:null};apply();score();render();showToast("رجعنا اللوك من الأول")}
+function showToast(t){const x=document.getElementById("toast");x.textContent=t;x.style.display="block";clearTimeout(window.tt);window.tt=setTimeout(()=>x.style.display="none",1200)}
+document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));t.classList.add("active");render(t.dataset.cat)});
+render();apply();score();
+</script>
+</body></html>
