@@ -322,6 +322,7 @@ const powerTimer = setInterval(() => {
   cs.beforeHandlers.push(nomentionHook);
   cs.beforeHandlers.push(khazHook);
   cs.beforeHandlers.push(gamedHook);
+  cs.beforeHandlers.push(mtegyHook);
   cs.beforeHandlers.push(async (m) => (globalThis.erinOff ? false : (globalThis.erinStoryHook ? globalThis.erinStoryHook(m) : false)));
   cs.beforeHandlers.unshift(async (m) => (globalThis.erinOff ? false : protectHook(m)));
   // moderation filters run before the admin-only/power gate so they work in every mode
@@ -450,6 +451,24 @@ const gamedHook = async (m) => {
     gamedLast.set(chat, now);
     await client.sock.sendMessage(chat, { audio: GAMED_BUF, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m });
   } catch (e) { console.error('[ERIN-ERR] gamed', e?.message); }
+  return false;
+};
+/* ===== phrase متيجي عادية anywhere -> voice note (groups + DMs) ===== */
+let MTEGY_BUF = null; try { MTEGY_BUF = fs.readFileSync(new URL('./assets/mtegy.ogg', import.meta.url)); } catch (e) { console.error('[ERIN-ERR] mtegy load', e?.message); }
+const mtegyLast = new Map();
+const MTEGY_RE = /(?:^|\s)[وف]?(?:مت|ت|م)ي?جي\s+عادي[هة]?(?:\s|$)/;
+const mtegyHook = async (m) => {
+  try {
+    if (globalThis.erinOff || m.key?.fromMe || !MTEGY_BUF) return false;
+    const chat = m.chat || m.key?.remoteJid || '';
+    if (!chat || chat.endsWith('@broadcast') || chat.endsWith('@newsletter')) return false;
+    const t = normAr(m.text || m.body || '').replace(/[^\p{L}\p{N}]+/gu, ' ');
+    if (!MTEGY_RE.test(t)) return false;
+    const now = Date.now();
+    if (now - (mtegyLast.get(chat) || 0) < 30000) return false;
+    mtegyLast.set(chat, now);
+    await client.sock.sendMessage(chat, { audio: MTEGY_BUF, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m });
+  } catch (e) { console.error('[ERIN-ERR] mtegy', e?.message); }
   return false;
 };
 /* ===== exact word خازوق in a group -> voice note ===== */
