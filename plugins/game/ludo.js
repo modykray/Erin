@@ -1,3 +1,4 @@
+import { startGame, linkFor, gamesOf } from '../../lib/ludo_web.js';
 /* ليدو lobby: .ليدو opens a lobby, .1-.4 take a colour slot, .بدا starts (owner of lobby or Erin). The web game plugs in later via global.ludo.onStart. */
 const COLORS = { 1: '🔴 الأحمر', 2: '🟢 الأخضر', 3: '🟡 الأصفر', 4: '🔵 الأزرق' };
 const IDLE_MS = 15 * 60 * 1000;
@@ -49,10 +50,8 @@ const start = async (m, { conn }) => {
   if (m.sender !== lb.owner && !isErin(m)) return m.reply('*🎲 صاحب اللوبي بس هو اللي يبدأ*');
   const players = Object.entries(lb.slots).filter(([, s]) => s);
   if (players.length < 2) return m.reply('*🎲 محتاجين لاعبين اتنين على الأقل*');
-  if (typeof L.onStart === 'function') return L.onStart(lb, m, conn);
-  lb.state = 'started';
-  await send(conn, m, lb, `🎲 *اللوبي اتقفل* واللاعبين جاهزين:\n${players.map(([i, s]) => `${COLORS[i]}: @${numOf(s.jid)}`).join('\n')}\n\n⏳ لعبة الويب لسه بتتجهز، هبعتلكم الرابط أول ما تخلص.`);
-  setTimeout(() => { if (L.lobbies[m.chat] === lb && lb.state === 'started' && !lb.game) delete L.lobbies[m.chat]; }, 30 * 60 * 1000);
+  const g = startGame(lb, m, conn);
+  await send(conn, m, lb, `🎲 *اللعبة بدأت!*\n${players.map(([i, s]) => `${COLORS[i]}: @${numOf(s.jid)}`).join('\n')}\n\n📩 كل واحد يبعتلي *رابط* في الخاص وهرد عليه برابطه الشخصي (متشاركوش الرابط مع حد).\nالدور بيتحرك بالترتيب، وعندك 60 ثانية لكل حركة.`);
 };
 
 const cancel = async (m) => {
@@ -64,6 +63,14 @@ const cancel = async (m) => {
   await m.reply('*🎲 اللوبي اتلغى*');
 };
 
+globalThis.erinLudoLink = async (m, ctx) => {
+  if (isGroup(m)) return false;
+  global.ludo.conn = ctx.conn;
+  const mine = gamesOf(m.sender, m.pushName);
+  if (!mine.length) return false;
+  for (const { g, p } of mine) await m.reply(`🎲 رابطك في ليدو (${COLORS[p.slot]}):\n${linkFor(g, p)}\n\nمتشاركوش مع حد 🐦`);
+  return true;
+};
 const joinFns = { 1: join(1), 2: join(2), 3: join(3), 4: join(4) };
 const handler = async (m, ctx) => {
   const c = String(ctx.command || '').trim().toLowerCase();
