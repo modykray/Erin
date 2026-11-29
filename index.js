@@ -323,6 +323,7 @@ const powerTimer = setInterval(() => {
   cs.beforeHandlers.push(khazHook);
   cs.beforeHandlers.push(gamedHook);
   cs.beforeHandlers.push(mtegyHook);
+  cs.beforeHandlers.push(botHook);
   cs.beforeHandlers.push(async (m) => (globalThis.erinOff ? false : (globalThis.erinStoryHook ? globalThis.erinStoryHook(m) : false)));
   cs.beforeHandlers.unshift(async (m) => (globalThis.erinOff ? false : protectHook(m)));
   // moderation filters run before the admin-only/power gate so they work in every mode
@@ -471,6 +472,27 @@ const mtegyHook = async (m) => {
   } catch (e) { console.error('[ERIN-ERR] mtegy', e?.message); }
   return false;
 };
+/* ===== word بوت anywhere -> one of two funny lines ===== */
+const BOT_LINES = ["*اسـمـي `ايرن؟ ` يـاض* 🃏","*خـدتـك فـي الـتـابـوت🫦*"];
+const botLast = new Map();
+const BOT_TOKENS = new Set(['بوت']);
+const botHook = async (m) => {
+  try {
+    if (globalThis.erinOff || m.key?.fromMe) return false;
+    const chat = m.chat || m.key?.remoteJid || '';
+    if (!chat || chat.endsWith('@broadcast') || chat.endsWith('@newsletter')) return false;
+    const toks = normAr(m.text || m.body || '').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    if (!toks.some(t => BOT_TOKENS.has(t))) return false;
+    const now = Date.now();
+    if (now - (botLast.get(chat) || 0) < 10000) return false;
+    botLast.set(chat, now);
+    const line = BOT_LINES[Math.floor(Math.random() * BOT_LINES.length)];
+    await client.sock.sendMessage(chat, { text: line }, { quoted: m });
+    console.log('[ERIN-BOT] replied in', chat);
+  } catch (e) { console.error('[ERIN-ERR] bot', e?.message); }
+  return false;
+};
+
 /* ===== exact word خازوق in a group -> voice note ===== */
 let KHAZ_BUF = null; try { KHAZ_BUF = fs.readFileSync(new URL('./assets/khazouq.ogg', import.meta.url)); } catch (e) { console.error('[ERIN-ERR] khazouq load', e?.message); }
 const khazLast = new Map();
