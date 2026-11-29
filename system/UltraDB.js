@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, copyFileSync, accessSync, constants } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -9,17 +9,38 @@ class UltraDB {
     #saveTimer = null;
     
     constructor() {
-        this.#path = path.join(__dirname, 'database.json');
+        this.#path = this.#resolvePath();
         
         const dir = path.dirname(this.#path);
         if (!existsSync(dir)) {
             mkdirSync(dir, { recursive: true });
         }
+        console.log('[ERIN-DB] path', this.#path);
         
         this.data = this.#load();
         return this.#createProxy();
     }
     
+    #resolvePath() {
+        const legacy = path.join(__dirname, 'database.json');
+        try {
+            const sp = process.env.SESSION_PATH;
+            const dir = sp ? path.dirname(sp) : (process.env.DATA_DIR || '');
+            if (!dir) return legacy;
+            mkdirSync(dir, { recursive: true });
+            accessSync(dir, constants.W_OK);
+            const target = path.join(dir, 'database.json');
+            if (!existsSync(target) && existsSync(legacy)) {
+                copyFileSync(legacy, target);
+                console.log('[ERIN-DB] migrated legacy database.json ->', target);
+            }
+            return target;
+        } catch (e) {
+            console.error('[ERIN-ERR] db path fallback to legacy:', e?.message);
+            return legacy;
+        }
+    }
+
     #load() {
         try {
             if (existsSync(this.#path)) {
