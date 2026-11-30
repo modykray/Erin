@@ -1,5 +1,6 @@
 import "./lib/web.js";
 import { pickEmoji } from './system/emojis.js';
+import { startRound, onReaction, rankingText } from './system/tafaul.js';
 import "./lib/ludo_web.js";
 import { Client } from 'meowsab';
 import { group, access } from "./system/control.js";
@@ -840,13 +841,15 @@ const tafaulHook = async (m) => {
     if (!chat || chat.endsWith('@broadcast') || chat.endsWith('@newsletter')) return false;
     const raw = (m.text || m.body || '').trim();
     if (/^[./!]/.test(raw)) return false;
-    const t = raw.replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').trim();
-    if (t !== 'تفاعل') return false;
+    const t = raw.replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').replace(/\s+/g, ' ').trim();
+    if (t !== 'تفاعل' && t !== 'تفاعل ترتيب') return false;
     const now = Date.now();
     if (now - (tafaulLast.get(chat) || 0) < 3000) return false;
     tafaulLast.set(chat, now);
-    await client.sock.sendMessage(chat, { text: pickEmoji() }, { quoted: m });
-    console.log('[ERIN-EMOJI] sent random emoji in', chat);
+    if (t === 'تفاعل ترتيب') { await client.sock.sendMessage(chat, { text: rankingText(chat) }, { quoted: m }); return false; }
+    const rr = await startRound(client.sock, chat, m);
+    if (!rr.ok) await client.sock.sendMessage(chat, { text: `⏳ في جولة شغالة دلوقتي — لحق رياكشن *${rr.emoji}*` }, { quoted: m });
+    console.log('[ERIN-TAF] hook start', JSON.stringify({ chat, ok: rr.ok }));
   } catch (e) { console.error('[ERIN-ERR] tafaul', e?.message); }
   return false;
 };
@@ -954,7 +957,7 @@ const wrapTimer = setInterval(() => {
   if (!sock || sock.__erinWrapped || typeof sock.sendMessage !== 'function') return;
   sock.__erinWrapped = true;
   try {
-    sock.ev.on('messages.upsert', ({ messages }) => {
+    sock.ev.on('messages.upsert', async ({ messages }) => {
       for (const m of messages || []) {
         const k = m.key || {};
         try {
@@ -973,11 +976,32 @@ const wrapTimer = setInterval(() => {
             if (who) bumpAct(k.remoteJid, who, m.pushName, k.participantAlt || k.remoteJidAlt);
           }
         } catch (e) { console.error('[ERIN-ERR] act bump', e?.message); }
+        try {
+          const rm = m.message?.reactionMessage;
+          if (rm && rm.key?.remoteJid) {
+            const sender = rm.key.participant || k.participant || k.participantAlt || '';
+            console.log('[ERIN-REACT]', JSON.stringify({ via: 'upsert', chat: rm.key.remoteJid, id: rm.key.id, sender, text: rm.text }));
+            if (rm.key.id && rm.text) await onReaction(sock, { chat: rm.key.remoteJid, msgId: rm.key.id, sender, emoji: rm.text });
+          }
+        } catch (e) { console.error('[ERIN-ERR] react upsert', e?.message); }
         const alt = k.remoteJidAlt || k.senderPn || k.participantPn;
         if (k.remoteJid?.endsWith('@lid') && alt?.endsWith('@s.whatsapp.net')) lidToPn.set(k.remoteJid, alt);
       }
     });
   } catch (e) { console.error('[ERIN-LID] listener failed:', e?.message); }
+  try {
+    sock.ev.on('messages.reaction', async (evts) => {
+      for (const e of evts || []) {
+        try {
+          const target = e?.key || e?.reaction?.key || {};
+          const text = e?.reaction?.text ?? e?.text ?? '';
+          const sender = e?.reaction?.key?.participant || e?.participant || target?.participant || '';
+          console.log('[ERIN-REACT]', JSON.stringify({ chat: target?.remoteJid, id: target?.id, sender, text }));
+          if (target?.remoteJid && target?.id && text) await onReaction(sock, { chat: target.remoteJid, msgId: target.id, sender, emoji: text });
+        } catch (err) { console.error('[ERIN-ERR] react ev', err?.message); }
+      }
+    });
+  } catch (e) { console.error('[ERIN-REACT] listener failed:', e?.message); }
   const resolve = async (jid) => {
     if (typeof jid !== 'string' || !jid.endsWith('@lid')) return jid;
     let pn = lidToPn.get(jid);
