@@ -508,6 +508,32 @@ try {
   });
 } catch (e) { console.error('[ERIN-ERR] riofix route', e?.message); }
 
+/* ===== /groups: which groups the bot is in, and is it admin there ===== */
+try {
+  global.webRoutes.push({
+    prefix: '/groups',
+    handler: async (req, res) => {
+      const out = { count: 0, groups: [] };
+      try {
+        const sock = client.sock;
+        const me = (sock?.user?.id || '').split(':')[0].split('@')[0];
+        const meLid = (sock?.user?.lid || '').split(':')[0].split('@')[0];
+        const all = await sock.groupFetchAllParticipating();
+        out.botUser = sock?.user?.id || null;
+        out.count = Object.keys(all || {}).length;
+        out.groups = Object.values(all || {}).map((g) => {
+          const ps = g.participants || [];
+          const mine = ps.find((p) => [p.id, p.phoneNumber, p.lid].filter(Boolean).some((x) => String(x).split(':')[0].split('@')[0] === me || String(x).split(':')[0].split('@')[0] === meLid));
+          return { id: g.id, subject: g.subject || '', size: ps.length, botAdmin: /admin/.test(String(mine?.admin || '')), announce: !!g.announce, restrict: !!g.restrict };
+        });
+        out.dbGroups = Object.keys((global.db && global.db.groups) || {});
+      } catch (e) { out.error = e?.message; }
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify(out));
+    }
+  });
+} catch (e) { console.error('[ERIN-ERR] groups route', e?.message); }
+
 /* ===== /cmds: live list of registered commands ===== */
 try {
   global.webRoutes.push({
