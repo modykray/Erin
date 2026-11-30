@@ -508,26 +508,26 @@ try {
   });
 } catch (e) { console.error('[ERIN-ERR] riofix route', e?.message); }
 
-/* ===== /spotifytest: هل مفاتيح Spotify شغالة من السيرفر ===== */
+/* ===== /songtest: من السيرفر: كتالوج + ساوندكلود + تحميل ===== */
 try {
   global.webRoutes.push({
-    prefix: '/spotifytest',
+    prefix: '/songtest',
     handler: async (req, res) => {
       const qp = new URL(req.url, 'http://x').searchParams;
       const q = qp.get('q') || 'عمرو دياب';
-      const idv = (process.env.SPOTIFY_CLIENT_ID || '').trim();
-      const secv = (process.env.SPOTIFY_CLIENT_SECRET || '').trim();
-      const out = { hasId: !!idv, hasSecret: !!secv, q,
-        idLen: idv.length, idHex: /^[0-9a-f]{32}$/i.test(idv), idHasAt: idv.includes('@'),
-        secLen: secv.length, secHex: /^[0-9a-f]{32}$/i.test(secv) };
+      const out = { q };
       const t0 = Date.now();
       try {
-        const sp = await import('./system/spotify.js');
-        const items = await sp.searchTrack(q);
-        out.ok = true; out.count = items.length;
-        out.top = items.slice(0, 3).map((x) => ({ t: x.title, a: x.artists, p: !!x.preview }));
+        const lk = await import('./system/lookup.js');
         const yt = await import('./system/ytdl.js');
-        const qq = items[0] ? `${items[0].artists} ${items[0].title}`.trim() : q;
+        const it = await lk.itunesSearch(q);
+        out.itunes = it.slice(0, 3).map((x) => ({ t: x.title, a: x.artist, p: !!x.preview }));
+        let dz = [];
+        try { dz = await lk.deezerSearch(q); } catch (e) { out.deezerErr = e?.message; }
+        out.deezer = dz.slice(0, 3).map((x) => ({ t: x.title, a: x.artist, p: !!x.preview }));
+        const vs = await yt.searchYTTop(q, 4);
+        out.yt = vs.map((x) => x.title);
+        const qq = it[0] ? `${it[0].artist} ${it[0].title}`.trim() : q;
         out.scQuery = qq;
         const sc = await yt.searchSC(qq, 6);
         out.scCount = sc.length;
@@ -538,13 +538,14 @@ try {
           out.dl = { title: r.title, bytes: fsmod.statSync(r.file).size };
           try { fsmod.unlinkSync(r.file); } catch {}
         }
+        out.ok = true;
       } catch (e) { out.ok = false; out.error = e?.message; }
       out.ms = Date.now() - t0;
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify(out));
     }
   });
-} catch (e) { console.error('[ERIN-ERR] spotifytest route', e?.message); }
+} catch (e) { console.error('[ERIN-ERR] songtest route', e?.message); }
 
 /* ===== /stktest: هل ffmpeg + libwebp شغالين على السيرفر ===== */
 try {

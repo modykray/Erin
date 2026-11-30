@@ -63,6 +63,11 @@ export const ensureBin = () => {
   return binPromise;
 };
 
+export const searchYTTop = async (q, n = 4) => {
+  const r = await yts(q);
+  return (r.videos || []).slice(0, n).map((v) => ({ url: v.url, title: v.title || '', author: v.author?.name || '' }));
+};
+
 export const searchYT = async (q) => {
   const r = await yts(q);
   const v = r.videos?.[0];
