@@ -332,7 +332,7 @@ const cmdFixHook = (m) => {
       }
     }
     const mt = raw.match(/^([./!])\s*(\S+)([\s\S]*)$/);
-    if (!mt) { if (raw && /^[^./!A-Za-z0-9ء-ي\s]/.test(raw[0])) console.log('[ERIN-NOPREFIX]', origHex + '|' + hexs(raw, 4), JSON.stringify(raw.slice(0, 30))); return false; }
+    if (!mt) { if (raw && /^[^./!A-Za-z0-9ء-ي\s]/.test(raw[0]) && raw.codePointAt(0) < 0x2000) console.log('[ERIN-NOPREFIX]', origHex + '|' + hexs(raw, 4), JSON.stringify(raw.slice(0, 30))); return false; }
     const pfx = mt[1], tok = mt[2], rest = mt[3] || '';
     const clean = stripAr(tok);
     if (clean !== tok) {
