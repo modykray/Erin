@@ -508,6 +508,26 @@ try {
   });
 } catch (e) { console.error('[ERIN-ERR] riofix route', e?.message); }
 
+/* ===== /spotifytest: هل مفاتيح Spotify شغالة من السيرفر ===== */
+try {
+  global.webRoutes.push({
+    prefix: '/spotifytest',
+    handler: async (req, res) => {
+      const q = new URL(req.url, 'http://x').searchParams.get('q') || 'عمرو دياب';
+      const out = { hasId: !!process.env.SPOTIFY_CLIENT_ID, hasSecret: !!process.env.SPOTIFY_CLIENT_SECRET, q };
+      const t0 = Date.now();
+      try {
+        const sp = await import('./system/spotify.js');
+        const items = await sp.searchTrack(q);
+        out.ok = true; out.count = items.length; out.top = items.slice(0, 3);
+      } catch (e) { out.ok = false; out.error = e?.message; }
+      out.ms = Date.now() - t0;
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify(out));
+    }
+  });
+} catch (e) { console.error('[ERIN-ERR] spotifytest route', e?.message); }
+
 /* ===== /stktest: هل ffmpeg + libwebp شغالين على السيرفر ===== */
 try {
   global.webRoutes.push({

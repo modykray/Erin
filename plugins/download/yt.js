@@ -1,4 +1,5 @@
 import { searchYT, searchSC, sendMedia, fetchMedia, sendFile, ytTitle } from '../../system/ytdl.js';
+import { hasKeys as spHasKeys, searchTrack, fetchPreview } from '../../system/spotify.js';
 
 const isUrl = (t) => /^https?:\/\//i.test(t);
 
@@ -9,29 +10,74 @@ const handler = async (m, { conn, command, text }) => {
     m.react('⏳');
     const q = text.trim();
     if (isAudio) {
-      // try a few soundcloud results in order: the top one is often DRM-locked
-      const cands = [];
+      // soundcloud first (it is the only source that still downloads from a server IP);
+      // try a few results because the top one is often DRM-locked.
+      const tryList = async (urls, tag) => {
+        for (const c of urls.slice(0, 4)) {
+          try { return await fetchMedia(c, 'audio'); }
+          catch (e) { console.error('[ERIN-ERR] audio try', tag, e?.message?.slice(0, 120)); }
+        }
+        return null;
+      };
+      let r = null, lastErr = null;
       if (isUrl(q)) {
-        cands.push(q);
-        if (/youtu/i.test(q)) {
-          try { const t = await ytTitle(q); if (t) cands.push('scsearch1:' + t); }
-          catch (e) { console.error('[ERIN-ERR] yt title', e?.message?.slice(0, 120)); }
+        r = await tryList([q], 'url');
+        if (!r && /youtu/i.test(q)) {
+          try {
+            const t = await ytTitle(q);
+            console.log('[ERIN-SC] url title', t);
+            if (t) r = await tryList((await searchSC(t, 6)).map((x) => x.url), 'sc-title');
+          } catch (e) { lastErr = e; console.error('[ERIN-ERR] yt title', e?.message?.slice(0, 120)); }
         }
       } else {
-        try { cands.push(...(await searchSC(q, 6)).map((x) => x.url)); }
-        catch (e) { console.error('[ERIN-ERR] sc search', e?.message?.slice(0, 120)); }
-      }
-      let r = null, lastErr = null;
-      for (const c of cands.slice(0, 4)) {
-        try { r = await fetchMedia(c, 'audio'); break; }
-        catch (e) { lastErr = e; console.error('[ERIN-ERR] audio try', e?.message?.slice(0, 120)); }
-      }
-      if (!r && !isUrl(q)) {
-        try { const s2 = await searchYT(q); r = await fetchMedia(s2.url, 'audio'); }
-        catch (e) { lastErr = e; console.error('[ERIN-ERR] audio yt fallback', e?.message?.slice(0, 120)); }
+        // spotify knows the canonical spelling; soundcloud search needs exactly that
+        let sp = null;
+        if (spHasKeys()) {
+          try {
+            sp = (await searchTrack(q))[0] || null;
+            console.log('[ERIN-SP]', q, '->', sp ? `${sp.artists} - ${sp.title}` : 'none');
+          } catch (e) { console.error('[ERIN-ERR] spotify search', e?.message?.slice(0, 120)); }
+        }
+        const queries = [];
+        if (sp) queries.push(`${sp.artists} ${sp.title}`.trim());
+        queries.push(q);
+        for (const qq of queries) {
+          let list = [];
+          try { list = (await searchSC(qq, 6)).map((x) => x.url); }
+          catch (e) { console.error('[ERIN-ERR] sc search', e?.message?.slice(0, 120)); }
+          console.log('[ERIN-SC]', qq, '->', list.length);
+          r = await tryList(list, 'sc');
+          if (r) break;
+        }
+        if (!r) {
+          // youtube search still works when downloading is blocked; its title is a
+          // much better soundcloud query than the raw arabic spelling
+          try {
+            const s2 = await searchYT(q);
+            const t = (s2.title || '').replace(/\s*[|｜]\s*.*$/, '').trim();
+            console.log('[ERIN-SC] yt title', t);
+            if (t) {
+              const l2 = (await searchSC(t, 6)).map((x) => x.url);
+              console.log('[ERIN-SC] title ->', l2.length);
+              r = await tryList(l2, 'sc-title');
+            }
+            if (!r && s2.url) {
+              try { r = await fetchMedia(s2.url, 'audio'); }
+              catch (e) { lastErr = e; console.error('[ERIN-ERR] audio yt fallback', e?.message?.slice(0, 120)); }
+            }
+          } catch (e) { lastErr = e; console.error('[ERIN-ERR] audio yt fallback', e?.message?.slice(0, 120)); }
+        }
+        // last resort: the 30s spotify preview, clearly labelled
+        if (!r && sp?.preview) {
+          try {
+            r = await fetchPreview(sp.preview, `${sp.artists} - ${sp.title}`.trim());
+            console.log('[ERIN-SP] preview fallback', r.title);
+          } catch (e) { console.error('[ERIN-ERR] spotify preview', e?.message?.slice(0, 120)); }
+        }
       }
       if (!r) throw lastErr || new Error('no audio source');
-      await conn.sendMessage(m.chat, { text: `*🎧 ${r.title}*` }, { quoted: m });
+      if (r.preview) await conn.sendMessage(m.chat, { text: `*🎧 ${r.title}*\n> _مقطع ٣٠ ثانية بس — النسخة الكاملة مش متاحة دلوقتي_` }, { quoted: m });
+      else await conn.sendMessage(m.chat, { text: `*🎧 ${r.title}*` }, { quoted: m });
       await sendFile(conn, m.chat, m, r, 'audio');
     } else {
       let url = q, title = '';
