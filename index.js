@@ -398,6 +398,7 @@ const powerTimer = setInterval(() => {
   cs.beforeHandlers.push(tafaulHook);
   cs.beforeHandlers.push(pvtHook);
   cs.beforeHandlers.push(nickHook);
+  cs.beforeHandlers.push(goodnightHook);
   cs.beforeHandlers.push(async (m) => (globalThis.erinOff ? false : (globalThis.erinSecretHook ? globalThis.erinSecretHook(m) : false)));
   cs.beforeHandlers.push(async (m) => (globalThis.erinOff ? false : (globalThis.erinStoryHook ? globalThis.erinStoryHook(m) : false)));
   cs.beforeHandlers.unshift(async (m) => (globalThis.erinOff ? false : protectHook(m)));
@@ -841,6 +842,25 @@ const gamedHook = async (m) => {
     gamedLast.set(chat, now);
     await client.sock.sendMessage(chat, { audio: GAMED_BUF, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m });
   } catch (e) { console.error('[ERIN-ERR] gamed', e?.message); }
+  return false;
+};
+/* ===== "تصبح على خير" anywhere -> voice note ===== */
+let GOODNIGHT_BUF = null; try { GOODNIGHT_BUF = fs.readFileSync(new URL('./assets/goodnight.ogg', import.meta.url)); } catch (e) { console.error('[ERIN-ERR] goodnight load', e?.message); }
+const goodnightLast = new Map();
+const GOODNIGHT_RE = /(?:^| )(?:و|ف)?(?:تصبح|تصبحي|تصبحو|تصبحوا|تصبحون|تصبحين) علي خير(?: |$)/;
+const goodnightHook = async (m) => {
+  try {
+    if (globalThis.erinOff || m.key?.fromMe || !GOODNIGHT_BUF) return false;
+    const chat = m.chat || m.key?.remoteJid || '';
+    if (!chat || chat.endsWith('@broadcast') || chat.endsWith('@newsletter')) return false;
+    const t = normAr(m.text || m.body || '').replace(/[^\p{L}\p{N}]+/gu, ' ');
+    if (!GOODNIGHT_RE.test(t)) return false;
+    const now = Date.now();
+    if (now - (goodnightLast.get(chat) || 0) < 15000) return false;
+    goodnightLast.set(chat, now);
+    await client.sock.sendMessage(chat, { audio: GOODNIGHT_BUF, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m });
+    console.log('[ERIN-GOODNIGHT]', chat);
+  } catch (e) { console.error('[ERIN-ERR] goodnight', e?.message); }
   return false;
 };
 /* ===== phrase متيجي عادية anywhere -> voice note (groups + DMs) ===== */
