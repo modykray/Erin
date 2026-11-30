@@ -31,9 +31,9 @@ const handler = async (m, { conn, command, text }) => {
 ┃ 🏷️ *الاسـم:* ${name}
 ┃ 📅 *الـعـمـر:* ${age} سنة
 
-╭─┈─┈─┈─⟞🎪⟝─┈─┈─┈─╮
-┃ *أهـلاً وسـهـلاً فـي الـسـيـرك* 🎭
-╰─┈─┈─┈─⟞🤡⟝─┈─┈─┈─╯`;
+╭─┈─┈─┈─⟞⚔️⟝─┈─┈─┈─╮
+┃ *أهـلاً بـيـك فـي الـفـيـلـق* 🕊️
+╰─┈─┈─┈─⟞🔥⟝─┈─┈─┈─╯`;
 
         await conn.sendMessage(m.chat, {
             image: { url: profilePic },
@@ -48,8 +48,8 @@ const handler = async (m, { conn, command, text }) => {
                     serverMessageId: 0
                 },
                 externalAdReply: {
-                    title: "𝐏𝐎𝐌𝐍𝐈-𝐀𝐈 🎪 | الـسـيـرك الـرقـمـي",
-                    body: "تـسـجـيـل جـديـد فـي الـسـيـرك",
+                    title: "𝐄𝐑𝐄𝐍 ⚔️ | فـيـلـق الـحـريـة",
+                    body: "تـسـجـيـل جـديـد فـي الـفـيـلـق",
                     thumbnailUrl: profilePic,
                     sourceUrl: '',
                     mediaType: 1,
@@ -93,7 +93,7 @@ const handler = async (m, { conn, command, text }) => {
                     serverMessageId: 0
                 },
                 externalAdReply: {
-                    title: "𝐏𝐎𝐌𝐍𝐈-𝐀𝐈 🎪 | الـسـيـرك الـرقـمـي",
+                    title: "𝐄𝐑𝐄𝐍 ⚔️ | فـيـلـق الـحـريـة",
                     body: "تـم حـذف الـتـسـجـيـل",
                     thumbnailUrl: profilePic,
                     sourceUrl: '',
