@@ -316,9 +316,23 @@ const AR_JUNK = /[\u200B-\u200F\u202A-\u202E\u2060\uFEFF\u0610-\u061A\u064B-\u06
 const stripAr = (x) => (x || '').normalize('NFKC').replace(AR_JUNK, '');
 const cmdFixHook = (m) => {
   try {
-    const raw = m.body || m.text || '';
+    let raw = m.body || m.text || '';
+    const leadFix = raw.replace(/^[​-‏‪-‮⁠﻿  ]+/, '');
+    if (leadFix !== raw) { raw = leadFix; m.body = raw; if (m.text) m.text = raw; }
+    const hexs = (x, n) => [...(x || '').slice(0, n)].map((c) => c.codePointAt(0).toString(16)).join(' ');
+    const origHex = hexs(raw, 3);
+    if (raw && !/^[./!]/.test(raw[0]) && /^[٫۔．․。·]/.test(raw[0])) {
+      const mm = raw.slice(1).match(/^\s*(\S+)([\s\S]*)$/);
+      const hit0 = mm && client.getCommand && client.getCommand(stripAr(mm[1]));
+      const canon0 = hit0 && (Array.isArray(hit0.command) ? hit0.command[0] : hit0.command);
+      if (typeof canon0 === 'string' && canon0) {
+        raw = '.' + canon0 + (mm[2] || '');
+        m.body = raw; if (m.text) m.text = raw;
+        console.log('[ERIN-PFXFIX]', origHex, '->', JSON.stringify(mm[1]));
+      }
+    }
     const mt = raw.match(/^([./!])\s*(\S+)([\s\S]*)$/);
-    if (!mt) return false;
+    if (!mt) { if (raw && /^[^./!A-Za-z0-9ء-ي\s]/.test(raw[0])) console.log('[ERIN-NOPREFIX]', origHex + '|' + hexs(raw, 4), JSON.stringify(raw.slice(0, 30))); return false; }
     const pfx = mt[1], tok = mt[2], rest = mt[3] || '';
     const clean = stripAr(tok);
     if (clean !== tok) {
@@ -718,7 +732,9 @@ const wrapTimer = setInterval(() => {
           const txt = m.message?.conversation || m.message?.extendedTextMessage?.text || '';
           const num = (j) => (j || '').split(':')[0].split('@')[0];
           const own = [k.remoteJid, k.participant, k.remoteJidAlt, k.participantAlt].some(j => j && (num(j) === me || (meLid && num(j) === meLid)));
-          console.log('[ERIN-IN]', JSON.stringify({ id: k.id, remoteJid: k.remoteJid, participant: k.participant, remoteJidAlt: k.remoteJidAlt, participantAlt: k.participantAlt, fromMe: !!k.fromMe, ownNumberInvolved: own, botUser: sock.user?.id, botLid: sock.user?.lid, push: m.pushName, text: txt.slice(0, 40) }));
+          const f0 = txt ? txt[0] : '';
+          const oddHex = (f0 && !/[./!A-Za-z0-9ء-ي]/.test(f0)) ? [...txt.slice(0, 4)].map((c) => c.codePointAt(0).toString(16)).join(' ') : undefined;
+          console.log('[ERIN-IN]', JSON.stringify({ id: k.id, remoteJid: k.remoteJid, participant: k.participant, remoteJidAlt: k.remoteJidAlt, participantAlt: k.participantAlt, fromMe: !!k.fromMe, ownNumberInvolved: own, botUser: sock.user?.id, botLid: sock.user?.lid, push: m.pushName, hex: oddHex, text: txt.slice(0, 40) }));
         } catch (e) { console.log('[ERIN-IN] log failed', e?.message); }
         const alt = k.remoteJidAlt || k.senderPn || k.participantPn;
         if (k.remoteJid?.endsWith('@lid') && alt?.endsWith('@s.whatsapp.net')) lidToPn.set(k.remoteJid, alt);
