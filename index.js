@@ -366,6 +366,7 @@ const powerTimer = setInterval(() => {
   cs.beforeHandlers.push(mtegyHook);
   cs.beforeHandlers.push(botHook);
   cs.beforeHandlers.push(tafaulHook);
+  cs.beforeHandlers.push(pvtHook);
   cs.beforeHandlers.push(async (m) => (globalThis.erinOff ? false : (globalThis.erinSecretHook ? globalThis.erinSecretHook(m) : false)));
   cs.beforeHandlers.push(async (m) => (globalThis.erinOff ? false : (globalThis.erinStoryHook ? globalThis.erinStoryHook(m) : false)));
   cs.beforeHandlers.unshift(async (m) => (globalThis.erinOff ? false : protectHook(m)));
@@ -847,6 +848,26 @@ const tafaulHook = async (m) => {
     await client.sock.sendMessage(chat, { text: pickEmoji() }, { quoted: m });
     console.log('[ERIN-EMOJI] sent random emoji in', chat);
   } catch (e) { console.error('[ERIN-ERR] tafaul', e?.message); }
+  return false;
+};
+/* ===== words بف / خاص -> sticker "أسف مضطر أدخلك خاص" ===== */
+let PVT_BUF = null;
+try { PVT_BUF = fs.readFileSync(new URL('./assets/private_ask.webp', import.meta.url)); } catch (e) { console.error('[ERIN-ERR] pvt sticker load', e?.message); }
+const PVT_TOKENS = new Set(['بف', 'خاص']);
+const pvtLast = new Map();
+const pvtHook = async (m) => {
+  try {
+    if (globalThis.erinOff || m.key?.fromMe || !PVT_BUF) return false;
+    const chat = m.chat || m.key?.remoteJid || '';
+    if (!chat || chat.endsWith('@broadcast') || chat.endsWith('@newsletter')) return false;
+    const toks = normAr(m.text || m.body || '').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    if (!toks.some((t) => PVT_TOKENS.has(t))) return false;
+    const now = Date.now();
+    if (now - (pvtLast.get(chat) || 0) < 20000) return false;
+    pvtLast.set(chat, now);
+    await client.sock.sendMessage(chat, { sticker: PVT_BUF }, { quoted: m });
+    console.log('[ERIN-PVT] sticker sent in', chat);
+  } catch (e) { console.error('[ERIN-ERR] pvt', e?.message); }
   return false;
 };
 /* ===== exact word خازوق in a group -> voice note ===== */
