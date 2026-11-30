@@ -10,27 +10,41 @@ try { const m = await import("ffmpeg-static"); if (m?.default) FFMPEG = m.defaul
 const COOLDOWN_MS = 5000;
 const last = new Map();
 const MAX_SEC = 10;
-const MAX_BYTES = 900 * 1024;   // حد واتساب للاستيكر
+const MAX_BYTES = 700 * 1024;   // حد واتساب للاستيكر
 
 const run = (cmd) => execAsync(cmd, { timeout: 120000, maxBuffer: 8 * 1024 * 1024 });
 
-/* فيديو -> استيكر متحرك 512 بكسل، أو صورة -> استيكر ثابت، بأعلى جودة تحت حد الحجم */
+/* فيديو -> استيكر متحرك 512، أو صورة -> استيكر ثابت، وأول محاولة تحت حد الحجم هي اللي تتبعت */
 const toSticker = async (input, isVideo, outPath) => {
-  const pad = "scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000";
-  const qualities = isVideo ? [80, 60, 40, 25] : [90, 75, 60];
-  let best = null;
-  for (const q of qualities) {
+  const combos = isVideo
+    ? [
+        { fps: 15, q: 80, size: 512 },
+        { fps: 12, q: 65, size: 512 },
+        { fps: 10, q: 50, size: 512 },
+        { fps: 10, q: 35, size: 448 },
+        { fps: 8, q: 25, size: 384 },
+        { fps: 8, q: 15, size: 320 },
+        { fps: 6, q: 10, size: 256 },
+      ]
+    : [
+        { fps: 0, q: 90, size: 512 },
+        { fps: 0, q: 75, size: 512 },
+        { fps: 0, q: 60, size: 448 },
+        { fps: 0, q: 40, size: 384 },
+      ];
+  for (const c of combos) {
+    const pad = `scale=${c.size}:${c.size}:force_original_aspect_ratio=decrease,pad=${c.size}:${c.size}:(ow-iw)/2:(oh-ih)/2:color=0x00000000`;
+    const vf = isVideo ? `${pad},fps=${c.fps}` : pad;
     const cmd = isVideo
-      ? `"${FFMPEG}" -y -t ${MAX_SEC} -i "${input}" -vf "${pad},fps=15" -c:v libwebp -lossless 0 -q:v ${q} -compression_level 4 -loop 0 -an -vsync 0 "${outPath}"`
-      : `"${FFMPEG}" -y -i "${input}" -vf "${pad}" -c:v libwebp -lossless 0 -q:v ${q} -compression_level 4 -frames:v 1 -an "${outPath}"`;
-    await run(cmd);
+      ? `"${FFMPEG}" -y -t ${MAX_SEC} -i "${input}" -vf "${vf}" -c:v libwebp -lossless 0 -q:v ${c.q} -compression_level 6 -loop 0 -an -vsync 0 "${outPath}"`
+      : `"${FFMPEG}" -y -i "${input}" -vf "${vf}" -c:v libwebp -lossless 0 -q:v ${c.q} -compression_level 6 -frames:v 1 -an "${outPath}"`;
+    try { await run(cmd); } catch (e) { console.log("[ERIN-STK] try failed", JSON.stringify(c), e?.message); continue; }
     if (!fs.existsSync(outPath)) continue;
     const size = fs.statSync(outPath).size;
-    best = size;
-    if (size <= MAX_BYTES) { console.log("[ERIN-STK] q", q, "size", size); return size; }
-    console.log("[ERIN-STK] q", q, "too big", size);
+    console.log("[ERIN-STK] try", JSON.stringify(c), "size", size);
+    if (size <= MAX_BYTES) return size;
   }
-  return best;
+  return 0;
 };
 
 const handler = async (m, { conn }) => {
