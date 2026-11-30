@@ -1,6 +1,7 @@
 import "./lib/web.js";
 import { pickEmoji } from './system/emojis.js';
 import { startRound, onReaction, rankingText, purgeBot } from './system/tafaul.js';
+import { startAdhan, todayTimes, sendTest as adhanTest, nextPrayer, ADHAN_CHAT } from './system/adhan.js';
 import "./lib/ludo_web.js";
 import { Client } from 'meowsab';
 import { group, access } from "./system/control.js";
@@ -628,6 +629,25 @@ try {
   });
 } catch (e) { console.error('[ERIN-ERR] cmds route', e?.message); }
 
+/* ===== /adhantest: مواقيت النهاردة + إرسال تجريبي للأذان ===== */
+try {
+  global.webRoutes.push({
+    prefix: '/adhantest',
+    handler: async (req, res) => {
+      const qp = new URL(req.url, 'http://x').searchParams;
+      const out = { ok: true };
+      try {
+        out.times = todayTimes();
+        out.next = nextPrayer();
+        out.chat = ADHAN_CHAT;
+        if (qp.get('send')) out.sent = await adhanTest(client.sock, qp.get('to') || '120363410643139097@g.us');
+      } catch (e) { out.ok = false; out.error = e?.message; }
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify(out));
+    },
+  });
+} catch (e) { console.error('[ERIN-ERR] adhan route', e?.message); }
+
 
 /* ===== Eren welcome: 5 fixed texts + rotating Eren Yeager images ===== */
 const WELCOME_TEXTS = [
@@ -989,6 +1009,12 @@ const wrapTimer = setInterval(() => {
       }
     });
   } catch (e) { console.error('[ERIN-LID] listener failed:', e?.message); }
+  try {
+    if (!globalThis.__erinAdhan && (sock.user?.id || sock.user?.lid)) {
+      globalThis.__erinAdhan = true;
+      startAdhan(sock).catch((e) => console.error('[ERIN-ERR] adhan boot', e?.message));
+    }
+  } catch (e) { console.error('[ERIN-ERR] adhan boot outer', e?.message); }
   try {
     if (!sock.__erinPurged && (sock.user?.id || sock.user?.lid)) {
       sock.__erinPurged = true;
