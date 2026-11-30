@@ -369,6 +369,7 @@ const powerTimer = setInterval(() => {
   cs.beforeHandlers.push(botHook);
   cs.beforeHandlers.push(tafaulHook);
   cs.beforeHandlers.push(pvtHook);
+  cs.beforeHandlers.push(nickHook);
   cs.beforeHandlers.push(async (m) => (globalThis.erinOff ? false : (globalThis.erinSecretHook ? globalThis.erinSecretHook(m) : false)));
   cs.beforeHandlers.push(async (m) => (globalThis.erinOff ? false : (globalThis.erinStoryHook ? globalThis.erinStoryHook(m) : false)));
   cs.beforeHandlers.unshift(async (m) => (globalThis.erinOff ? false : protectHook(m)));
@@ -872,6 +873,36 @@ const tafaulHook = async (m) => {
     if (!rr.ok) await client.sock.sendMessage(chat, { text: `⏳ في جولة شغالة دلوقتي — لحق رياكشن *${rr.emoji}*` }, { quoted: m });
     console.log('[ERIN-TAF] hook start', JSON.stringify({ chat, ok: rr.ok }));
   } catch (e) { console.error('[ERIN-ERR] tafaul', e?.message); }
+  return false;
+};
+/* ===== plain word الألقاب / الالقاب -> list of group nicknames ===== */
+const nickLast = new Map();
+const nickHook = async (m) => {
+  try {
+    if (globalThis.erinOff || m.key?.fromMe) return false;
+    const chat = m.chat || m.key?.remoteJid || '';
+    if (!chat.endsWith('@g.us')) return false;
+    const raw = (m.text || m.body || '').trim();
+    if (/^[./!]/.test(raw)) return false;
+    const toks = normAr(raw).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    if (!toks.includes('الالقاب')) return false;
+    const now = Date.now();
+    if (now - (nickLast.get(chat) || 0) < 5000) return false;
+    nickLast.set(chat, now);
+    const data = global.db?.group?.[chat]?.nicknames;
+    if (!data || !Object.keys(data).length) {
+      await client.sock.sendMessage(chat, { text: '📭 لا يوجد ألقاب مسجلة' }, { quoted: m });
+      return false;
+    }
+    let list = '📋 — *الألقاب المسجلة:*\n\n';
+    let i = 1;
+    for (const [jid, nick] of Object.entries(data)) {
+      list += `${i}. 👾 @${String(jid).split('@')[0]} ≤ ${nick} ≥\n`;
+      i++;
+    }
+    await client.sock.sendMessage(chat, { text: list, mentions: Object.keys(data) }, { quoted: m });
+    console.log('[ERIN-NICK] list sent in', chat);
+  } catch (e) { console.error('[ERIN-ERR] nick hook', e?.message); }
   return false;
 };
 /* ===== words بف / خاص -> sticker "أسف مضطر أدخلك خاص" ===== */

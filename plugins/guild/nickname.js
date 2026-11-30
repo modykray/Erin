@@ -1,7 +1,13 @@
 const handler = async (m, { conn, text }) => {
     
-    const mentioned = await m.lid2jid(m.mentionedJid?.[0])
-    if (!mentioned) return m.reply('🎯 قم بمنشن الشخص: .لقب @user');
+    const raw = m.mentionedJid?.[0]
+        || m.quoted?.sender
+        || m.quoted?.key?.participant
+        || m.msg?.contextInfo?.participant
+        || m.msg?.contextInfo?.participantPn
+        || null;
+    const mentioned = raw ? await m.lid2jid(raw) : null;
+    if (!mentioned) return m.reply('🎯 منشن الشخص أو رد على رسالته: .لقب @user لقبه');
     
     const parts = text.split(' ');
     parts.shift();
