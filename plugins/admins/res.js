@@ -1,21 +1,25 @@
+const jidOf = (r) => (r && (r.jid || r.lid || r.phone_number || r.phoneNumber || r.id)) || "";
+
 const handler = async (m, { conn }) => {
-  const req = await conn.groupRequestParticipantsList(m.chat);
-  if (!req?.length) return m.reply("📭 مفيش ريكوستات");
-
-  let text = req.map((r, i) =>
-    `${i + 1}- @${r.phone_number.split("@")[0]}`
-  ).join("\n");
-
-  await conn.sendMessage(m.chat, {
-    text: `📥 قائمة الريكوستات:\n\n${text}`,
-    mentions: req.map(r => r.phone_number)
-  }, { quoted: global.reply_status });
+  try {
+    const req = await conn.groupRequestParticipantsList(m.chat);
+    console.log('[ERIN-REQ] list', Array.isArray(req) ? req.length : typeof req, JSON.stringify((req && req[0]) || {}));
+    if (!req?.length) return m.reply("📭 مفيش ريكوستات");
+    let text = req.map((r, i) => `${i + 1}- @${String(jidOf(r)).split("@")[0]}`).join("\n");
+    await conn.sendMessage(m.chat, {
+      text: `📥 قائمة الريكوستات:\n\n${text}\n\nللقبول: .اقبل_ريكوستات (أو .اقبل_ريكوستات 3 لأول 3)`,
+      mentions: req.map(jidOf).filter(Boolean)
+    }, { quoted: m });
+  } catch (e) {
+    console.log('[ERIN-REQ] list error:', e?.message);
+    await m.reply(`*❌ الريكوستات مش راضية تطلع*\n${e?.message || 'خطأ غير معروف'}`);
+  }
 };
 
-handler.command = ["الريكوستات", "الطلبات"];
+handler.command = ["الريكوستات", "ريكوستات", "ريكوست", "الطلبات", "طلبات"];
 handler.usage = ['الريكوستات'];
 handler.category = "admin";
 handler.admin = true;
-handler.botAdmin = true
+handler.botAdmin = true;
 
 export default handler;
