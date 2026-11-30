@@ -640,7 +640,8 @@ try {
         out.times = todayTimes();
         out.next = nextPrayer();
         out.chat = ADHAN_CHAT;
-        if (qp.get('send')) out.sent = await adhanTest(client.sock, qp.get('to') || '120363410643139097@g.us');
+        const sendQ = qp.get('send');
+        if (sendQ) out.sent = await adhanTest(client.sock, qp.get('to') || ADHAN_CHAT, sendQ === '1' ? 'fajr' : sendQ);
       } catch (e) { out.ok = false; out.error = e?.message; }
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify(out));
