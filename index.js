@@ -527,8 +527,11 @@ try {
       try { fsmod.mkdirSync(dir, { recursive: true }); } catch {}
       const target = pathmod.join(dir, 'stktest.mp4');
       const out = { cwd: process.cwd(), dir };
-      out.version = await run('ffmpeg -version');
-      out.convert = await run(`ffmpeg -y -f lavfi -i testsrc=size=320x240:rate=15 -f lavfi -i sine=frequency=440 -t 1 -c:v libx264 -preset veryfast -crf 30 -c:a aac -b:a 64k "${target}"`);
+      let bin = 'ffmpeg';
+      try { const m = await import('ffmpeg-static'); if (m?.default) bin = m.default; } catch (e) { out.staticErr = e?.message; }
+      out.bin = bin;
+      out.version = await run(`"${bin}" -version`);
+      out.convert = await run(`"${bin}" -y -f lavfi -i testsrc=size=320x240:rate=15 -f lavfi -i sine=frequency=440 -t 1 -c:v libx264 -preset veryfast -crf 30 -c:a aac -b:a 64k "${target}"`);
       out.exists = fsmod.existsSync(target);
       out.bytes = out.exists ? fsmod.statSync(target).size : 0;
       try { if (out.exists) fsmod.unlinkSync(target); } catch {}

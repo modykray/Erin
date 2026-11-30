@@ -1,6 +1,0 @@
-[phases.setup]
-nixPkgs = ["ffmpeg"]
-aptPkgs = ["ffmpeg"]
-
-[phases.install]
-cmds = ["npm ci"]

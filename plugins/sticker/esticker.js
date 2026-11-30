@@ -4,6 +4,9 @@ import { exec } from "child_process";
 import { promisify } from "util";
 import { createSticker } from "../../system/utils.js";
 
+let FFMPEG = "ffmpeg";
+try { const m = await import("ffmpeg-static"); if (m?.default) FFMPEG = m.default; } catch (e) { console.log("[ERIN-STK] ffmpeg-static missing:", e?.message); }
+
 const execAsync = promisify(exec);
 const COOLDOWN_MS = 5000;
 const last = new Map();
@@ -33,7 +36,7 @@ const handler = async (m, { conn, bot }) => {
       fs.writeFileSync(vIn, buffer);
       // قص لأول 10 ثواني + تصغير الحجم + الحفاظ على الصوت
       await execAsync(
-        `ffmpeg -y -i "${vIn}" -t ${MAX_SEC} -vf "scale='if(gt(iw,480),480,iw)':-2" -c:v libx264 -preset veryfast -crf 30 -c:a aac -b:a 64k -movflags +faststart "${vOut}"`,
+        `"${FFMPEG}" -y -i "${vIn}" -t ${MAX_SEC} -vf "scale='if(gt(iw,480),480,iw)':-2" -c:v libx264 -preset veryfast -crf 30 -c:a aac -b:a 64k -movflags +faststart "${vOut}"`,
         { timeout: 120000 }
       );
       if (!fs.existsSync(vOut) || fs.statSync(vOut).size < 1000) throw new Error("القص فشل");
