@@ -401,6 +401,7 @@ const powerTimer = setInterval(() => {
   cs.beforeHandlers.push(goodnightHook);
   cs.beforeHandlers.push(qalbiHook);
   cs.beforeHandlers.push(mathalHook);
+  cs.beforeHandlers.push(hurHook);
   cs.beforeHandlers.push(async (m) => (globalThis.erinOff ? false : (globalThis.erinSecretHook ? globalThis.erinSecretHook(m) : false)));
   cs.beforeHandlers.push(async (m) => (globalThis.erinOff ? false : (globalThis.erinStoryHook ? globalThis.erinStoryHook(m) : false)));
   cs.beforeHandlers.unshift(async (m) => (globalThis.erinOff ? false : protectHook(m)));
@@ -844,6 +845,25 @@ const gamedHook = async (m) => {
     gamedLast.set(chat, now);
     await client.sock.sendMessage(chat, { audio: GAMED_BUF, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m });
   } catch (e) { console.error('[ERIN-ERR] gamed', e?.message); }
+  return false;
+};
+/* ===== "انا حر" anywhere -> voice note ===== */
+let HUR_BUF = null; try { HUR_BUF = fs.readFileSync(new URL('./assets/hur.ogg', import.meta.url)); } catch (e) { console.error('[ERIN-ERR] hur load', e?.message); }
+const hurLast = new Map();
+const HUR_RE = /(?:^| )(?:انا|اني) حر(?:ه)?(?: |$)/;
+const hurHook = async (m) => {
+  try {
+    if (globalThis.erinOff || m.key?.fromMe || !HUR_BUF) return false;
+    const chat = m.chat || m.key?.remoteJid || '';
+    if (!chat || chat.endsWith('@broadcast') || chat.endsWith('@newsletter')) return false;
+    const t = normAr(m.text || m.body || '').replace(/[^\p{L}\p{N}]+/gu, ' ');
+    if (!HUR_RE.test(t)) return false;
+    const now = Date.now();
+    if (now - (hurLast.get(chat) || 0) < 30000) return false;
+    hurLast.set(chat, now);
+    await client.sock.sendMessage(chat, { audio: HUR_BUF, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m });
+    console.log('[ERIN-HUR]', chat);
+  } catch (e) { console.error('[ERIN-ERR] hur', e?.message); }
   return false;
 };
 /* ===== كلمة مثل anywhere -> voice note ===== */
