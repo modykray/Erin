@@ -1,3 +1,4 @@
+import { toPn } from '../../lib/member.js';
 /* تحدي مستحيل: كل واحد ليه تحدي مختلف كل يوم، من بنك أفكار كبير */
 import fs from 'fs';
 
@@ -69,7 +70,7 @@ const hash = (s) => {
   return h >>> 0;
 };
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
-const uid = async (m, jid) => { try { return (await m.lid2jid(jid)) || jid; } catch { return jid; } };
+const uid = async (m, jid) => { try { return (await toPn(null, m, jid)) || jid; } catch { return jid; } };
 
 const build = (jid) => {
   const day = today();

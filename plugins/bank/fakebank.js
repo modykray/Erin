@@ -1,3 +1,4 @@
+import { toPn } from '../../lib/member.js';
 /* بنك وهمي: فلوس وهمية، وظايف، تحويلات، استثمار. مفيش أي فلوس حقيقية */
 import fs from 'fs';
 
@@ -36,7 +37,7 @@ const INVEST = [
 const money = (n) => Math.max(0, Math.round(n)).toLocaleString('en-US');
 const normNum = (t) => (t || '').replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[,\s]/g, '');
 const uid = async (m, jid) => {
-  try { return (await m.lid2jid(jid)) || jid; } catch { return jid; }
+  try { return (await toPn(null, m, jid)) || jid; } catch { return jid; }
 };
 const rec = (jid) => {
   if (!db[jid]) db[jid] = { money: START, job: null, lastWork: 0, lastInvest: 0, earned: 0, lost: 0, sent: 0, got: 0 };

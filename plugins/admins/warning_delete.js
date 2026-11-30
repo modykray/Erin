@@ -1,6 +1,7 @@
+import { toPn } from '../../lib/member.js';
 const handler = async (m, { conn }) => {
   let targetLid = m.mentionedJid?.[0] || m.quoted?.sender;
-  let targetJid = m.lid2jid(targetLid);
+  let targetJid = await toPn(conn, m, targetLid);
 
   if (!targetJid || !targetLid) return m.reply('⚠️ *يرجى منشن الشخص أو الرد على رسالته* ⚠️');
 

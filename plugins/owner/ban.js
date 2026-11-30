@@ -1,3 +1,4 @@
+import { toPn } from '../../lib/member.js';
 import fs from 'fs';
 import path from 'path';
 
@@ -13,7 +14,7 @@ const ff = async (m, { conn, text, command }) => {
     }
 
     let jid = target;
-    try { jid = (m.lid2jid && m.lid2jid(target)) || target; } catch { jid = target; }
+    try { jid = (await toPn(conn, m, target)) || target; } catch { jid = target; }
 
     /* الحظر بيتخزن على الـ lid وعلى رقم الموبايل، لأن الرد في الجروبات بيوصل بالـ lid */
     const keys = [...new Set([jid, target].filter(Boolean))];
