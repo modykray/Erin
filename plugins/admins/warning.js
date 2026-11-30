@@ -1,8 +1,10 @@
 const handler = async (m, { conn }) => {
-  let targetLid = m.mentionedJid?.[0] || m.quoted?.sender;
-  let targetJid = m.lid2jid(targetLid);
+  const targetLid = m.mentionedJid?.[0] || m.quoted?.sender;
+  if (!targetLid) return m.reply('⚠️ *يرجى منشن الشخص أو الرد على رسالته* ⚠️');
 
-  if (!targetJid || !targetLid) return m.reply('⚠️ *يرجى منشن الشخص أو الرد على رسالته* ⚠️');
+  let targetJid = targetLid;
+  try { targetJid = m.lid2jid ? (m.lid2jid(targetLid) || targetLid) : targetLid; } catch { targetJid = targetLid; }
+  if (!targetJid) return m.reply('⚠️ *يرجى منشن الشخص أو الرد على رسالته* ⚠️');
 
   const user = (await conn.groupMetadata(m.chat)).participants.find(
     p => p.id === targetLid || p.phoneNumber === targetJid
@@ -13,7 +15,7 @@ const handler = async (m, { conn }) => {
   db.groups[m.chat] ??= {};
   db.groups[m.chat].warnings ??= {};
 
-  const id = user.phoneNumber;
+  const id = user.phoneNumber || user.id || targetLid;
   const jid = targetLid;
 
   const warnCount = db.groups[m.chat].warnings[id] =
@@ -22,7 +24,7 @@ const handler = async (m, { conn }) => {
   await conn.sendMessage(m.chat, {
     text: `⚠️ تم إعطاء إنذار
 
-👤: @${id.split("@")[0]}
+👤: @${String(id).split("@")[0]}
 📊 عدد الإنذارات: ${warnCount}`,
     mentions: [jid]
   }, { quoted: global.reply_status });
@@ -38,7 +40,7 @@ handler.before = async (m, { conn }) => {
 
   if (g.warnings[user] >= 3) {
     await conn.sendMessage(m.chat, {
-      text: `🚫 @${user.split("@")[0]} انت خالفت القوانين، دلوقتي هنطردك`,
+      text: `🚫 @${String(user).split("@")[0]} انت خالفت القوانين، دلوقتي هنطردك`,
       mentions: [user]
     }, { quoted: global.reply_status });
 
