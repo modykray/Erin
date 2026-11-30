@@ -375,24 +375,28 @@ setTimeout(async () => {
   } catch (e) { console.log('[ERIN-CMDS] probe failed', e?.message); }
 }, 9000);
 
-/* ===== /gemtest: is Gemini reachable from this host, and how slow ===== */
+/* ===== /gemtest: is Gemini reachable from this host, and which model answers ===== */
 try {
   global.webRoutes.push({
     prefix: '/gemtest',
     handler: async (req, res) => {
       const key = process.env.GEMINI_API_KEY;
-      const out = { hasKey: !!key, model: process.env.GEMINI_MODEL || 'gemini-3.8-flash', steps: [] };
+      const q = new URL(req.url, 'http://x').searchParams;
+      const model = q.get('model') || process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+      const out = { hasKey: !!key, model, steps: [] };
       const t0 = Date.now();
+      let names = [];
       try {
         const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${key}`, { signal: AbortSignal.timeout(15000) });
         const d = await r.json().catch(() => null);
-        out.steps.push({ step: 'list', status: r.status, ms: Date.now() - t0, body: JSON.stringify(d).slice(0, 300) });
+        names = ((d && d.models) || []).map((m) => String(m.name || '').replace('models/', '')).filter((n) => /flash|pro/.test(n));
+        out.steps.push({ step: 'list', status: r.status, ms: Date.now() - t0, models: names.slice(0, 25) });
       } catch (e) {
         out.steps.push({ step: 'list', error: e?.name + ': ' + e?.message, ms: Date.now() - t0 });
       }
       const t1 = Date.now();
       try {
-        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${out.model}:generateContent?key=${key}`, {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'قول تمام' }] }] }),
@@ -402,6 +406,18 @@ try {
         out.steps.push({ step: 'generate', status: r.status, ms: Date.now() - t1, body: JSON.stringify(d).slice(0, 400) });
       } catch (e) {
         out.steps.push({ step: 'generate', error: e?.name + ': ' + e?.message, ms: Date.now() - t1 });
+      }
+      const t2 = Date.now();
+      try {
+        const r = await fetch('https://postman-echo.com/post', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ hello: 'erin' }),
+          signal: AbortSignal.timeout(12000),
+        });
+        out.steps.push({ step: 'generic_post', status: r.status, ms: Date.now() - t2 });
+      } catch (e) {
+        out.steps.push({ step: 'generic_post', error: e?.name + ': ' + e?.message, ms: Date.now() - t2 });
       }
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify(out));
