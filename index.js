@@ -625,6 +625,34 @@ try {
 } catch (e) { console.error('[ERIN-ERR] cmds route', e?.message); }
 
 
+/* ===== Eren welcome: 5 fixed texts + rotating Eren Yeager images ===== */
+const WELCOME_TEXTS = [
+  'نورت ياض 🕊️ خدلك مكان وارمي همومك بره',
+  'أهلاً بيك يا صاحبي 🔥 خد راحتك، هنا الكلام حر',
+  'وصل الغالي 🎉 اقعد، القهوة على العمدة النهاردة',
+  'منور يا نجم ⭐ الجروب كان ناقصه وشك',
+  'يا هلا بيك 🐦 ادخل قول رأيك، إحنا بنهزر وبس',
+];
+const WELCOME_IMGS = [];
+try {
+  const wdir = new URL('./assets/eren/', import.meta.url);
+  for (const f of fs.readdirSync(wdir).filter((x) => /\.(jpe?g|png|webp)$/i.test(x)).sort()) {
+    try { WELCOME_IMGS.push(fs.readFileSync(new URL('./assets/eren/' + f, import.meta.url))); } catch (e) {}
+  }
+} catch (e) { console.error('[ERIN-ERR] welcome images', e?.message); }
+const WSTATE_PATH = '/data/eren_welcome.json';
+const WSTATE = (() => { try { return JSON.parse(fs.readFileSync(WSTATE_PATH, 'utf8')); } catch { return { lastImg: -1 }; } })();
+const pickWelcomeImg = () => {
+  if (!WELCOME_IMGS.length) return null;
+  if (WELCOME_IMGS.length === 1) return WELCOME_IMGS[0];
+  let i = Math.floor(Math.random() * WELCOME_IMGS.length);
+  if (i === WSTATE.lastImg) i = (i + 1) % WELCOME_IMGS.length;
+  WSTATE.lastImg = i;
+  try { fs.writeFileSync(WSTATE_PATH, JSON.stringify(WSTATE)); } catch {}
+  return WELCOME_IMGS[i];
+};
+console.log('[ERIN-WELCOME] images', WELCOME_IMGS.length, 'texts', WELCOME_TEXTS.length);
+
 /* ===== Darwin welcome / goodbye on group join/leave ===== */
 import { DARWIN_SYSTEM, writeText as dWrite, speak as dSpeak, takeVoiceSlot as dSlot, refundVoiceSlot as dRefund } from './lib/darwin.js';
 const greetLast = new Map();
@@ -648,24 +676,33 @@ const greetTimer = setInterval(() => {
       const now = Date.now();
       const prev = greetLast.get(chat) || { t: 0, v: 0 };
       if (now - prev.t < 15000) return;
-      const voiceOk = now - prev.v > 60000 && !!process.env.FISH_API_KEY && dSlot();
-      greetLast.set(chat, { t: now, v: voiceOk ? now : prev.v });
+      greetLast.set(chat, { t: now, v: prev.v });
       const first = people[0];
       const tagNum = numOf(first.phoneNumber || first.id);
       const mentions = people.map(p => p.id);
       const tag = people.length > 1 ? `@${tagNum} وباقي الشلة` : `@${tagNum}`;
-      const text = (await dWrite(GREET_SYS[ev.action], ev.action === 'add' ? 'رحب بعضو جديد' : 'ودع عضو غادر', '')).slice(0, 300);
+      if (ev.action === 'add') {
+        const txt = WELCOME_TEXTS[Math.floor(Math.random() * WELCOME_TEXTS.length)];
+        const img = pickWelcomeImg();
+        const body = `${txt}\n\n${tag}`;
+        if (img) await sock.sendMessage(chat, { image: img, caption: body, mentions });
+        else await sock.sendMessage(chat, { text: body, mentions });
+        console.log('[ERIN-WELCOME]', chat, tagNum, img ? 'image' : 'text');
+        return;
+      }
+      const voiceOk = now - prev.v > 60000 && !!process.env.FISH_API_KEY && dSlot();
+      if (voiceOk) greetLast.set(chat, { t: now, v: now });
+      const text = (await dWrite(GREET_SYS.remove, 'ودع عضو غادر', '')).slice(0, 300);
       if (!text) { if (voiceOk) dRefund(); return; }
-      const head = ev.action === 'add' ? '👋 نورت' : '👋 مع السلامة';
       if (voiceOk) {
         try {
           const audio = await dSpeak(text);
-          await sock.sendMessage(chat, { text: `${head} ${tag}`, mentions });
+          await sock.sendMessage(chat, { text: `👋 مع السلامة ${tag}`, mentions });
           await sock.sendMessage(chat, { audio, mimetype: 'audio/ogg; codecs=opus', ptt: true });
           return;
         } catch (e) { console.log('[DARWIN-GREET] voice failed:', e?.message); dRefund(); }
       }
-      await sock.sendMessage(chat, { text: `${head} ${tag}\n🐟 ${text}`, mentions });
+      await sock.sendMessage(chat, { text: `👋 مع السلامة ${tag}\n🐟 ${text}`, mentions });
     } catch (e) { console.error('[ERIN-ERR] greet', e?.message); }
   });
   clearInterval(greetTimer);
