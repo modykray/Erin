@@ -1,5 +1,4 @@
 /* برج: برج اليوم للهزار عن طريق Gemini، بلهجة مصرية خفيفة ومن غير أي ادعاء حقيقي */
-const MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
 const COOLDOWN = 12000;
 const last = new Map();
 
@@ -45,31 +44,35 @@ const SYS = `أنت عرّاف مصري دمه خفيف بيكتب برج الي
 - حاجة هتحصل بالليل
 قواعد صارمة: ده هزار وترفيه بس، مش تنبؤ حقيقي ومش علم. متهددش حد ومتتكلمش في الموت أو المرض أو الدين أو السياسة أو الفلوس الجدية (قروض، خسارة، استقالة). متقولش نصايح طبية أو قانونية. مفيش هاشتاجات، وأقل من 500 حرف.`;
 
+const MODEL = process.env.GEMINI_MODEL || 'gemini-3-flash-preview';
+const FALLBACK = 'gemini-flash-lite-latest';
+
 const call = async (text) => {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error('no gemini key');
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${key}`;
   const body = JSON.stringify({
     systemInstruction: { parts: [{ text: SYS }] },
     contents: [{ role: 'user', parts: [{ text }] }],
     generationConfig: { temperature: 1.0, maxOutputTokens: 400 },
   });
-  const attempt = async () => {
-    const r = await fetch(url, {
+  const attempt = async (model) => {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body,
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.timeout(18000),
     });
     const d = await r.json().catch(() => null);
-    return { r, d };
+    return { r, d, model };
   };
   let res = null;
-  try { res = await attempt(); } catch (e) { console.log('[ERIN-GEM] attempt1 failed', e?.name, e?.message); res = null; }
-  const retriable = !res || !res.r.ok;
-  if (retriable) {
-    await new Promise((ok) => setTimeout(ok, 900));
-    try { res = await attempt(); } catch (e) { console.log('[ERIN-GEM] attempt2 failed', e?.name, e?.message); res = null; }
+  for (const model of [MODEL, MODEL, FALLBACK]) {
+    try { res = await attempt(model); } catch (e) { console.log('[ERIN-GEM]', model, 'failed', e?.name, e?.message); res = null; continue; }
+    if (res.r.ok) break;
+    const msg = JSON.stringify(res.d || {});
+    console.log('[ERIN-GEM]', model, 'status', res.r.status, msg.slice(0, 160));
+    if (!/high demand|overload|try again|503|429|UNAVAILABLE/i.test(msg)) break;
+    await new Promise((ok) => setTimeout(ok, 700));
   }
   if (!res) throw new Error('gemini timeout');
   if (!res.r.ok) throw new Error(res.d?.error?.message || 'gemini ' + res.r.status);

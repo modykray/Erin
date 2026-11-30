@@ -382,7 +382,7 @@ try {
     handler: async (req, res) => {
       const key = process.env.GEMINI_API_KEY;
       const q = new URL(req.url, 'http://x').searchParams;
-      const model = q.get('model') || process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+      const model = q.get('model') || process.env.GEMINI_MODEL || 'gemini-3-flash-preview';
       const out = { hasKey: !!key, model, steps: [] };
       const t0 = Date.now();
       let names = [];
