@@ -24,6 +24,21 @@ try { BUF = fs.readFileSync(new URL('../assets/adhan.mp3', import.meta.url)); } 
 
 let state = { day: '', timings: null, next: null, timer: null };
 
+/* علامة "اتبعت" عشان مايبعتش نفس الصلاة مرتين لو البوت عمل restart */
+const DATA_DIR = process.env.SESSION_PATH ? process.env.SESSION_PATH.replace(/\/[^/]*$/, '') : '/data';
+const SENT_FILE = DATA_DIR + '/erin_adhan.json';
+let SENT = { sent: {} };
+try { SENT = JSON.parse(fs.readFileSync(SENT_FILE, 'utf8')) || { sent: {} }; } catch { SENT = { sent: {} }; }
+if (!SENT.sent) SENT.sent = {};
+const saveSent = () => {
+  try {
+    const keys = Object.keys(SENT.sent).sort();
+    while (keys.length > 30) delete SENT.sent[keys.shift()];
+    fs.writeFileSync(SENT_FILE, JSON.stringify(SENT));
+  } catch (e) { console.error('[ERIN-ERR] adhan sent save', e?.message); }
+};
+const GRACE_MS = 120000;
+
 const tzOffsetMs = (utcMs) => {
   const dtf = new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const map = {};
@@ -74,10 +89,10 @@ const scheduleFor = async (conn, day, timings) => {
   const list = PRAYERS.map(([key, ar]) => {
     const [h, mi] = String(main[key] || '00:00').split(':').map(Number);
     return { key, ar, hhmm: String(main[key] || '').slice(0, 5), at: zonedToEpoch(day.y, day.mo, day.d, h || 0, mi || 0) };
-  }).filter((p) => p.at > now + 2000);
+  }).filter((p) => p.at > now - GRACE_MS && !SENT.sent[`${dayKey(p.at)}:${p.key}`]);
   if (!list.length) return null;
   const next = list[0];
-  const wait = Math.max(1000, next.at - now);
+  const wait = Math.max(800, next.at - now);
   if (state.timer) clearTimeout(state.timer);
   state.next = next;
   state.timer = setTimeout(async () => {
@@ -95,6 +110,10 @@ const cityLines = (p) => CITIES.map(([city, ar]) => {
 }).filter(Boolean).join(' — ');
 
 const fire = async (conn, p) => {
+  const marker = `${dayKey(p.at)}:${p.key}`;
+  if (SENT.sent[marker]) { console.log('[ERIN-ADHAN] already sent, skip', marker); return; }
+  SENT.sent[marker] = Date.now();
+  saveSent();
   if (globalThis.erinOff) { console.log('[ERIN-ADHAN] skipped (bot off)', p.key); return; }
   if (!BUF) { console.error('[ERIN-ERR] adhan audio missing'); return; }
   const lines = cityLines(p);
