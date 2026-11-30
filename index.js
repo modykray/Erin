@@ -884,6 +884,28 @@ const directTimer = setInterval(async () => {
 client.start();
 
 /* LID -> phone-number JID for replies, plus send logging */
+/* ===== group activity counter (used by .ترتيب and the intro card) ===== */
+const ACT_PATH = '/data/eren_activity.json';
+const ACT = (() => { try { return JSON.parse(fs.readFileSync(ACT_PATH, 'utf8')); } catch { return {}; } })();
+let actDirty = false;
+const actSave = () => {
+  if (!actDirty) return;
+  actDirty = false;
+  try { fs.writeFileSync(ACT_PATH, JSON.stringify(ACT)); } catch (e) { console.error('[ERIN-ERR] act save', e?.message); }
+};
+try { const t = setInterval(actSave, 30000); if (t.unref) t.unref(); } catch {}
+const bumpAct = (chat, jid, name, pn) => {
+  if (!chat || !jid) return;
+  const c = ACT[chat] || (ACT[chat] = {});
+  const k = String(jid).split(':')[0];
+  const row = c[k] || (c[k] = { n: 0, name: '' });
+  row.n += 1;
+  if (name) row.name = String(name).slice(0, 40);
+  if (pn && String(pn).includes('@s.whatsapp.net')) row.pn = String(pn).split(':')[0];
+  actDirty = true;
+};
+globalThis.erinAct = { ACT, bumpAct, actSave, path: ACT_PATH };
+
 const lidToPn = new Map();
 const wrapTimer = setInterval(() => {
   const sock = client.sock;
@@ -903,6 +925,12 @@ const wrapTimer = setInterval(() => {
           const oddHex = (f0 && !/[./!A-Za-z0-9ء-ي]/.test(f0)) ? [...txt.slice(0, 4)].map((c) => c.codePointAt(0).toString(16)).join(' ') : undefined;
           console.log('[ERIN-IN]', JSON.stringify({ id: k.id, remoteJid: k.remoteJid, participant: k.participant, remoteJidAlt: k.remoteJidAlt, participantAlt: k.participantAlt, fromMe: !!k.fromMe, ownNumberInvolved: own, botUser: sock.user?.id, botLid: sock.user?.lid, push: m.pushName, hex: oddHex, text: txt.slice(0, 40) }));
         } catch (e) { console.log('[ERIN-IN] log failed', e?.message); }
+        try {
+          if (k.remoteJid?.endsWith('@g.us') && !k.fromMe) {
+            const who = k.participant || k.participantAlt || k.remoteJidAlt;
+            if (who) bumpAct(k.remoteJid, who, m.pushName, k.participantAlt || k.remoteJidAlt);
+          }
+        } catch (e) { console.error('[ERIN-ERR] act bump', e?.message); }
         const alt = k.remoteJidAlt || k.senderPn || k.participantPn;
         if (k.remoteJid?.endsWith('@lid') && alt?.endsWith('@s.whatsapp.net')) lidToPn.set(k.remoteJid, alt);
       }
