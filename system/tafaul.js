@@ -74,6 +74,21 @@ export const onReaction = async (conn, { chat, msgId, sender, emoji }) => {
   return true;
 };
 
+/* يشيل أي نقط اتحسبت غلط على حساب البوت نفسه */
+export const purgeBot = (ids) => {
+  const targets = new Set((ids || []).map((x) => String(x).split(':')[0].split('@')[0]).filter(Boolean));
+  if (!targets.size) return 0;
+  let removed = 0;
+  for (const chat of Object.keys(scores)) {
+    for (const jid of Object.keys(scores[chat] || {})) {
+      if (targets.has(String(jid).split(':')[0].split('@')[0])) { delete scores[chat][jid]; removed++; }
+    }
+    if (!Object.keys(scores[chat] || {}).length) delete scores[chat];
+  }
+  if (removed) save();
+  return removed;
+};
+
 export const ranking = (chat) => {
   const g = scores[chat] || {};
   return Object.entries(g).map(([jid, pts]) => ({ jid, pts: Number(pts) || 0 })).filter((x) => x.pts > 0).sort((a, b) => b.pts - a.pts);

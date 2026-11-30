@@ -1,6 +1,6 @@
 import "./lib/web.js";
 import { pickEmoji } from './system/emojis.js';
-import { startRound, onReaction, rankingText } from './system/tafaul.js';
+import { startRound, onReaction, rankingText, purgeBot } from './system/tafaul.js';
 import "./lib/ludo_web.js";
 import { Client } from 'meowsab';
 import { group, access } from "./system/control.js";
@@ -979,7 +979,7 @@ const wrapTimer = setInterval(() => {
         try {
           const rm = m.message?.reactionMessage;
           if (rm && rm.key?.remoteJid) {
-            const sender = rm.key.participant || k.participant || k.participantAlt || '';
+            const sender = k.participant || k.participantAlt || rm.key.participant || '';
             console.log('[ERIN-REACT]', JSON.stringify({ via: 'upsert', chat: rm.key.remoteJid, id: rm.key.id, sender, text: rm.text }));
             if (rm.key.id && rm.text) await onReaction(sock, { chat: rm.key.remoteJid, msgId: rm.key.id, sender, emoji: rm.text });
           }
@@ -990,14 +990,29 @@ const wrapTimer = setInterval(() => {
     });
   } catch (e) { console.error('[ERIN-LID] listener failed:', e?.message); }
   try {
+    if (!sock.__erinPurged && (sock.user?.id || sock.user?.lid)) {
+      sock.__erinPurged = true;
+      const ids = [sock.user?.id, sock.user?.lid].filter(Boolean).map((x) => String(x).split(':')[0]);
+      const n = purgeBot(ids);
+      if (n) console.log('[ERIN-TAF] purged bot scores', n);
+    }
+  } catch (e) { console.error('[ERIN-ERR] purge', e?.message); }
+  try {
     sock.ev.on('messages.reaction', async (evts) => {
+      const numJ = (j) => String(j || '').split(':')[0].split('@')[0];
       for (const e of evts || []) {
         try {
-          const target = e?.key || e?.reaction?.key || {};
           const text = e?.reaction?.text ?? e?.text ?? '';
-          const sender = e?.reaction?.key?.participant || e?.participant || target?.participant || '';
-          console.log('[ERIN-REACT]', JSON.stringify({ chat: target?.remoteJid, id: target?.id, sender, text }));
-          if (target?.remoteJid && target?.id && text) await onReaction(sock, { chat: target.remoteJid, msgId: target.id, sender, emoji: text });
+          const botNums = new Set([numJ(sock.user?.id), numJ(sock.user?.lid)].filter(Boolean));
+          const cands = [e?.participant, e?.reaction?.sender, e?.sender, e?.key?.participant, e?.reaction?.key?.participant].filter(Boolean);
+          const sender = cands.find((j) => !botNums.has(numJ(j))) || '';
+          const targets = [e?.reaction?.key, e?.key].filter((t) => t?.id && t?.remoteJid);
+          console.log('[ERIN-REACT]', JSON.stringify({ ids: targets.map((t) => t.id), chat: targets[0]?.remoteJid, sender, text, cands, botNums: [...botNums] }));
+          if (text && sender) {
+            for (const t of targets) {
+              if (await onReaction(sock, { chat: t.remoteJid, msgId: t.id, sender, emoji: text })) break;
+            }
+          }
         } catch (err) { console.error('[ERIN-ERR] react ev', err?.message); }
       }
     });
