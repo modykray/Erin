@@ -338,6 +338,19 @@ const cmdFixHook = (m) => {
     if (!mt) { if (raw && /^[^./!A-Za-z0-9ء-ي\s]/.test(raw[0]) && raw.codePointAt(0) < 0x2000) console.log('[ERIN-NOPREFIX]', origHex + '|' + hexs(raw, 4), JSON.stringify(raw.slice(0, 30))); return false; }
     const pfx = mt[1], tok = mt[2], rest = mt[3] || '';
     const clean = stripAr(tok);
+    const byNorm = () => {
+      const want = normAr(tok);
+      if (!want) return null;
+      try {
+        const reg = client.commandSystem?.registry;
+        const all = reg?.getAll ? reg.getAll(true, false) : [];
+        for (const h of all) {
+          const names = Array.isArray(h?.command) ? h.command : [h?.command];
+          if (names.some((n) => typeof n === 'string' && n && normAr(n) === want)) return h;
+        }
+      } catch (e) { console.error('[ERIN-ERR] normLookup', e?.message); }
+      return null;
+    };
     if (clean !== tok) {
       const hit = client.getCommand ? client.getCommand(clean) : null;
       const canon = hit && (Array.isArray(hit.command) ? hit.command[0] : hit.command);
@@ -349,6 +362,16 @@ const cmdFixHook = (m) => {
       }
     }
     const hit = client.getCommand && client.getCommand(clean);
+    if (!hit) {
+      const alt = byNorm();
+      const canonAlt = alt && (Array.isArray(alt.command) ? alt.command[0] : alt.command);
+      if (typeof canonAlt === 'string' && canonAlt) {
+        m.body = pfx + canonAlt + rest;
+        if (m.text) m.text = pfx + canonAlt + rest;
+        console.log('[ERIN-CMDFIX] norm', JSON.stringify(tok), '->', JSON.stringify(canonAlt));
+        return false;
+      }
+    }
     console.log('[ERIN-CMD]', JSON.stringify(tok).slice(0, 40), 'sender=', m.sender, 'owner=', !!m.isOwner, 'admin=', !!m.isAdmin, 'cmd=', hit ? 'ok' : 'none');
     if (!hit) console.log('[ERIN-NOCMD]', JSON.stringify(tok).slice(0, 60));
   } catch (e) { console.error('[ERIN-ERR] cmdFix', e?.message); }

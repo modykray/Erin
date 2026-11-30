@@ -12,7 +12,7 @@ const handler = async (m, { conn }) => {
     await conn.sendMessage(m.chat, { text: list, mentions: Object.keys(data) });
 };
 
-handler.command = ["الألقاب"];
+handler.command = [...['ا', 'أ', 'إ', 'آ'].map((c) => `ال${c}لقاب`), 'اللقاب'];
 handler.usage =  ["الألقاب"];
 handler.category = "nicknames";
 handler.admin = true;
