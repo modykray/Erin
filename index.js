@@ -400,6 +400,7 @@ const powerTimer = setInterval(() => {
   cs.beforeHandlers.push(nickHook);
   cs.beforeHandlers.push(goodnightHook);
   cs.beforeHandlers.push(qalbiHook);
+  cs.beforeHandlers.push(mathalHook);
   cs.beforeHandlers.push(async (m) => (globalThis.erinOff ? false : (globalThis.erinSecretHook ? globalThis.erinSecretHook(m) : false)));
   cs.beforeHandlers.push(async (m) => (globalThis.erinOff ? false : (globalThis.erinStoryHook ? globalThis.erinStoryHook(m) : false)));
   cs.beforeHandlers.unshift(async (m) => (globalThis.erinOff ? false : protectHook(m)));
@@ -843,6 +844,25 @@ const gamedHook = async (m) => {
     gamedLast.set(chat, now);
     await client.sock.sendMessage(chat, { audio: GAMED_BUF, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m });
   } catch (e) { console.error('[ERIN-ERR] gamed', e?.message); }
+  return false;
+};
+/* ===== كلمة مثل anywhere -> voice note ===== */
+let MATHAL_BUF = null; try { MATHAL_BUF = fs.readFileSync(new URL('./assets/mathal.ogg', import.meta.url)); } catch (e) { console.error('[ERIN-ERR] mathal load', e?.message); }
+const mathalLast = new Map();
+const MATHAL_RE = /(?:^| )مثل(?: |$)/;
+const mathalHook = async (m) => {
+  try {
+    if (globalThis.erinOff || m.key?.fromMe || !MATHAL_BUF) return false;
+    const chat = m.chat || m.key?.remoteJid || '';
+    if (!chat || chat.endsWith('@broadcast') || chat.endsWith('@newsletter')) return false;
+    const t = normAr(m.text || m.body || '').replace(/[^\p{L}\p{N}]+/gu, ' ');
+    if (!MATHAL_RE.test(t)) return false;
+    const now = Date.now();
+    if (now - (mathalLast.get(chat) || 0) < 60000) return false;
+    mathalLast.set(chat, now);
+    await client.sock.sendMessage(chat, { audio: MATHAL_BUF, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m });
+    console.log('[ERIN-MATHAL]', chat);
+  } catch (e) { console.error('[ERIN-ERR] mathal', e?.message); }
   return false;
 };
 /* ===== كلمة قلبي anywhere -> voice note ===== */
