@@ -7,6 +7,7 @@ import { Client } from 'meowsab';
 import { group, access } from "./system/control.js";
 import UltraDB from "./system/UltraDB.js";
 import sub from './sub.js';
+import { mentionMap } from './lib/member.js';
 
 /* Channel jid: starts from the old id, then resolved from the invite link once connected */
 globalThis.CH_JID = '120363434971453417@newsletter';
@@ -917,13 +918,17 @@ const nickHook = async (m) => {
       await client.sock.sendMessage(chat, { text: '📭 لا يوجد ألقاب مسجلة' }, { quoted: m });
       return false;
     }
+    const keys = Object.keys(data);
+    const map = await mentionMap(client.sock, m, keys);
+    const mentions = [...new Set(keys.map((k) => map.get(k) || k))];
     let list = '📋 — *الألقاب المسجلة:*\n\n';
     let i = 1;
     for (const [jid, nick] of Object.entries(data)) {
-      list += `${i}. 👾 @${String(jid).split('@')[0]} ≤ ${nick} ≥\n`;
+      const t = map.get(jid) || jid;
+      list += `${i}. 👾 @${String(t).split('@')[0]} ≤ ${nick} ≥\n`;
       i++;
     }
-    await client.sock.sendMessage(chat, { text: list, mentions: Object.keys(data) }, { quoted: m });
+    await client.sock.sendMessage(chat, { text: list, mentions }, { quoted: m });
     console.log('[ERIN-NICK] list sent in', chat);
   } catch (e) { console.error('[ERIN-ERR] nick hook', e?.message); }
   return false;
