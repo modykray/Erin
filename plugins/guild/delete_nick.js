@@ -1,20 +1,30 @@
+import { resolveMember } from '../../lib/member.js';
+
 const handler = async (m, { conn, text }) => {
     const data = global.db.group?.[m.chat]?.nicknames;
     if (!data) return m.reply('❌ لا يوجد ألقاب');
-    
-    const mentioned = await m.lid2jid(m.mentionedJid?.[0]);
-    let jid = mentioned;
-    let nick = mentioned ? data[mentioned] : null;
-    
+
+    const target = await resolveMember(m, conn);
+    let jid = null;
+    let nick = null;
+
+    if (target) {
+        const hit = target.ids.find((id) => data[id] !== undefined);
+        if (hit) { jid = hit; nick = data[hit]; }
+    }
+
     if (!jid && text) {
-        const entry = Object.entries(data).find(([_, n]) => n === text);
+        const wanted = String(text).trim();
+        const entry = Object.entries(data).find(([_, n]) => n === wanted);
         if (entry) [jid, nick] = entry;
     }
-    
-    if (!jid || (mentioned && !nick)) return m.reply('❌ ما لقيتش');
-    
+
+    if (!jid) return m.reply('❌ ما لقيتش');
+
+    for (const id of (target ? target.ids : [])) if (data[id] !== undefined) delete data[id];
     delete data[jid];
-    m.reply(mentioned ? `🗑️ تم حذف لقب @${jid.split('@')[0]}` : `🗑️ تم حذف "${nick}"`, mentioned ? { mentions: [jid] } : null);
+
+    m.reply(`🗑️ تم حذف "${nick}"`);
 };
 
 handler.command = ["حذف_لقب"];

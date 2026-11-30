@@ -1,32 +1,31 @@
+import { resolveMember, stripMarks, norm } from '../../lib/member.js';
+
+const COMMANDS = ['لقب', 'الألقاب', 'الالقاب', 'الالقاب'];
+
 const handler = async (m, { conn, text }) => {
-    
-    const raw = m.mentionedJid?.[0]
-        || m.quoted?.sender
-        || m.quoted?.key?.participant
-        || m.msg?.contextInfo?.participant
-        || m.msg?.contextInfo?.participantPn
-        || null;
-    const mentioned = raw ? await m.lid2jid(raw) : null;
-    if (!mentioned) return m.reply('🎯 منشن الشخص أو رد على رسالته: .لقب @user لقبه');
-    
-    const parts = text.split(' ');
-    parts.shift();
-    const nickname = parts.join(' ').trim();
-    
-    if (!nickname) return m.reply('✏️ اكتب اللقب بعد المنشن: .لقب @user لقبك');
-    
+    const target = await resolveMember(m, conn);
+    if (!target) return m.reply('🎯 منشن الشخص أو رد على رسالته: .لقب @user لقبه');
+
+    const tokens = stripMarks(text).split(/\s+/).filter(Boolean)
+        .filter((t) => !t.startsWith('@') && !/^\d{6,}$/.test(t));
+    if (tokens.length && COMMANDS.map(norm).includes(norm(tokens[0]))) tokens.shift();
+    const nickname = tokens.join(' ').trim();
+
+    if (!nickname) return m.reply('✏️ اكتب اللقب: .لقب @user لقبه');
+
     if (!global.db.group) global.db.group = {};
     if (!global.db.group[m.chat]) global.db.group[m.chat] = {};
     if (!global.db.group[m.chat].nicknames) global.db.group[m.chat].nicknames = {};
-    
-    const existingNick = Object.entries(global.db.group[m.chat].nicknames).find(([jid, nick]) => 
-        nick === nickname && jid !== mentioned
-    );
-    
+    const data = global.db.group[m.chat].nicknames;
+
+    const existingNick = Object.entries(data).find(([jid, nick]) => nick === nickname && jid !== target.key);
     if (existingNick) return m.reply(`🪾 اللقب "${nickname}" محجوز`);
-    
-    global.db.group[m.chat].nicknames[mentioned] = nickname;
-    await conn.sendMessage(m.chat, { text: `✅ تم تسجيل "${nickname}" لـ @${mentioned.split('@')[0]}`, mentions: [mentioned] });
+
+    for (const id of target.ids) if (id !== target.key && data[id] !== undefined) delete data[id];
+    data[target.key] = nickname;
+
+    const mention = target.pn || target.lid || target.key;
+    await conn.sendMessage(m.chat, { text: `✅ تم تسجيل "${nickname}" لـ @${mention.split('@')[0]}`, mentions: [mention] });
 };
 
 handler.command = ["لقب"];
