@@ -5,7 +5,9 @@ const group = async (ctx, event, eventType) => {
     try {
         if (!event?.participants) return null;
 
-        const participants = event.participants.filter(p => p?.phoneNumber).map(p => p.phoneNumber);
+        const participants = event.participants
+            .map(p => (typeof p === 'string' ? p : (p?.phoneNumber || p?.id || p?.lid || '')))
+            .filter(Boolean);
         const author = event.author;
         let txt;
 
@@ -24,7 +26,7 @@ const group = async (ctx, event, eventType) => {
         txt = messages[eventType];
         if (!txt) return null;
         
-        if (global.db.groups[event.chat].noWelcome === true) return 9999;
+        if (global.db.groups?.[event.chat]?.noWelcome === true) return 9999;
 
         const img = ["remove", "add"].includes(eventType) 
             ? (event.userUrl || "https://files.catbox.moe/hm9iq4.jpg") 
