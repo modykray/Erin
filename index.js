@@ -433,8 +433,10 @@ try {
       const users = (global.db && global.db.users) || {};
       const banned = Object.keys(users).filter((k) => users[k] && users[k].banned);
       const modes = { erinOff: !!globalThis.erinOff, adminOnly: !!globalThis.erinAdminOnly, dbDev: !!(global.db && global.db.dev), ownerOnly: !!(global.db && global.db.ownerOnly) };
+      const groups = (global.db && global.db.groups) || {};
+      const groupModes = Object.keys(groups).map((g) => ({ g, adminOnly: !!groups[g].adminOnly, noWelcome: !!groups[g].noWelcome, muted: !!groups[g].mute })).filter((x) => x.adminOnly || x.muted);
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ count: banned.length, banned, modes }));
+      res.end(JSON.stringify({ count: banned.length, banned, modes, groupModes }));
     }
   });
 } catch (e) { console.error('[ERIN-ERR] bans route', e?.message); }
