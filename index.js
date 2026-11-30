@@ -311,6 +311,30 @@ const linkHook = async (m) => {
     return true;
   } catch (e) { console.error('[ERIN-ERR] linkHook', e?.message); return false; }
 };
+/* ===== command rescue: strip tatweel/diacritics/invisible chars from the command token ===== */
+const AR_JUNK = /[\u200B-\u200F\u202A-\u202E\u2060\uFEFF\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g;
+const stripAr = (x) => (x || '').normalize('NFKC').replace(AR_JUNK, '');
+const cmdFixHook = (m) => {
+  try {
+    const raw = m.body || m.text || '';
+    const mt = raw.match(/^([./!])\s*(\S+)([\s\S]*)$/);
+    if (!mt) return false;
+    const pfx = mt[1], tok = mt[2], rest = mt[3] || '';
+    const clean = stripAr(tok);
+    if (clean !== tok) {
+      const hit = client.getCommand ? client.getCommand(clean) : null;
+      const canon = hit && (Array.isArray(hit.command) ? hit.command[0] : hit.command);
+      if (typeof canon === 'string' && canon) {
+        m.body = pfx + canon + rest;
+        if (m.text) m.text = pfx + canon + rest;
+        console.log('[ERIN-CMDFIX]', JSON.stringify(tok), '->', JSON.stringify(canon));
+        return false;
+      }
+    }
+    if (!(client.getCommand && client.getCommand(tok))) console.log('[ERIN-NOCMD]', JSON.stringify(tok).slice(0, 60));
+  } catch (e) { console.error('[ERIN-ERR] cmdFix', e?.message); }
+  return false;
+};
 const powerTimer = setInterval(() => {
   const cs = client.commandSystem;
   if (!cs || !Array.isArray(cs.beforeHandlers)) return;
@@ -330,8 +354,38 @@ const powerTimer = setInterval(() => {
   // moderation filters run before the admin-only/power gate so they work in every mode
   cs.beforeHandlers.unshift(linkHook);
   cs.beforeHandlers.unshift(swearHook);
+  cs.beforeHandlers.unshift(cmdFixHook);
   console.log('[ERIN-POWER] hook installed, off =', globalThis.erinOff);
 }, 1000);
+
+/* ===== registry probe: what the running build actually loaded ===== */
+const WATCH_CMDS = ['توقع', 'التوقع', 'نجدة', 'النجدة', 'منتج', 'بنك', 'تحدي', 'الشخصية السرية'];
+setTimeout(async () => {
+  try {
+    const have = (n) => !!(client.getCommand && client.getCommand(n));
+    const total = (client.getAllCommands ? client.getAllCommands() : []).length;
+    console.log('[ERIN-CMDS] total', total, WATCH_CMDS.map((n) => n + '=' + (have(n) ? 'ok' : 'MISSING')).join(' '));
+    if (!have('توقع')) {
+      try {
+        const mod = await import('./plugins/game/tawaqu3.js');
+        if (client.registerCommand) client.registerCommand(mod.default);
+        console.log('[ERIN-CMDS] manual register توقع ->', have('توقع'));
+      } catch (e) { console.log('[ERIN-CMDS] manual register failed', e?.message); }
+    }
+  } catch (e) { console.log('[ERIN-CMDS] probe failed', e?.message); }
+}, 9000);
+
+/* ===== /cmds: live list of registered commands ===== */
+try {
+  global.webRoutes.push({
+    prefix: '/cmds',
+    handler: (req, res) => {
+      const all = (client.getAllCommands ? client.getAllCommands() : []).map((c) => (Array.isArray(c.command) ? c.command.join('|') : String(c.command || '')));
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ count: all.length, commands: all.sort() }));
+    }
+  });
+} catch (e) { console.error('[ERIN-ERR] cmds route', e?.message); }
 
 
 /* ===== Darwin welcome / goodbye on group join/leave ===== */
