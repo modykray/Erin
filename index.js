@@ -515,7 +515,11 @@ try {
     handler: async (req, res) => {
       const qp = new URL(req.url, 'http://x').searchParams;
       const q = qp.get('q') || 'عمرو دياب';
-      const out = { hasId: !!process.env.SPOTIFY_CLIENT_ID, hasSecret: !!process.env.SPOTIFY_CLIENT_SECRET, q };
+      const idv = (process.env.SPOTIFY_CLIENT_ID || '').trim();
+      const secv = (process.env.SPOTIFY_CLIENT_SECRET || '').trim();
+      const out = { hasId: !!idv, hasSecret: !!secv, q,
+        idLen: idv.length, idHex: /^[0-9a-f]{32}$/i.test(idv), idHasAt: idv.includes('@'),
+        secLen: secv.length, secHex: /^[0-9a-f]{32}$/i.test(secv) };
       const t0 = Date.now();
       try {
         const sp = await import('./system/spotify.js');
