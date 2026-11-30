@@ -1,4 +1,4 @@
-import { resolveMember, mentionMap, numOf, norm } from "../../lib/member.js";
+import { resolveMember, mentionMap, numOf } from "../../lib/member.js";
 
 /* تهكير: امر هزار — بيعمل سيكوينس "اختراق" وهمي على العضو المستهدف، مفيش أي داتا حقيقية */
 const COOLDOWN_MS = 60000;
@@ -19,19 +19,6 @@ const bar = (p) => {
   return "▓".repeat(full) + "░".repeat(10 - full);
 };
 
-const nameOf = async (conn, m, jid) => {
-  const sock = (typeof m.client === "function" ? (() => { try { return m.client(); } catch { return null; } })() : null) || conn;
-  try {
-    const md = await sock?.groupMetadata?.(m.chat);
-    const p = (md?.participants || []).find((x) => [x?.id, x?.lid, x?.phoneNumber, x?.participant, x?.participantPn, x?.jid]
-      .filter(Boolean).map(norm).some((f) => numOf(f) === numOf(jid)));
-    const n = p?.name || p?.notify || p?.verifiedName;
-    if (n) return n;
-  } catch {}
-  const dbName = global.db?.users?.[jid]?.name;
-  return dbName || numOf(jid);
-};
-
 const handler = async (m, { conn }) => {
   const rt = await resolveMember(m, conn);
   if (!rt) return m.reply(`*💻 رد على رسالة العضو أو منشن العضو*\nمثال: .تهكير @user`);
@@ -44,7 +31,6 @@ const handler = async (m, { conn }) => {
   const map = await mentionMap(conn, m, [rt.key]);
   const jid = map.get(rt.key) || rt.pn || rt.lid || rt.key;
   const tag = `@${numOf(jid)}`;
-  const name = await nameOf(conn, m, jid);
   const mentions = [jid];
 
   const head = (icon, label, pct) =>
@@ -76,14 +62,14 @@ const handler = async (m, { conn }) => {
     `*💻 جاري اختراق ${tag}*\n` +
     `┃ ${bar(100)} 100%\n` +
     `┃ ✅ تم الاختراق بنجاح!\n\n` +
-    `*😂 بهزر معاك يا ${name} — ده هزار بس.*\n` +
+    `*😂 بهزر معاك يا ${tag} — ده هزار بس.*\n` +
     `*مفيش أي حاجة حقيقية حصلت: لا صور ولا فيديوهات ولا جهات اتصال اتلمست، ولا في أي داتا اتسحبت. كله تمثيل للضحك 🤡*\n` +
     `> 🐦 إيرن بيحب يهزر، متخافش`;
   try {
     await conn.sendMessage(m.chat, { text: done, mentions, edit: sent?.key });
   } catch (e) {
     console.log("[TAHKER] final edit failed:", e?.message);
-    await m.reply(done).catch(() => {});
+    await conn.sendMessage(m.chat, { text: done, mentions }, { quoted: m }).catch(() => {});
   }
   console.log("[TAHKER] prank done for", jid);
 };
