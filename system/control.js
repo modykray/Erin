@@ -79,6 +79,14 @@ const access = async (msg, checkType, time) => {
     };
     
     if (conn && messages[checkType]) {
+        if (checkType === 'error') {
+            try {
+                await conn.sendMessage(msg.chat, { text: messages.error }, quoted ? { quoted } : undefined);
+            } catch (e) {
+                console.log('[ERIN-ERR] error reply failed', e?.message);
+            }
+            return false;
+        }
         await conn.msgUrl(msg.chat, messages[checkType], {
             img: "https://i.pinimg.com/originals/02/c3/51/02c351dfd4eb72a62f225ce964dc510d.jpg",
             title: "𝐀𝐥𝐞𝐫𝐭𝐬 | 𝐖𝐚𝐫𝐧𝐢𝐧𝐠𝐬",

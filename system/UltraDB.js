@@ -68,7 +68,7 @@ class UltraDB {
     }
     
     #isValidId(id) {
-        return id && !id.includes('@newsletter') && !id.includes('@lid') && id.includes('@');
+        return id && !id.includes('@newsletter') && id.includes('@');
     }
     
     #createProxy() {

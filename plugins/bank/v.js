@@ -1,9 +1,12 @@
+import { resolveSender } from '../../lib/member.js';
+
 const handler = async (m, { conn, command, text }) => {
+    const uid = (await resolveSender(m, conn)) || m.sender;
     if (!global.db) global.db = {};
     if (!global.db.users) global.db.users = {};
-    if (!global.db.users[m.sender]) global.db.users[m.sender] = {};
+    if (!global.db.users[uid]) global.db.users[uid] = {};
     
-    const user = global.db.users[m.sender];
+    const user = global.db.users[uid];
     
     if (command === "تسجيل") {
         if (!text) {
@@ -29,7 +32,7 @@ const handler = async (m, { conn, command, text }) => {
 ┃ *✅ تـم الـتـسـجـيـل بـنـجـاح*
 ╰─┈─┈─┈─⟞✨⟝─┈─┈─┈─╯
 
-┃ @${m.sender.split('@')[0]}
+┃ @${uid.split('@')[0]}
 ┃ 🏷️ *الاسـم:* ${name}
 ┃ 📅 *الـعـمـر:* ${age} سنة
 
@@ -75,7 +78,7 @@ const handler = async (m, { conn, command, text }) => {
 ┃ *✅ تـم حـذف الـتـسـجـيـل*
 ╰─┈─┈─┈─⟞✨⟝─┈─┈─┈─╯
 
-┃ @${m.sender.split('@')[0]}
+┃ @${uid.split('@')[0]}
 ┃ 🏷️ تم حذف بياناتك بنجاح
 
 ╭─┈─┈─┈─⟞🎪⟝─┈─┈─┈─╮
