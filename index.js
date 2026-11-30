@@ -732,7 +732,7 @@ const mtegyHook = async (m) => {
   return false;
 };
 /* ===== word بوت anywhere -> one of two funny lines ===== */
-const BOT_LINES = ["> *اسـمـي* ```ايــرن``` *يـاض* 🍷","*يخلاثي كيوت يا ايرن🥹*","*انا اهو موجود يا ايرن 🐦*","*اديك بالشلوط يا ايرن🌚😋*"];
+const BOT_LINES = ["> *اسـمـي* ```ايــرن``` *يـاض* 🍷","*يخلاثي كيوت🥹*","*انا اهو موجود 🐦*","*اديك بالشلوط🌚😋*"];
 const botLast = new Map();
 const BOT_TOKENS = new Set(['بوت']);
 const botHook = async (m) => {
