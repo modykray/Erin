@@ -331,7 +331,9 @@ const cmdFixHook = (m) => {
         return false;
       }
     }
-    if (!(client.getCommand && client.getCommand(tok))) console.log('[ERIN-NOCMD]', JSON.stringify(tok).slice(0, 60));
+    const hit = client.getCommand && client.getCommand(clean);
+    console.log('[ERIN-CMD]', JSON.stringify(tok).slice(0, 40), 'sender=', m.sender, 'owner=', !!m.isOwner, 'admin=', !!m.isAdmin, 'cmd=', hit ? 'ok' : 'none');
+    if (!hit) console.log('[ERIN-NOCMD]', JSON.stringify(tok).slice(0, 60));
   } catch (e) { console.error('[ERIN-ERR] cmdFix', e?.message); }
   return false;
 };
@@ -355,6 +357,15 @@ const powerTimer = setInterval(() => {
   cs.beforeHandlers.unshift(linkHook);
   cs.beforeHandlers.unshift(swearHook);
   cs.beforeHandlers.unshift(cmdFixHook);
+  /* كل هوك بيتلفلف عشان نعرف مين اللي بيسقط الرسالة */
+  const wrapped = cs.beforeHandlers.map((fn, i) => async (m, a) => {
+    let r;
+    try { r = await fn(m, a); } catch (e) { console.error('[ERIN-ERR] hook#' + i, e?.message); throw e; }
+    if (r === true) console.log('[ERIN-HOOK] dropped by hook#' + i, fn.name || 'anon', m.sender, JSON.stringify((m.body || '').slice(0, 30)));
+    return r;
+  });
+  cs.beforeHandlers.length = 0;
+  cs.beforeHandlers.push(...wrapped);
   console.log('[ERIN-POWER] hook installed, off =', globalThis.erinOff);
 }, 1000);
 
