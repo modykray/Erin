@@ -14,6 +14,43 @@ const run = (bin, args, opts = {}) => new Promise((res, rej) => {
   });
 });
 
+let FFMPEG = 'ffmpeg';
+let ffReady = null;
+const ffBin = () => {
+  if (!ffReady) ffReady = import('ffmpeg-static').then((m) => { if (m?.default) FFMPEG = m.default; return FFMPEG; }).catch(() => FFMPEG);
+  return ffReady;
+};
+
+const execCap = (bin, args, opts = {}) => new Promise((res) => {
+  execFile(bin, args, { maxBuffer: 20 * 1024 * 1024, timeout: 150000, ...opts }, (err, stdout, stderr) => {
+    res({ code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, stdout: String(stdout || ''), stderr: String(stderr || '') });
+  });
+});
+
+const durOf = (txt) => {
+  const m = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(txt || '');
+  return m ? Math.max(1, Math.round(+m[1] * 3600 + +m[2] * 60 + +m[3])) : 0;
+};
+
+/* re-encode to a clean MP3 with a real duration + Xing index so WhatsApp can seek/scrub it */
+const toSeekableMp3 = async (inFile, title) => {
+  const bin = await ffBin();
+  const out = path.join(path.dirname(inFile), `seek-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.mp3`);
+  const r = await execCap(bin, [
+    '-hide_banner', '-y', '-i', inFile, '-vn', '-map', '0:a:0',
+    '-c:a', 'libmp3lame', '-b:a', '128k', '-ar', '44100', '-ac', '2',
+    '-write_xing', '1', '-id3v2_version', '3',
+    '-metadata', `title=${(title || 'audio').toString().slice(0, 120)}`,
+    out,
+  ]);
+  if (r.code !== 0 || !fs.existsSync(out) || fs.statSync(out).size < 1024) {
+    try { fs.unlinkSync(out); } catch {}
+    const why = (r.stderr || '').split('\n').filter(Boolean).slice(-1)[0] || 'unknown';
+    throw new Error('mp3 encode failed: ' + why.slice(0, 200));
+  }
+  return { file: out, dur: durOf(r.stderr) };
+};
+
 const verDate = (v) => {
   const m = /(\d{4})\.(\d{2})\.(\d{2})/.exec((v || '').trim());
   return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : 0;
@@ -131,13 +168,29 @@ export const sendMedia = async (conn, chat, m, url, kind) => {
 };
 
 export const sendFile = async (conn, chat, m, r, kind) => {
+  let extra = null;
   try {
-    const buf = fs.readFileSync(r.file);
     if (kind === 'audio') {
-      await conn.sendMessage(chat, { audio: buf, mimetype: r.ext === 'm4a' ? 'audio/mp4' : 'audio/mpeg', fileName: `${r.title}.${r.ext}` }, { quoted: m });
-    } else {
+      let file = r.file, dur = 0;
+      try { const enc = await toSeekableMp3(r.file, r.title); extra = enc.file; file = enc.file; dur = enc.dur; }
+      catch (e) { console.error('[ERIN-ERR] mp3 encode', e?.message); }
+      const buf = fs.readFileSync(file);
+      await conn.sendMessage(chat, {
+        audio: buf,
+        mimetype: 'audio/mpeg',
+        ptt: false,
+        fileName: `${(r.title || 'audio').toString().slice(0, 120)}.mp3`,
+        ...(dur ? { seconds: dur } : {}),
+      }, { quoted: m });
+      return r;
+    }
+    const buf = fs.readFileSync(r.file);
+    {
       await conn.sendMessage(chat, { video: buf, mimetype: 'video/mp4', caption: `*${r.title}*` }, { quoted: m });
     }
     return r;
-  } finally { try { fs.unlinkSync(r.file); } catch {} }
+  } finally {
+    try { fs.unlinkSync(r.file); } catch {}
+    if (extra) { try { fs.unlinkSync(extra); } catch {} }
+  }
 };
