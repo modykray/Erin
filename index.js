@@ -399,6 +399,7 @@ const powerTimer = setInterval(() => {
   cs.beforeHandlers.push(pvtHook);
   cs.beforeHandlers.push(nickHook);
   cs.beforeHandlers.push(goodnightHook);
+  cs.beforeHandlers.push(qalbiHook);
   cs.beforeHandlers.push(async (m) => (globalThis.erinOff ? false : (globalThis.erinSecretHook ? globalThis.erinSecretHook(m) : false)));
   cs.beforeHandlers.push(async (m) => (globalThis.erinOff ? false : (globalThis.erinStoryHook ? globalThis.erinStoryHook(m) : false)));
   cs.beforeHandlers.unshift(async (m) => (globalThis.erinOff ? false : protectHook(m)));
@@ -842,6 +843,25 @@ const gamedHook = async (m) => {
     gamedLast.set(chat, now);
     await client.sock.sendMessage(chat, { audio: GAMED_BUF, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m });
   } catch (e) { console.error('[ERIN-ERR] gamed', e?.message); }
+  return false;
+};
+/* ===== كلمة قلبي anywhere -> voice note ===== */
+let QALBI_BUF = null; try { QALBI_BUF = fs.readFileSync(new URL('./assets/qalbi.ogg', import.meta.url)); } catch (e) { console.error('[ERIN-ERR] qalbi load', e?.message); }
+const qalbiLast = new Map();
+const QALBI_RE = /(?:^| )قلبي(?: |$)/;
+const qalbiHook = async (m) => {
+  try {
+    if (globalThis.erinOff || m.key?.fromMe || !QALBI_BUF) return false;
+    const chat = m.chat || m.key?.remoteJid || '';
+    if (!chat || chat.endsWith('@broadcast') || chat.endsWith('@newsletter')) return false;
+    const t = normAr(m.text || m.body || '').replace(/[^\p{L}\p{N}]+/gu, ' ');
+    if (!QALBI_RE.test(t)) return false;
+    const now = Date.now();
+    if (now - (qalbiLast.get(chat) || 0) < 30000) return false;
+    qalbiLast.set(chat, now);
+    await client.sock.sendMessage(chat, { audio: QALBI_BUF, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m });
+    console.log('[ERIN-QALBI]', chat);
+  } catch (e) { console.error('[ERIN-ERR] qalbi', e?.message); }
   return false;
 };
 /* ===== "تصبح على خير" anywhere -> voice note ===== */
