@@ -2,21 +2,43 @@ import fs from "fs";
 import path from "path";
 import { exec } from "child_process";
 import { promisify } from "util";
-import { createSticker } from "../../system/utils.js";
 
+const execAsync = promisify(exec);
 let FFMPEG = "ffmpeg";
 try { const m = await import("ffmpeg-static"); if (m?.default) FFMPEG = m.default; } catch (e) { console.log("[ERIN-STK] ffmpeg-static missing:", e?.message); }
 
-const execAsync = promisify(exec);
 const COOLDOWN_MS = 5000;
 const last = new Map();
 const MAX_SEC = 10;
+const MAX_BYTES = 900 * 1024;   // حد واتساب للاستيكر
 
-const handler = async (m, { conn, bot }) => {
+const run = (cmd) => execAsync(cmd, { timeout: 120000, maxBuffer: 8 * 1024 * 1024 });
+
+/* فيديو -> استيكر متحرك 512 بكسل، أو صورة -> استيكر ثابت، بأعلى جودة تحت حد الحجم */
+const toSticker = async (input, isVideo, outPath) => {
+  const pad = "scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000";
+  const qualities = isVideo ? [80, 60, 40, 25] : [90, 75, 60];
+  let best = null;
+  for (const q of qualities) {
+    const cmd = isVideo
+      ? `"${FFMPEG}" -y -t ${MAX_SEC} -i "${input}" -vf "${pad},fps=15" -c:v libwebp -lossless 0 -q:v ${q} -compression_level 4 -loop 0 -an -vsync 0 "${outPath}"`
+      : `"${FFMPEG}" -y -i "${input}" -vf "${pad}" -c:v libwebp -lossless 0 -q:v ${q} -compression_level 4 -frames:v 1 -an "${outPath}"`;
+    await run(cmd);
+    if (!fs.existsSync(outPath)) continue;
+    const size = fs.statSync(outPath).size;
+    best = size;
+    if (size <= MAX_BYTES) { console.log("[ERIN-STK] q", q, "size", size); return size; }
+    console.log("[ERIN-STK] q", q, "too big", size);
+  }
+  return best;
+};
+
+const handler = async (m, { conn }) => {
   const q = m.quoted;
   if (!q) return m.reply("*🎨 رد على فيديو أو صورة واكتب .استيكر*");
   const mime = q.mimetype || q.msg?.mimetype || "";
-  if (!/video|image|gif|webp/i.test(mime)) return m.reply("*🎨 ده مش فيديو ولا صورة*");
+  const isVideo = /video|gif/i.test(mime);
+  if (!isVideo && !/image|webp/i.test(mime)) return m.reply("*🎨 ده مش فيديو ولا صورة*");
   const now = Date.now();
   if (now - (last.get(m.sender) || 0) < COOLDOWN_MS) return;
   last.set(m.sender, now);
@@ -24,45 +46,24 @@ const handler = async (m, { conn, bot }) => {
   const tmp = path.join(process.cwd(), "tmp");
   if (!fs.existsSync(tmp)) fs.mkdirSync(tmp, { recursive: true });
   const stamp = Date.now();
-  const vIn = path.join(tmp, `${stamp}_in.mp4`);
-  const vOut = path.join(tmp, `${stamp}_out.mp4`);
+  const inPath = path.join(tmp, `${stamp}_in`);
+  const outPath = path.join(tmp, `${stamp}.webp`);
 
   try {
     const buffer = await q.download();
     if (!buffer || !buffer.length) throw new Error("مفيش ملف");
-    const { pack, author } = bot.config.info?.copyright || {};
-
-    if (/video|gif/i.test(mime)) {
-      fs.writeFileSync(vIn, buffer);
-      // قص لأول 10 ثواني + تصغير الحجم + الحفاظ على الصوت
-      await execAsync(
-        `"${FFMPEG}" -y -i "${vIn}" -t ${MAX_SEC} -vf "scale='if(gt(iw,480),480,iw)':-2" -c:v libx264 -preset veryfast -crf 30 -c:a aac -b:a 64k -movflags +faststart "${vOut}"`,
-        { timeout: 120000 }
-      );
-      if (!fs.existsSync(vOut) || fs.statSync(vOut).size < 1000) throw new Error("القص فشل");
-      const out = fs.readFileSync(vOut);
-      await conn.sendMessage(m.chat, { video: out, mimetype: "video/mp4" }, { quoted: m });
-      console.log("[ERIN-STK] video", out.length, "bytes");
-      try {
-        const sticker = await createSticker(fs.readFileSync(vOut), { mime: "video/mp4", pack, author });
-        await conn.sendMessage(m.chat, { sticker }, { quoted: m });
-        console.log("[ERIN-STK] sticker", sticker?.length);
-      } catch (e) { console.log("[ERIN-STK] sticker skip:", e?.message); }
-    } else {
-      const sticker = await createSticker(buffer, { mime, pack, author });
-      await conn.sendMessage(m.chat, { sticker }, { quoted: m });
-      console.log("[ERIN-STK] sticker", sticker?.length, mime);
-    }
+    fs.writeFileSync(inPath, buffer);
+    const size = await toSticker(inPath, isVideo, outPath);
+    if (!size) throw new Error("فشل التحويل");
+    const webp = fs.readFileSync(outPath);
+    await conn.sendMessage(m.chat, { sticker: webp }, { quoted: m });
+    console.log("[ERIN-STK] sent", webp.length, isVideo ? "animated" : "static");
   } catch (e) {
     console.log("[ERIN-STK] error:", e?.message);
     last.delete(m.sender);
-    const raw = String(e?.message || "");
-    const msg = /not found|ENOENT/i.test(raw)
-      ? "*😅 الاستيكر مش متاح دلوقتي، جرّب تاني بعد شوية*"
-      : "*😅 معرفتش أعمل الاستيكر من الفيديو ده، جرّب فيديو تاني*";
-    await m.reply(msg);
+    await m.reply("*😅 معرفتش أعمل الاستيكر من ده، جرّب حاجة تانية*");
   } finally {
-    for (const p of [vIn, vOut]) { try { fs.unlinkSync(p); } catch {} }
+    for (const p of [inPath, outPath]) { try { fs.unlinkSync(p); } catch {} }
   }
 };
 

@@ -508,7 +508,7 @@ try {
   });
 } catch (e) { console.error('[ERIN-ERR] riofix route', e?.message); }
 
-/* ===== /stktest: هل ffmpeg موجود وشغال على السيرفر ===== */
+/* ===== /stktest: هل ffmpeg + libwebp شغالين على السيرفر ===== */
 try {
   global.webRoutes.push({
     prefix: '/stktest',
@@ -519,22 +519,28 @@ try {
       const run = (cmd) => new Promise((resolve) => {
         _exec(cmd, { timeout: 90000, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => resolve({
           code: err ? (typeof err.code === 'number' ? err.code : 1) : 0,
-          out: String(stdout || '').slice(0, 200),
-          err: String(stderr || '').slice(-500),
+          out: String(stdout || '').slice(0, 120),
+          err: String(stderr || '').slice(-300),
         }));
       });
       const dir = pathmod.join(process.cwd(), 'tmp');
       try { fsmod.mkdirSync(dir, { recursive: true }); } catch {}
-      const target = pathmod.join(dir, 'stktest.mp4');
-      const out = { cwd: process.cwd(), dir };
+      const vid = pathmod.join(dir, 't.mp4');
+      const anim = pathmod.join(dir, 't_anim.webp');
+      const still = pathmod.join(dir, 't_still.webp');
       let bin = 'ffmpeg';
       try { const m = await import('ffmpeg-static'); if (m?.default) bin = m.default; } catch (e) { out.staticErr = e?.message; }
-      out.bin = bin;
+      const out = { bin };
       out.version = await run(`"${bin}" -version`);
-      out.convert = await run(`"${bin}" -y -f lavfi -i testsrc=size=320x240:rate=15 -f lavfi -i sine=frequency=440 -t 1 -c:v libx264 -preset veryfast -crf 30 -c:a aac -b:a 64k "${target}"`);
-      out.exists = fsmod.existsSync(target);
-      out.bytes = out.exists ? fsmod.statSync(target).size : 0;
-      try { if (out.exists) fsmod.unlinkSync(target); } catch {}
+      out.makeVideo = await run(`"${bin}" -y -f lavfi -i testsrc=size=480x360:rate=15 -f lavfi -i sine=frequency=440 -t 2 -c:v libx264 -preset veryfast -crf 30 -c:a aac -b:a 64k "${vid}"`);
+      out.animWebp = await run(`"${bin}" -y -t 10 -i "${vid}" -vf "scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,fps=15" -c:v libwebp -lossless 0 -q:v 80 -compression_level 4 -loop 0 -an -vsync 0 "${anim}"`);
+      out.stillWebp = await run(`"${bin}" -y -i "${vid}" -vf "scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000" -c:v libwebp -lossless 0 -q:v 90 -compression_level 4 -frames:v 1 -an "${still}"`);
+      for (const [k, f] of [['anim', anim], ['still', still]]) {
+        out[k + 'Exists'] = fsmod.existsSync(f);
+        out[k + 'Bytes'] = out[k + 'Exists'] ? fsmod.statSync(f).size : 0;
+        try { if (out[k + 'Exists']) fsmod.unlinkSync(f); } catch {}
+      }
+      try { fsmod.unlinkSync(vid); } catch {}
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify(out));
     }
