@@ -2,7 +2,12 @@ import fs from 'fs';
 
 /* الأذان: بيبعت الأذان + سطر "حان موعد صلاة …" في ميعاد كل صلاة (الإسكندرية، طريقة 5) */
 const CHAT = process.env.ADHAN_CHAT || '120363410643139097@g.us';
-const CITY = 'Alexandria';
+const CITIES = [
+  ['Alexandria', 'الإسكندرية'],
+  ['Cairo', 'القاهرة'],
+  ['Aswan', 'أسوان'],
+];
+const MAIN_CITY = 'Alexandria';
 const COUNTRY = 'Egypt';
 const METHOD = 5;
 const TZ = 'Africa/Cairo';
@@ -43,21 +48,32 @@ const dayKey = (ms) => {
   return `${p.y}-${String(p.mo).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`;
 };
 
-export const fetchTimings = async () => {
-  const url = `https://api.aladhan.com/v1/timingsByCity?city=${encodeURIComponent(CITY)}&country=${encodeURIComponent(COUNTRY)}&method=${METHOD}`;
+const fetchCity = async (city) => {
+  const url = `https://api.aladhan.com/v1/timingsByCity?city=${encodeURIComponent(city)}&country=${encodeURIComponent(COUNTRY)}&method=${METHOD}`;
   const r = await fetch(url, { redirect: 'follow' });
-  if (!r.ok) throw new Error('aladhan ' + r.status);
+  if (!r.ok) throw new Error('aladhan ' + city + ' ' + r.status);
   const j = await r.json();
   const t = j?.data?.timings;
-  if (!t) throw new Error('aladhan bad payload');
+  if (!t) throw new Error('aladhan bad payload ' + city);
   return t;
 };
 
+/* كل المدن مرة واحدة: { Alexandria: timings, Cairo: timings, Aswan: timings } */
+export const fetchTimings = async () => {
+  const out = {};
+  for (const [city] of CITIES) {
+    try { out[city] = await fetchCity(city); } catch (e) { console.error('[ERIN-ERR] adhan city', city, e?.message); }
+  }
+  if (!out[MAIN_CITY]) throw new Error('aladhan main city failed');
+  return out;
+};
+
 const scheduleFor = async (conn, day, timings) => {
+  const main = timings[MAIN_CITY] || {};
   const now = Date.now();
   const list = PRAYERS.map(([key, ar]) => {
-    const [h, mi] = String(timings[key] || '00:00').split(':').map(Number);
-    return { key, ar, hhmm: String(timings[key] || '').slice(0, 5), at: zonedToEpoch(day.y, day.mo, day.d, h || 0, mi || 0) };
+    const [h, mi] = String(main[key] || '00:00').split(':').map(Number);
+    return { key, ar, hhmm: String(main[key] || '').slice(0, 5), at: zonedToEpoch(day.y, day.mo, day.d, h || 0, mi || 0) };
   }).filter((p) => p.at > now + 2000);
   if (!list.length) return null;
   const next = list[0];
@@ -73,10 +89,16 @@ const scheduleFor = async (conn, day, timings) => {
   return next;
 };
 
+const cityLines = (p) => CITIES.map(([city, ar]) => {
+  const t = state.timings?.[city]?.[p.key];
+  return t ? `${ar}: *${String(t).slice(0, 5)}*` : null;
+}).filter(Boolean).join(' — ');
+
 const fire = async (conn, p) => {
   if (globalThis.erinOff) { console.log('[ERIN-ADHAN] skipped (bot off)', p.key); return; }
   if (!BUF) { console.error('[ERIN-ERR] adhan audio missing'); return; }
-  await conn.sendMessage(CHAT, { text: `🕌 *حان موعد صلاة ${p.ar}*\n> ${p.hhmm} بتوقيت الإسكندرية` });
+  const lines = cityLines(p);
+  await conn.sendMessage(CHAT, { text: `🕌 *حان موعد صلاة ${p.ar}*\n${lines ? lines + '\n' : ''}> الأذان بيأذن على ميعاد الإسكندرية` });
   await conn.sendMessage(CHAT, { audio: BUF, mimetype: 'audio/mpeg', ptt: false, fileName: `adhan-${p.key}.mp3` });
   console.log('[ERIN-ADHAN] sent', p.key, CHAT);
 };
@@ -117,7 +139,7 @@ export const startAdhan = async (conn) => {
     // مراجعة كل ساعة: تعيد الجدولة وتجيب مواقيت اليوم الجديد
     const iv = setInterval(() => tick(conn).catch((e) => console.error('[ERIN-ERR] adhan hourly', e?.message)), 60 * 60 * 1000);
     try { if (iv.unref) iv.unref(); } catch {}
-    console.log('[ERIN-ADHAN] started', JSON.stringify({ chat: CHAT, city: CITY, method: METHOD, audioBytes: BUF?.length || 0 }));
+    console.log('[ERIN-ADHAN] started', JSON.stringify({ chat: CHAT, cities: CITIES.map((c) => c[0]), fires: MAIN_CITY, method: METHOD, audioBytes: BUF?.length || 0 }));
   } catch (e) {
     console.error('[ERIN-ERR] adhan start', e?.message);
   }
@@ -127,14 +149,30 @@ export const todayTimes = () => {
   const p = cairoParts(Date.now());
   const t = state.timings;
   if (!t) return null;
-  return PRAYERS.map(([key, ar]) => ({ key, ar, hhmm: String(t[key] || '').slice(0, 5), at: zonedToEpoch(p.y, p.mo, p.d, ...String(t[key] || '00:00').split(':').map(Number)) }));
+  return CITIES.map(([city, ar]) => {
+    const ct = t[city];
+    if (!ct) return null;
+    return {
+      city,
+      ar,
+      times: PRAYERS.map(([key, par]) => ({
+        key,
+        ar: par,
+        hhmm: String(ct[key] || '').slice(0, 5),
+        at: zonedToEpoch(p.y, p.mo, p.d, ...String(ct[key] || '00:00').split(':').map(Number)),
+      })),
+    };
+  }).filter(Boolean);
 };
 
-export const sendTest = async (conn, chat) => {
+export const sendTest = async (conn, chat, prayerKey) => {
   if (!BUF) throw new Error('audio missing');
-  await conn.sendMessage(chat, { text: '🕌 *حان موعد صلاة الفجر*\n> تجربة' });
-  await conn.sendMessage(chat, { audio: BUF, mimetype: 'audio/mpeg', ptt: false, fileName: 'adhan-test.mp3' });
-  return { bytes: BUF.length };
+  const found = PRAYERS.find(([k]) => k.toLowerCase() === String(prayerKey || 'fajr').toLowerCase()) || PRAYERS[0];
+  const p = { key: found[0], ar: found[1] };
+  const lines = cityLines(p);
+  await conn.sendMessage(chat, { text: `🕌 *حان موعد صلاة ${p.ar}*\n${lines ? lines + '\n' : ''}> تجربة` });
+  await conn.sendMessage(chat, { audio: BUF, mimetype: 'audio/mpeg', ptt: false, fileName: `adhan-${p.key}.mp3` });
+  return { bytes: BUF.length, prayer: p.key, label: p.ar, cities: lines };
 };
 
 export const nextPrayer = () => state.next;
