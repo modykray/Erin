@@ -1,5 +1,6 @@
 import fs from 'fs';
 import { pickEmoji } from './emojis.js';
+import { awardXp } from '../lib/xp.js';
 
 /* لعبة تفاعل: البوت بيبعت إيموجي، أول واحد يعمل رياكشن بيه ياخد 10 نقط، والجولة الكبيرة 200 نقطة */
 const DATA_DIR = process.env.SESSION_PATH ? process.env.SESSION_PATH.replace(/\/[^/]*$/, '') : '/data';
@@ -54,19 +55,23 @@ export const onReaction = async (conn, { chat, msgId, sender, emoji }) => {
   const bal = g[me];
   save();
   console.log('[ERIN-TAF] win', JSON.stringify({ chat, sender: me, bal }));
+  /* نقط التفاعل بتحسب كمان نقط بروفايل */
+  const fakeM = { chat, sender: me, key: { participant: me }, msg: {} };
+  await awardXp(conn, fakeM, me, ROUND_PTS, { label: 'تفاعل' });
   try {
     if (bal >= WIN_PTS) {
       const top = Object.entries(g).sort((a, b) => b[1] - a[1]).slice(0, 3);
       const lines = top.map(([jid, pts], i) => `${medal(i)} @${num(jid)} — *${pts}* نقطة`);
+      await awardXp(conn, fakeM, me, 50, { label: 'تفاعل-جولة كبيرة' });
       await conn.sendMessage(chat, {
-        text: `🏆 *خلصت المسابقة!* @${num(me)} وصل *${WIN_PTS}* نقطة وكسب الجولة الكبيرة 🎉\n\n${lines.join('\n')}\n\n> النقط اتصفّرت، جولة جديدة تبدأ من دلوقتي`,
+        text: `🏆 *خلصت المسابقة!* @${num(me)} وصل *${WIN_PTS}* نقطة وكسب الجولة الكبيرة 🎉\n\n${lines.join('\n')}\n\n⭐ وكمان *+50* نقطة بروفايل\n\n> النقط اتصفّرت، جولة جديدة تبدأ من دلوقتي`,
         mentions: top.map(([jid]) => jid),
       });
       scores[chat] = {};
       save();
     } else {
       await conn.sendMessage(chat, {
-        text: `⚡ *لحقها!* @${num(me)} عمل رياكشن *${r.emoji}* صح\n+${ROUND_PTS} نقطة — رصيدك *${bal}/${WIN_PTS}*\n\n> اكتب *تفاعل* لجولة جديدة`,
+        text: `⚡ *لحقها!* @${num(me)} عمل رياكشن *${r.emoji}* صح\n+${ROUND_PTS} نقطة — رصيدك *${bal}/${WIN_PTS}*\n⭐ و *+${ROUND_PTS}* نقطة بروفايل\n\n> اكتب *تفاعل* لجولة جديدة`,
         mentions: [me],
       });
     }

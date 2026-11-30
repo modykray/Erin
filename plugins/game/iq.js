@@ -1,5 +1,6 @@
 import fs from 'fs';
 import { Scrapy } from 'meowsab';
+import { awardXp } from '../../lib/xp.js';
 
 /* اختبر ذكاءك: static bank of Egyptian-Arabic riddles and logic questions with points */
 const DATA_DIR = process.env.SESSION_PATH ? process.env.SESSION_PATH.replace(/\/[^/]*$/, '') : '.';
@@ -261,13 +262,15 @@ handler.before = async (m, { conn }) => {
       const pts = game.hint ? HINT_PTS : BASE_PTS;
       scores[m.chat] = scores[m.chat] || {};
       scores[m.chat][m.sender] = (scores[m.chat][m.sender] || 0) + pts; save();
+      await awardXp(conn, m, m.sender, pts, { label: 'اختبار' });
       if (scores[m.chat][m.sender] >= WIN_PTS) {
         const ranked = finishRound(m.chat);
         const txt = `🎉🏆 *انتهت البطولة!* @${numOf(m.sender)} وصل ${WIN_PTS} نقطة وبقى *البطل* 🥇\n\n` + ranked.map(([j, p], i) => `${ordinal(i)}: @${numOf(j)} (${p} نقطة)`).join('\n') + `\n\nكل واحد خد كاس على مركزه، واكتب *.بطولة* تشوف كاساتك. النقط اتصفرت وجولة جديدة بدأت 🔥`;
-        await conn.sendMessage(m.chat, { text: txt, mentions: ranked.map(r => r[0]) }, { quoted: m });
+        await awardXp(conn, m, m.sender, 100, { label: 'اختبار-بطل' });
+        await conn.sendMessage(m.chat, { text: txt + `\n\n⭐ البطل خد كمان *+100* نقطة بروفايل`, mentions: ranked.map(r => r[0]) }, { quoted: m });
         return true;
       }
-      await conn.sendMessage(m.chat, { text: `✅ *إجابة صح!* @${numOf(m.sender)} عبقري زمانك 🧠\n+${pts} نقط، رصيدك *${scores[m.chat][m.sender]}*\n\n> اكتب *.اختبر ذكاءك* لسؤال تاني أو *.اختبر ترتيب* للمتصدرين`, mentions: [m.sender] }, { quoted: m });
+      await conn.sendMessage(m.chat, { text: `✅ *إجابة صح!* @${numOf(m.sender)} عبقري زمانك 🧠\n+${pts} نقط، رصيدك *${scores[m.chat][m.sender]}*\n⭐ و *+${pts}* نقطة بروفايل على طول\n\n> اكتب *.اختبر ذكاءك* لسؤال تاني أو *.اختبر ترتيب* للمتصدرين`, mentions: [m.sender] }, { quoted: m });
       return true;
     }
     game.wrong++;
