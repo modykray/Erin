@@ -667,14 +667,20 @@ const khodHook = async (m) => {
 };
 /* ===== mention of the developer in a group -> sticker reply ===== */
 const NOMENTION_BUF = loadSticker('nomention.webp');
-const DEV_IDS = new Set(['201044013292', '168659775398062']);
+const DEV_IDS = new Set(['201044013292', '168659775398062', '201148093280']);
 const nomentionLast = new Map();
 const nomentionHook = async (m) => {
   try {
     if (globalThis.erinOff || m.key?.fromMe || !NOMENTION_BUF) return false;
     const chat = m.chat || m.key?.remoteJid || '';
     if (!chat.endsWith('@g.us')) return false;
-    const ments = [...(m.mentionedJid || []), ...(m.msg?.contextInfo?.mentionedJid || [])].filter(Boolean).map(numOf);
+    const rawMents = [...(m.mentionedJid || []), ...(m.msg?.contextInfo?.mentionedJid || [])].filter(Boolean);
+    const ments = rawMents.map(numOf);
+    for (const j of rawMents) {
+      if (String(j).endsWith('@lid') && typeof m.lid2jid === 'function') {
+        try { const pn = await m.lid2jid(j); if (pn) ments.push(numOf(String(pn).includes('@') ? pn : pn + '@s.whatsapp.net')); } catch {}
+      }
+    }
     if (ments.length) console.log('[ERIN-NOMENTION] mentions', JSON.stringify(ments), 'chat', chat);
     if (!ments.some(x => DEV_IDS.has(x))) return false;
     const senders = [m.sender, m.key?.participant, m.key?.participantAlt].filter(Boolean).map(numOf);
