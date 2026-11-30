@@ -87,7 +87,7 @@ export default async function before(m, { conn }) {
                     renderLargerThumbnail: true
                 }
             }
-        }, { quoted: reply_status });
+        }, { quoted: m });
     }
     
     return false;

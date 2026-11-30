@@ -35,7 +35,7 @@ async function test(m, { conn, bot, text }) {
       name: 'إيرن ييغر',
       jid: globalThis.CH_JID
     },
-    }, reply_status);
+    }, m);
     
   } catch (error) {
     console.error(error.messsage);

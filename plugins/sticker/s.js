@@ -10,7 +10,7 @@ const buffer = await createSticker(await q.download(), { mime: q.mimetype, pack,
 await conn.sendMessage(
   m.chat,
   { sticker: buffer },
-  { quoted: reply_status }
+  { quoted: m }
 );
 };
 

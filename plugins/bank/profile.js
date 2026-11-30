@@ -57,7 +57,7 @@ async function handler(m, { conn, bot }) {
                 serverMessageId: 0
             }
         }
-    }, { quoted: reply_status });
+    }, { quoted: m });
 }
 
 handler.usage = ["بروفايل"];

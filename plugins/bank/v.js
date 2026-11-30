@@ -1,7 +1,7 @@
 const handler = async (m, { conn, command, text }) => {
-    if (!global.db?.users[m.sender]) {
-        global.db.users[m.sender] = {};
-    }
+    if (!global.db) global.db = {};
+    if (!global.db.users) global.db.users = {};
+    if (!global.db.users[m.sender]) global.db.users[m.sender] = {};
     
     const user = global.db.users[m.sender];
     
@@ -58,7 +58,7 @@ const handler = async (m, { conn, command, text }) => {
                     renderLargerThumbnail: true
                 }
             }
-        }, { quoted: reply_status });
+        }, { quoted: m });
     }
     
     else if (command === "حذف_تسجيلي") {
@@ -103,7 +103,7 @@ const handler = async (m, { conn, command, text }) => {
                     renderLargerThumbnail: true
                 }
             }
-        }, { quoted: reply_status });
+        }, { quoted: m });
     }
 };
 

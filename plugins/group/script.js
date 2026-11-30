@@ -31,7 +31,7 @@ Video: _*https://youtu.be/hA5aCpvesJE?si=pHAEsbDFTVXe2_sq*_
 > *لا تنسي وضع نجمة لـ الريبو 🌟*
 `,
   contextInfo: context(m.sender, img)
-}, { quoted: reply_status });
+}, { quoted: m });
 }
 handler.usage = ["سكريبت"];
 handler.category = "group";
