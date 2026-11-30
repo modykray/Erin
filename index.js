@@ -513,16 +513,25 @@ try {
   global.webRoutes.push({
     prefix: '/stktest',
     handler: async (req, res) => {
-      const { exec } = await import('child_process');
+      const { exec: _exec } = await import('child_process');
       const fsmod = await import('fs');
-      const out = {};
-      try { const r = await exec('ffmpeg -version', { timeout: 15000 }); out.version = String(r.stdout || '').split('\n')[0]; out.okVersion = true; }
-      catch (e) { out.okVersion = false; out.versionError = String(e?.message || '').slice(0, 200); }
-      try {
-        await exec('ffmpeg -y -f lavfi -i testsrc=size=320x240:rate=15 -f lavfi -i sine=frequency=440 -t 1 -c:v libx264 -preset veryfast -crf 30 -c:a aac -b:a 64k /tmp/stktest.mp4', { timeout: 60000 });
-        out.okConvert = true; out.bytes = fsmod.statSync('/tmp/stktest.mp4').size;
-        try { fsmod.unlinkSync('/tmp/stktest.mp4'); } catch {}
-      } catch (e) { out.okConvert = false; out.convertError = String(e?.message || '').slice(0, 300); }
+      const pathmod = await import('path');
+      const run = (cmd) => new Promise((resolve) => {
+        _exec(cmd, { timeout: 90000, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => resolve({
+          code: err ? (typeof err.code === 'number' ? err.code : 1) : 0,
+          out: String(stdout || '').slice(0, 200),
+          err: String(stderr || '').slice(-500),
+        }));
+      });
+      const dir = pathmod.join(process.cwd(), 'tmp');
+      try { fsmod.mkdirSync(dir, { recursive: true }); } catch {}
+      const target = pathmod.join(dir, 'stktest.mp4');
+      const out = { cwd: process.cwd(), dir };
+      out.version = await run('ffmpeg -version');
+      out.convert = await run(`ffmpeg -y -f lavfi -i testsrc=size=320x240:rate=15 -f lavfi -i sine=frequency=440 -t 1 -c:v libx264 -preset veryfast -crf 30 -c:a aac -b:a 64k "${target}"`);
+      out.exists = fsmod.existsSync(target);
+      out.bytes = out.exists ? fsmod.statSync(target).size : 0;
+      try { if (out.exists) fsmod.unlinkSync(target); } catch {}
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify(out));
     }
