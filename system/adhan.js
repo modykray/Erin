@@ -7,7 +7,7 @@ const CITIES = [
   ['Cairo', 'القاهرة'],
   ['Aswan', 'أسوان'],
 ];
-const MAIN_CITY = 'Alexandria';
+const MAIN_CITY = 'Cairo';
 const COUNTRY = 'Egypt';
 const METHOD = 5;
 const TZ = 'Africa/Cairo';
@@ -98,7 +98,7 @@ const fire = async (conn, p) => {
   if (globalThis.erinOff) { console.log('[ERIN-ADHAN] skipped (bot off)', p.key); return; }
   if (!BUF) { console.error('[ERIN-ERR] adhan audio missing'); return; }
   const lines = cityLines(p);
-  await conn.sendMessage(CHAT, { text: `🕌 *حان موعد صلاة ${p.ar}*\n${lines ? lines + '\n' : ''}> الأذان بيأذن على ميعاد الإسكندرية` });
+  await conn.sendMessage(CHAT, { text: `🕌 *حان موعد صلاة ${p.ar}*\n${lines ? lines + '\n' : ''}> الأذان بيأذن على ميعاد القاهرة` });
   await conn.sendMessage(CHAT, { audio: BUF, mimetype: 'audio/mpeg', ptt: false, fileName: `adhan-${p.key}.mp3` });
   console.log('[ERIN-ADHAN] sent', p.key, CHAT);
 };
