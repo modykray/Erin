@@ -837,7 +837,9 @@ const tafaulHook = async (m) => {
     if (globalThis.erinOff || m.key?.fromMe) return false;
     const chat = m.chat || m.key?.remoteJid || '';
     if (!chat || chat.endsWith('@broadcast') || chat.endsWith('@newsletter')) return false;
-    const t = (m.text || m.body || '').replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').trim();
+    const raw = (m.text || m.body || '').trim();
+    if (/^[./!]/.test(raw)) return false;
+    const t = raw.replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').trim();
     if (t !== 'تفاعل') return false;
     const now = Date.now();
     if (now - (tafaulLast.get(chat) || 0) < 3000) return false;
