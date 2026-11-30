@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "start": "node index.js",
-    "postinstall": "sed -i 's/VkVOSTEyMzQ=/RVJJTjEyMzQ=/g' node_modules/meowsab/dist/index.mjs node_modules/meowsab/dist/index.cjs || true"
+    "postinstall": "node scripts/patch-meowsab.cjs"
   },
   "keywords": [
     "whatsapp-bot",
