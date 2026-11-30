@@ -1,7 +1,15 @@
-import { getUser, numOf } from '../../lib/member.js';
+import { getUser, numOf, displayPhone, knownPn, findUserByAnyId } from '../../lib/member.js';
 
 async function handler(m, { conn, bot }) {
-    const { key, user } = await getUser(m, conn);
+    let { key, user } = await getUser(m, conn);
+    /* لو مفيش بيانات على المفتاح الحالي، دوّر على سجل مسجل بأي معرّف تاني لنفس الشخص */
+    if (!user.name && !user.age && !user.xp) {
+        const alt = findUserByAnyId(key) || findUserByAnyId(knownPn(key));
+        if (alt && alt.key !== key && (alt.user?.name || alt.user?.age || alt.user?.xp)) {
+            key = alt.key;
+            user = alt.user;
+        }
+    }
     const xp = user.xp || 0;
     const level = user.level || 0;
     const nameLevel = user.nameLevel || '🎪 مـشـاهـد';
@@ -13,7 +21,7 @@ async function handler(m, { conn, bot }) {
     const age = user.age || 'غير مسجل';
 
     const pushName = m.pushName || numOf(key);
-    const phoneNumber = numOf(key);
+    const phoneNumber = displayPhone(key) || displayPhone(knownPn(key)) || 'غير متاح';
 
     const nextLevelXp = (() => {
         const levels = [100, 250, 500, 800, 1200, 1700, 2300, 3000, 3800, 4700, 5700, 6800, 8000, 9300, 10700, 12200, 13800, 15500, 17500, 20000];
@@ -29,7 +37,7 @@ async function handler(m, { conn, bot }) {
 ┃ *🎭 بـروفـايـل ${pushName} 🎪*
 ╰─┈─┈─┈─⟞🎭⟝─┈─┈─┈─╯
 
-┃ 📱 *الـرقـم:* ${phoneNumber}
+┃ 📱 *الـرقـم:* ${phoneNumber}${phoneNumber === 'غير متاح' ? '\n┃ 🪪 *مـعـلـومـة:* واتساب مش بيظهر رقمك للبوت، بس حسابك وتسجيلك شغالين عادي' : ''}
 ┃ 🏷️ *الاسـم:* ${pushName}
 ┃ 📝 *الاسـم الـمـسـجـل:* ${name}
 ┃ 📅 *الـعـمـر:* ${age}

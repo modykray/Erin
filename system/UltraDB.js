@@ -55,12 +55,13 @@ class UltraDB {
                         delete parsed.group;
                     }
                     if (!parsed.users) parsed.users = {};
+                    if (!parsed.lidmap || typeof parsed.lidmap !== 'object') parsed.lidmap = {};
                     if (parsed.dev === undefined) parsed.dev = false;
                     return parsed;
                 }
             }
         } catch (e) {}
-        return { groups: {}, users: {}, dev: false };
+        return { groups: {}, users: {}, lidmap: {}, dev: false };
     }
     
     #save() {
@@ -180,6 +181,26 @@ class UltraDB {
                     });
                 }
                 
+                if (prop === 'lidmap') {
+                    return new Proxy(target.lidmap, {
+                        get(mapTarget, lid) {
+                            return mapTarget[lid];
+                        },
+                        set(mapTarget, lid, val) {
+                            if (!lid || !String(lid).includes('@')) return false;
+                            if (val === undefined || val === null || val === '') delete mapTarget[lid];
+                            else mapTarget[lid] = String(val);
+                            self.#save();
+                            return true;
+                        },
+                        deleteProperty(mapTarget, lid) {
+                            delete mapTarget[lid];
+                            self.#save();
+                            return true;
+                        }
+                    });
+                }
+                
                 if (prop === 'dev') {
                     return target.dev;
                 }
@@ -189,6 +210,9 @@ class UltraDB {
             
             set(target, prop, val) {
                 if (prop === 'group') {
+                    return true;
+                }
+                if (prop === 'lidmap') {
                     return true;
                 }
                 if (prop === 'groups' || prop === 'users') {
