@@ -1,60 +1,38 @@
-let control = async (m, { command, text, conn, bot, participants }) => {
-    try {
-        const isBotOwner = (userId) => {
-            if (!bot.config || !bot.config.owners) return false;
-            return bot.config.owners.some(owner => 
-                owner.jid === userId || owner.lid === userId
-            );
-        };
+import { resolveTarget, sameId } from "../../lib/target.js";
 
-        const getUser = () => {
-            if (m.quoted) return m.quoted.sender;
-            if (m.mentionedJid && m.mentionedJid.length > 0) return m.mentionedJid[0];
-            if (text) return text + "@s.whatsapp.net";
-            return null;
-        };
+let control = async (m, { command, text, conn, bot }) => {
+    try {
+        const isBotOwner = (ids) => (bot.config?.owners || []).some(o => ids.some(id => sameId(id, o.jid) || sameId(id, o.lid)));
+        const t = await resolveTarget(m);
+        const target = t ? (t.pn || t.raw) : (text ? String(text).replace(/\D/g, "") + "@s.whatsapp.net" : null);
+        const label = target ? String(target).split("@")[0] : "";
 
         if (command === "ضيف") {
-            if (!text) return m.reply("❌ فين الرقم؟");
-            if (m.quoted) {
-                await conn.groupParticipantsUpdate(m.chat, [m.quoted.sender], 'add');
-                return m.reply("*✅ تمت الإضافة*");
-            }
-            if (m.mentionedJid && m.mentionedJid.length > 0) {
-                await conn.groupParticipantsUpdate(m.chat, [m.mentionedJid[0]], 'add');
-                return m.reply("*✅ تمت الإضافة*");
-            }
-            await conn.groupParticipantsUpdate(m.chat, [text + "@s.whatsapp.net"], 'add');
+            if (!target) return m.reply("❌ فين الرقم؟");
+            await conn.groupParticipantsUpdate(m.chat, [target], 'add');
             return m.reply("*✅ تمت الإضافة*");
         }
-        
+
+        if (!t) return m.reply("❌ منشن أو رد على العضو");
+
         if (command === "طرد") {
-            let user = getUser();
-            if (!user) return m.reply("❌ منشن أو رد على العضو");
-            
-            if (isBotOwner(user) || user === conn.user.id) {
-                m.reply("بتهزر ؟");
+            if (isBotOwner(t.ids) || sameId(t.raw, conn.user?.id)) {
+                await m.reply("بتهزر ؟");
                 return await conn.groupParticipantsUpdate(m.chat, [m.sender], 'remove');
             }
-            
-            await conn.groupParticipantsUpdate(m.chat, [user], 'remove');
-            return m.reply("✅ تم الطرد");
+            await conn.groupParticipantsUpdate(m.chat, [target], 'remove');
+            return m.reply(`✅ تم طرد @${label}`, { mentions: [t.raw] });
         }
-        
+
         if (command === "رفاعي") {
-            let user = getUser();
-            if (!user) return m.reply("❌ منشن أو رد على العضو");
-            await conn.groupParticipantsUpdate(m.chat, [user], 'promote');
-            return conn.sendMessage(m.chat, { text: `@${user.split('@')[0].split(':')[0]} تم اخدك ع رفاعي بنجاح ✅`, mentions: [user] }, { quoted: m });
+            await conn.groupParticipantsUpdate(m.chat, [target], 'promote');
+            return conn.sendMessage(m.chat, { text: `@${label} تم اخدك ع رفاعي بنجاح ✅`, mentions: [t.raw] }, { quoted: m });
         }
-        
+
         if (command === "خفض") {
-            let user = getUser();
-            if (!user) return m.reply("❌ منشن أو رد على العضو");
-            await conn.groupParticipantsUpdate(m.chat, [user], 'demote');
-            return m.reply("✅ تم الخفض");
+            await conn.groupParticipantsUpdate(m.chat, [target], 'demote');
+            return conn.sendMessage(m.chat, { text: `✅ تم خفض @${label}`, mentions: [t.raw] }, { quoted: m });
         }
-        
     } catch (error) {
         await m.reply("❌ " + error.message);
     }

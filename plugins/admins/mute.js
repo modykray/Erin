@@ -1,78 +1,48 @@
-const isOwner = (userId, bot) => bot.config?.owners?.some(o => o.jid === userId || o.lid === userId);
+import { resolveTarget, sameId } from "../../lib/target.js";
+
+const isOwner = (ids, bot) => {
+  const owners = bot.config?.owners || [];
+  return owners.some(o => ids.some(id => sameId(id, o.jid) || sameId(id, o.lid)));
+};
 
 const handler = async (m, { conn, command, bot }) => {
-    let target = m.mentionedJid?.[0];
-    
-    if (target && typeof m.lid2jid === 'function') {
-        target = await m.lid2jid(target);
+  const t = await resolveTarget(m);
+  if (!t) return m.reply(`*🔇 كتم/فك_كتم @user*\nاو رد على رسالته`);
+  if (isOwner(t.ids, bot)) return m.reply(`*❌ لا يمكن كتم المطور*`);
+
+  const group = global.db.groups[m.chat] ||= {};
+  const muteList = group.mute ||= [];
+  const isMuted = muteList.some(x => t.ids.some(id => sameId(id, x)));
+  const show = String(t.pn).split("@")[0];
+
+  if (command === "كتم") {
+    if (isMuted) {
+      await conn.sendMessage(m.chat, { text: `*❌ @${show} مكتوم*`, mentions: [t.raw] });
+      return;
     }
-    
-    if (!target && m.quoted) {
-        if (typeof m.lid2jid === 'function') {
-            target = await m.lid2jid(m.quoted.sender);
-        } else {
-            target = m.quoted.sender;
-        }
+    for (const id of t.ids) if (!muteList.some(x => sameId(x, id))) muteList.push(id);
+    console.log('[ERIN-MUTE] muted', JSON.stringify(t.ids));
+    await conn.sendMessage(m.chat, { text: `*✅ تم كتم @${show}*\n🔒 لن يتمكن من الكلام`, mentions: [t.raw] });
+  } else if (command === "فك_كتم") {
+    if (!isMuted) {
+      await conn.sendMessage(m.chat, { text: `*❌ @${show} ليس مكتوماً*`, mentions: [t.raw] });
+      return;
     }
-    
-    if (!target) return m.reply(`*🔇 كتم/فك_كتم @user*\nاو رد على رسالته`);
-    if (typeof target !== 'string') return m.reply(`*❌ حدث خطأ في تحديد المستخدم*`);
-    if (isOwner(target, bot)) return m.reply(`*❌ لا يمكن كتم المطور*`);
-    
-    const group = global.db.groups[m.chat] ||= {};
-    const muteList = group.mute ||= [];
-    
-    let isMuted = false;
-    for (let i = 0; i < muteList.length; i++) {
-        if (muteList[i] === target) {
-            isMuted = true;
-            break;
-        }
-    }
-    
-    if (command === "كتم") {
-        if (isMuted) {
-            await conn.sendMessage(m.chat, { text: `*❌ @${target.split('@')[0]} مكتوم*`, mentions: [target] });
-            return;
-        }
-        muteList.push(target);
-        await conn.sendMessage(m.chat, { text: `*✅ تم كتم @${target.split('@')[0]}*\n🔒 لن يتمكن من الكلام`, mentions: [target] });
-    } else if (command === "فك_كتم") {
-        if (!isMuted) {
-            await conn.sendMessage(m.chat, { text: `*❌ @${target.split('@')[0]} ليس مكتوماً*`, mentions: [target] });
-            return;
-        }
-        let newList = [];
-        for (let i = 0; i < muteList.length; i++) {
-            if (muteList[i] !== target) {
-                newList.push(muteList[i]);
-            }
-        }
-        group.mute = newList;
-        await conn.sendMessage(m.chat, { text: `*✅ تم فك كتم @${target.split('@')[0]}*\n🔓 يمكنه الكلام الآن`, mentions: [target] });
-    }
+    group.mute = muteList.filter(x => !t.ids.some(id => sameId(id, x)));
+    console.log('[ERIN-MUTE] unmuted', JSON.stringify(t.ids));
+    await conn.sendMessage(m.chat, { text: `*✅ تم فك كتم @${show}*\n🔓 يمكنه الكلام الآن`, mentions: [t.raw] });
+  }
 };
 
 handler.before = async (m, { conn, bot }) => {
-    if (!m.isGroup) return;
-    if (m.isOwner || m.isAdmin || isOwner(m.sender, bot)) return;
-    
-    const muteList = global.db?.groups[m.chat]?.mute;
-    if (!muteList) return;
-    if (muteList.length === 0) return;
-    
-    let isMuted = false;
-    for (let i = 0; i < muteList.length; i++) {
-        if (muteList[i] === m.sender) {
-            isMuted = true;
-            break;
-        }
-    }
-    
-    if (isMuted) {
-        await conn.sendMessage(m.chat, { delete: m.key });
-        return true;
-    }
+  if (!m.isGroup) return;
+  if (m.isOwner || m.isAdmin) return;
+  const muteList = global.db?.groups?.[m.chat]?.mute;
+  if (!muteList || !muteList.length) return;
+  if (muteList.some(x => sameId(x, m.sender))) {
+    await conn.sendMessage(m.chat, { delete: m.key });
+    return true;
+  }
 };
 
 handler.command = ["كتم", "فك_كتم"];
