@@ -1,4 +1,4 @@
-import { searchYT, sendMedia, fetchMedia, sendFile, ytTitle } from '../../system/ytdl.js';
+import { searchYT, searchSC, sendMedia, fetchMedia, sendFile, ytTitle } from '../../system/ytdl.js';
 
 const isUrl = (t) => /^https?:\/\//i.test(t);
 
@@ -9,22 +9,28 @@ const handler = async (m, { conn, command, text }) => {
     m.react('⏳');
     const q = text.trim();
     if (isAudio) {
-      let r;
+      // try a few soundcloud results in order: the top one is often DRM-locked
+      const cands = [];
       if (isUrl(q)) {
-        try { r = await fetchMedia(q, 'audio'); }
-        catch (e) {
-          console.error('[ERIN-ERR] yt audio url, trying soundcloud', e?.message?.slice(0, 120));
-          const t = await ytTitle(q);
-          r = await fetchMedia('scsearch1:' + t, 'audio');
+        cands.push(q);
+        if (/youtu/i.test(q)) {
+          try { const t = await ytTitle(q); if (t) cands.push('scsearch1:' + t); }
+          catch (e) { console.error('[ERIN-ERR] yt title', e?.message?.slice(0, 120)); }
         }
       } else {
-        try { r = await fetchMedia('scsearch1:' + q, 'audio'); }
-        catch (e) {
-          console.error('[ERIN-ERR] soundcloud failed, trying youtube', e?.message?.slice(0, 120));
-          const s = await searchYT(q);
-          r = await fetchMedia(s.url, 'audio');
-        }
+        try { cands.push(...(await searchSC(q, 6)).map((x) => x.url)); }
+        catch (e) { console.error('[ERIN-ERR] sc search', e?.message?.slice(0, 120)); }
       }
+      let r = null, lastErr = null;
+      for (const c of cands.slice(0, 4)) {
+        try { r = await fetchMedia(c, 'audio'); break; }
+        catch (e) { lastErr = e; console.error('[ERIN-ERR] audio try', e?.message?.slice(0, 120)); }
+      }
+      if (!r && !isUrl(q)) {
+        try { const s2 = await searchYT(q); r = await fetchMedia(s2.url, 'audio'); }
+        catch (e) { lastErr = e; console.error('[ERIN-ERR] audio yt fallback', e?.message?.slice(0, 120)); }
+      }
+      if (!r) throw lastErr || new Error('no audio source');
       await conn.sendMessage(m.chat, { text: `*🎧 ${r.title}*` }, { quoted: m });
       await sendFile(conn, m.chat, m, r, 'audio');
     } else {
@@ -37,7 +43,13 @@ const handler = async (m, { conn, command, text }) => {
   } catch (e) {
     console.error('[ERIN-ERR] yt', e?.message);
     m.react('❌');
-    m.reply(isAudio ? '❌ حصل مشكلة في التحميل، جرب اسم تاني' : '❌ يوتيوب بيمنع تحميل الفيديو من السيرفر دلوقتي، جرب .اغنيه للصوت');
+    const em = (e?.message || '').toString();
+    if (isAudio) {
+      if (/Sign in to confirm|not a bot/i.test(em)) m.reply('❌ يوتيوب رافض التحميل من السيرفر (بيطلب تسجيل دخول).\n> جرب اسم تاني أو ابعت لينك ساوندكلود.');
+      else m.reply('❌ مش عارف أجيب الأغنية دي دلوقتي.\n> جرب اسم تاني أو ابعت لينك ساوندكلود.');
+    } else {
+      m.reply('❌ يوتيوب بيمنع تحميل الفيديو من السيرفر دلوقتي، جرب .اغنيه للصوت');
+    }
   }
 };
 

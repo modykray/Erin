@@ -14,22 +14,45 @@ const run = (bin, args, opts = {}) => new Promise((res, rej) => {
   });
 });
 
+const verDate = (v) => {
+  const m = /(\d{4})\.(\d{2})\.(\d{2})/.exec((v || '').trim());
+  return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : 0;
+};
+
+const install = async (p) => {
+  const r = await fetch(BIN_URL, { redirect: 'follow' });
+  if (!r.ok) throw new Error('download ' + r.status);
+  const tmp = p + '.new';
+  fs.writeFileSync(tmp, Buffer.from(await r.arrayBuffer()), { mode: 0o755 });
+  fs.chmodSync(tmp, 0o755);
+  const v = (await run(tmp, ['--version'])).trim();
+  fs.renameSync(tmp, p);
+  return v;
+};
+
 export const ensureBin = () => {
   if (binPromise) return binPromise;
   binPromise = (async () => {
     for (const d of DIRS) {
       const p = path.join(d, 'yt-dlp');
-      try { if (fs.existsSync(p)) { await run(p, ['--version']); return p; } } catch {}
+      try {
+        if (!fs.existsSync(p)) continue;
+        const v = (await run(p, ['--version'])).trim();
+        if (Date.now() - verDate(v) > 21 * 86400000) {
+          try {
+            const nv = await install(p);
+            console.log('[ERIN-YT] yt-dlp refreshed', p, nv);
+            return p;
+          } catch (e) { console.error('[ERIN-ERR] yt-dlp refresh', e.message); }
+        }
+        return p;
+      } catch {}
     }
     for (const d of DIRS) {
       const p = path.join(d, 'yt-dlp');
       try {
-        const r = await fetch(BIN_URL, { redirect: 'follow' });
-        if (!r.ok) throw new Error('download ' + r.status);
-        fs.writeFileSync(p, Buffer.from(await r.arrayBuffer()), { mode: 0o755 });
-        fs.chmodSync(p, 0o755);
-        const v = await run(p, ['--version']);
-        console.log('[ERIN-YT] yt-dlp ready', p, v.trim());
+        const v = await install(p);
+        console.log('[ERIN-YT] yt-dlp ready', p, v);
         return p;
       } catch (e) { console.error('[ERIN-ERR] yt-dlp install', d, e.message); }
     }
@@ -47,6 +70,16 @@ export const searchYT = async (q) => {
   return { url: v.url, title: v.title, channel: v.author?.name || '' };
 };
 
+// soundcloud search -> candidate track urls (skips the DRM ones later)
+export const searchSC = async (q, n = 6) => {
+  const bin = await ensureBin();
+  const out = await run(bin, ['--flat-playlist', '--no-warnings', '--print', '%(webpage_url)s\t%(title)s', `scsearch${n}:${q}`], { timeout: 45000 });
+  return out.trim().split('\n').map((l) => {
+    const i = l.indexOf('\t');
+    return i > 0 ? { url: l.slice(0, i).trim(), title: l.slice(i + 1).trim() } : null;
+  }).filter((x) => x && /^https?:\/\//.test(x.url));
+};
+
 // kind: 'audio' | 'video'. Returns { file, title, ext }
 export const fetchMedia = async (url, kind) => {
   const bin = await ensureBin();
@@ -56,11 +89,22 @@ export const fetchMedia = async (url, kind) => {
     ? 'bestaudio[ext=m4a]/bestaudio'
     : '18/best[ext=mp4][height<=480]/best[ext=mp4]/best';
   const args = ['--no-playlist', '--no-warnings', '--js-runtimes', 'node', '--max-filesize', '90M',
+    '--socket-timeout', '20', '--retries', '2', '--fragment-retries', '2',
     '-f', fmt, '-o', out, '--print', 'after_move:%(title)s\t%(filepath)s', url];
-  let stdout, lastErr;
   const tries = /youtu/i.test(url) ? [[], ['--extractor-args', 'youtube:player_client=tv,web_safari'], ['--extractor-args', 'youtube:player_client=android_vr,mweb']] : [[]];
+  const perTry = kind === 'audio' ? 45000 : 75000;
+  const deadline = Date.now() + 150000;
+  const hardStop = /DRM protected|Video unavailable|Private video|HTTP Error 404|is not available/i;
+  let stdout, lastErr;
   for (const extra of tries) {
-    try { stdout = await run(bin, [...extra, ...args]); lastErr = null; break; } catch (e) { lastErr = e; console.error('[ERIN-ERR] yt-dlp try', e.message.slice(0, 160)); }
+    const left = deadline - Date.now();
+    if (left < 5000) { lastErr = lastErr || new Error('timeout'); break; }
+    try { stdout = await run(bin, [...extra, ...args], { timeout: Math.min(perTry, left) }); lastErr = null; break; }
+    catch (e) {
+      lastErr = e;
+      console.error('[ERIN-ERR] yt-dlp try', e.message.slice(0, 160));
+      if (!/youtu/i.test(url) && hardStop.test(e.message)) break;
+    }
   }
   if (lastErr) throw lastErr;
   const line = stdout.trim().split('\n').pop();
