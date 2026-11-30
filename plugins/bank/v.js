@@ -76,9 +76,9 @@ const handler = async (m, { conn, command, text }) => {
 ┃ @${uid.split('@')[0]}
 ┃ 🏷️ تم حذف بياناتك بنجاح
 
-╭─┈─┈─┈─⟞🎪⟝─┈─┈─┈─╮
+╭─┈─┈─┈─⟞⚔️⟝─┈─┈─┈─╮
 ┃ *يـمـكـنـك الـتـسـجـيـل مـرة أخـرى* 📝
-╰─┈─┈─┈─⟞🤡⟝─┈─┈─┈─╯`;
+╰─┈─┈─┈─⟞🕊️⟝─┈─┈─┈─╯`;
 
         await conn.sendMessage(m.chat, {
             image: { url: profilePic },
