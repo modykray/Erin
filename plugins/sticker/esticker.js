@@ -53,7 +53,11 @@ const handler = async (m, { conn, bot }) => {
   } catch (e) {
     console.log("[ERIN-STK] error:", e?.message);
     last.delete(m.sender);
-    await m.reply(`*😅 معرفتش أعمل الاستيكر*\n${e?.message || ""}`);
+    const raw = String(e?.message || "");
+    const msg = /not found|ENOENT/i.test(raw)
+      ? "*😅 الاستيكر مش متاح دلوقتي، جرّب تاني بعد شوية*"
+      : "*😅 معرفتش أعمل الاستيكر من الفيديو ده، جرّب فيديو تاني*";
+    await m.reply(msg);
   } finally {
     for (const p of [vIn, vOut]) { try { fs.unlinkSync(p); } catch {} }
   }
