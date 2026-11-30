@@ -2,7 +2,7 @@ export default async function before(m, { conn, bot }) {
     const g = global.db?.groups[m.chat];
     const u = global.db?.users[m.sender];
     
-    if (u?.banned && !m.isOwner) return true;
+    if (u?.banned && !m.isOwner) { console.log('[ERIN-BAN] dropped', m.sender, 'in', m.chat); return true; }
     
     if (g?.adminOnly && !m.isOwner && !m.isAdmin) return true;
     

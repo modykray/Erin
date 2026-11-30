@@ -425,6 +425,20 @@ try {
   });
 } catch (e) { console.error('[ERIN-ERR] gemtest route', e?.message); }
 
+/* ===== /bans: who is currently blocked from talking to the bot ===== */
+try {
+  global.webRoutes.push({
+    prefix: '/bans',
+    handler: (req, res) => {
+      const users = (global.db && global.db.users) || {};
+      const banned = Object.keys(users).filter((k) => users[k] && users[k].banned);
+      const modes = { erinOff: !!globalThis.erinOff, adminOnly: !!globalThis.erinAdminOnly, dbDev: !!(global.db && global.db.dev), ownerOnly: !!(global.db && global.db.ownerOnly) };
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ count: banned.length, banned, modes }));
+    }
+  });
+} catch (e) { console.error('[ERIN-ERR] bans route', e?.message); }
+
 /* ===== /cmds: live list of registered commands ===== */
 try {
   global.webRoutes.push({

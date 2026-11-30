@@ -3,37 +3,50 @@ import path from 'path';
 
 const ff = async (m, { conn, text, command }) => {
     let target = m.mentionedJid?.[0] || m.quoted?.sender;
-    
+
     if (!target && text?.includes('@')) {
         target = text.replace('@', '') + '@s.whatsapp.net';
     }
-    
+
     if (!target) {
         return m.reply(`*~ 💙 منشن شخص مثل /${command} @${m.sender.split('@')[0]} ❤️ ~*`);
     }
-    
-    const jid = await m.lid2jid(target);
-    const user = global.db.users[jid] || {};
-    
+
+    let jid = target;
+    try { jid = (m.lid2jid && m.lid2jid(target)) || target; } catch { jid = target; }
+
+    /* الحظر بيتخزن على الـ lid وعلى رقم الموبايل، لأن الرد في الجروبات بيوصل بالـ lid */
+    const keys = [...new Set([jid, target].filter(Boolean))];
+
+    global.db.users ??= {};
+
     const isUnban = command === "فك_حظر" || command === "الغاء_الحظر";
-    
+
     if (isUnban) {
-        if (user.banned) {
-            delete user.banned;
-            await conn.sendMessage(m.chat, { 
-                text: `*✅ ~تم فك حظر @${target.split('@')[0]}*\n> *_دلوقت يقدر يكلم البوت عادي_*`, 
-                mentions: [target] 
+        let cleared = 0;
+        for (const k of keys) {
+            if (global.db.users[k]?.banned) { delete global.db.users[k].banned; cleared++; }
+        }
+        if (cleared) {
+            console.log('[ERIN-BAN] unban', keys.join(' | '));
+            await conn.sendMessage(m.chat, {
+                text: `*✅ ~تم فك حظر @${target.split('@')[0]}*\n> *_دلوقت يقدر يكلم البوت عادي_*`,
+                mentions: [target]
             });
         } else {
             m.reply(`*❌ ~هذا المستخدم ليس محظوراً*`);
         }
         return;
     }
-    
-    user.banned = true;
-    await conn.sendMessage(m.chat, { 
-        text: `*✅ ~تم حظر @${target.split('@')[0]}*\n> *_مش هيعرف يكلم البوت تاني_*`, 
-        mentions: [target] 
+
+    for (const k of keys) {
+        global.db.users[k] ??= {};
+        global.db.users[k].banned = true;
+    }
+    console.log('[ERIN-BAN] ban', keys.join(' | '));
+    await conn.sendMessage(m.chat, {
+        text: `*✅ ~تم حظر @${target.split('@')[0]}*\n> *_مش هيعرف يكلم البوت تاني_*`,
+        mentions: [target]
     });
 };
 
