@@ -369,6 +369,27 @@ const powerTimer = setInterval(() => {
   console.log('[ERIN-POWER] hook installed, off =', globalThis.erinOff);
 }, 1000);
 
+/* ===== wrap command-level before hooks so a silent drop names itself ===== */
+setTimeout(() => {
+  try {
+    let n = 0;
+    for (const c of (client.getAllCommands ? client.getAllCommands() : [])) {
+      if (typeof c.before !== 'function' || c.before.__erinWrapped) continue;
+      const orig = c.before;
+      const w = async (m, a, b) => {
+        let r;
+        try { r = await orig(m, a, b); } catch (e) { console.error('[ERIN-ERR] cmd.before', JSON.stringify(c.command), e?.message); throw e; }
+        if (r === true) console.log('[ERIN-HOOK] command.before dropped', JSON.stringify(c.command), m.sender, JSON.stringify((m.body || '').slice(0, 30)));
+        return r;
+      };
+      w.__erinWrapped = true;
+      c.before = w;
+      n++;
+    }
+    console.log('[ERIN-HOOK] command hooks wrapped', n);
+  } catch (e) { console.log('[ERIN-HOOK] wrap failed', e?.message); }
+}, 9500);
+
 /* ===== registry probe: what the running build actually loaded ===== */
 const WATCH_CMDS = ['توقع', 'التوقع', 'نجدة', 'النجدة', 'منتج', 'بنك', 'تحدي', 'الشخصية السرية'];
 setTimeout(async () => {
@@ -445,9 +466,10 @@ try {
       const banned = Object.keys(users).filter((k) => users[k] && users[k].banned);
       const modes = { erinOff: !!globalThis.erinOff, adminOnly: !!globalThis.erinAdminOnly, dbDev: !!(global.db && global.db.dev), ownerOnly: !!(global.db && global.db.ownerOnly) };
       const groups = (global.db && global.db.groups) || {};
-      const groupModes = Object.keys(groups).map((g) => ({ g, adminOnly: !!groups[g].adminOnly, noWelcome: !!groups[g].noWelcome, muted: !!groups[g].mute })).filter((x) => x.adminOnly || x.muted);
+      const groupModes = Object.keys(groups).map((g) => ({ g, adminOnly: !!(groups[g] || {}).adminOnly, mute: Array.isArray((groups[g] || {}).mute) ? groups[g].mute : null }));
+      const her = Object.keys(users).filter((k) => k.includes('168921651003432')).map((k) => ({ k, flags: Object.keys(users[k] || {}) }));
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ count: banned.length, banned, modes, groupModes }));
+      res.end(JSON.stringify({ count: banned.length, banned, modes, groupCount: Object.keys(groups).length, groupModes, her }));
     }
   });
 } catch (e) { console.error('[ERIN-ERR] bans route', e?.message); }
