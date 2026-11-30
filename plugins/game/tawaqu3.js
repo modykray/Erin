@@ -15,25 +15,31 @@ const call = async (text) => {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error('no gemini key');
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${key}`;
-  const send = () => fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: SYS }] },
-      contents: [{ role: 'user', parts: [{ text }] }],
-      generationConfig: { temperature: 0.9, maxOutputTokens: 500 },
-    }),
-    signal: AbortSignal.timeout(45000),
+  const body = JSON.stringify({
+    systemInstruction: { parts: [{ text: SYS }] },
+    contents: [{ role: 'user', parts: [{ text }] }],
+    generationConfig: { temperature: 0.9, maxOutputTokens: 500 },
   });
-  let r = await send();
-  let d = await r.json();
-  if (!r.ok && /high demand|overload|try again|503|429/i.test(JSON.stringify(d))) {
-    await new Promise((res) => setTimeout(res, 1500));
-    r = await send();
-    d = await r.json();
+  const attempt = async () => {
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+      signal: AbortSignal.timeout(20000),
+    });
+    const d = await r.json().catch(() => null);
+    return { r, d };
+  };
+  let res = null;
+  try { res = await attempt(); } catch (e) { console.log('[ERIN-GEM] attempt1 failed', e?.name, e?.message); res = null; }
+  const retriable = !res || !res.r.ok;
+  if (retriable) {
+    await new Promise((ok) => setTimeout(ok, 900));
+    try { res = await attempt(); } catch (e) { console.log('[ERIN-GEM] attempt2 failed', e?.name, e?.message); res = null; }
   }
-  if (!r.ok) throw new Error(d?.error?.message || 'gemini ' + r.status);
-  const out = (d?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('').trim();
+  if (!res) throw new Error('gemini timeout');
+  if (!res.r.ok) throw new Error(res.d?.error?.message || 'gemini ' + res.r.status);
+  const out = (res.d?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('').trim();
   if (!out) throw new Error('empty answer');
   return out;
 };
@@ -44,6 +50,7 @@ const handler = async (m, { text }) => {
   const arg = (text || '').trim();
   if (!arg) return m.reply('*🔮 اكتب الفريقين*\nمثال: .توقع ليفربول تشيلسي');
   last.set(m.sender, now);
+  const hint = setTimeout(() => { Promise.resolve(m.reply('⏳ ثانية بجيب التوقع...')).catch(() => {}); }, 3500);
   try {
     const out = await call(`توقع ماتش بين: ${arg.slice(0, 120)}`);
     return m.reply(`*🔮 توقع: ${arg.slice(0, 60)}*\n\n${out}\n\n_توقع هزار بالذكاء الاصطناعي، مش نتيجة حقيقية ومش مبني على بيانات لايف._`);
@@ -52,7 +59,7 @@ const handler = async (m, { text }) => {
     if (String(e?.message).includes('no gemini key')) return m.reply('*⚙️ أمر التوقع مش متظبط لسه (مفتاح Gemini ناقص)*');
     if (/quota|429|RESOURCE_EXHAUSTED|high demand/i.test(String(e?.message))) return m.reply('*⏳ خدمة التوقع مزنوقة دلوقتي، جرب بعد شوية*');
     return m.reply('*❌ معرفتش أطلّع توقع دلوقتي، جرب تاني*');
-  }
+  } finally { clearTimeout(hint); }
 };
 handler.usage = ['توقع'];
 handler.category = 'games';

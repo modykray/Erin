@@ -375,6 +375,40 @@ setTimeout(async () => {
   } catch (e) { console.log('[ERIN-CMDS] probe failed', e?.message); }
 }, 9000);
 
+/* ===== /gemtest: is Gemini reachable from this host, and how slow ===== */
+try {
+  global.webRoutes.push({
+    prefix: '/gemtest',
+    handler: async (req, res) => {
+      const key = process.env.GEMINI_API_KEY;
+      const out = { hasKey: !!key, model: process.env.GEMINI_MODEL || 'gemini-3.8-flash', steps: [] };
+      const t0 = Date.now();
+      try {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${key}`, { signal: AbortSignal.timeout(15000) });
+        const d = await r.json().catch(() => null);
+        out.steps.push({ step: 'list', status: r.status, ms: Date.now() - t0, body: JSON.stringify(d).slice(0, 300) });
+      } catch (e) {
+        out.steps.push({ step: 'list', error: e?.name + ': ' + e?.message, ms: Date.now() - t0 });
+      }
+      const t1 = Date.now();
+      try {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${out.model}:generateContent?key=${key}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'قول تمام' }] }] }),
+          signal: AbortSignal.timeout(20000),
+        });
+        const d = await r.json().catch(() => null);
+        out.steps.push({ step: 'generate', status: r.status, ms: Date.now() - t1, body: JSON.stringify(d).slice(0, 400) });
+      } catch (e) {
+        out.steps.push({ step: 'generate', error: e?.name + ': ' + e?.message, ms: Date.now() - t1 });
+      }
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify(out));
+    }
+  });
+} catch (e) { console.error('[ERIN-ERR] gemtest route', e?.message); }
+
 /* ===== /cmds: live list of registered commands ===== */
 try {
   global.webRoutes.push({
