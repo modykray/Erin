@@ -48,6 +48,12 @@ class UltraDB {
                 if (raw.trim()) {
                     const parsed = JSON.parse(raw);
                     if (!parsed.groups) parsed.groups = {};
+                    if (parsed.group && typeof parsed.group === 'object') {
+                        for (const [k, v] of Object.entries(parsed.group)) {
+                            parsed.groups[k] = parsed.groups[k] ? { ...v, ...parsed.groups[k] } : v;
+                        }
+                        delete parsed.group;
+                    }
                     if (!parsed.users) parsed.users = {};
                     if (parsed.dev === undefined) parsed.dev = false;
                     return parsed;
@@ -76,7 +82,7 @@ class UltraDB {
         
         return new Proxy(this.data, {
             get(target, prop) {
-                if (prop === 'groups') {
+                if (prop === 'groups' || prop === 'group') {
                     return new Proxy(target.groups, {
                         get(groupTarget, groupId) {
                             if (!self.#isValidId(groupId)) return undefined;
@@ -182,6 +188,9 @@ class UltraDB {
             },
             
             set(target, prop, val) {
+                if (prop === 'group') {
+                    return true;
+                }
                 if (prop === 'groups' || prop === 'users') {
                     return false;
                 }
