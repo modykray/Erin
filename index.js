@@ -488,6 +488,26 @@ try {
   });
 } catch (e) { console.error('[ERIN-ERR] bans route', e?.message); }
 
+/* ===== /riofix: does the fish.audio voice answer from this host ===== */
+try {
+  global.webRoutes.push({
+    prefix: '/riofix',
+    handler: async (req, res) => {
+      const q = new URL(req.url, 'http://x').searchParams;
+      const voice = q.get('voice') || process.env.FISH_RIO_VOICE_ID || 'c3e5d81d807f4cbc9a0c2872a4dea9ea';
+      const txt = q.get('t') || 'أهلا بيك، أنا ريو';
+      const out = { hasKey: !!process.env.FISH_API_KEY, voice, model: process.env.FISH_MODEL || 's2.1-pro-free', chars: txt.length };
+      const t0 = Date.now();
+      try {
+        const audio = await dSpeak(txt, voice);
+        out.ok = true; out.bytes = audio.length; out.ms = Date.now() - t0;
+      } catch (e) { out.ok = false; out.error = e?.message; out.ms = Date.now() - t0; }
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify(out));
+    }
+  });
+} catch (e) { console.error('[ERIN-ERR] riofix route', e?.message); }
+
 /* ===== /cmds: live list of registered commands ===== */
 try {
   global.webRoutes.push({
