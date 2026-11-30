@@ -7,6 +7,7 @@ import { createSticker } from "../../system/utils.js";
 const execAsync = promisify(exec);
 const COOLDOWN_MS = 5000;
 const last = new Map();
+const MAX_SEC = 10;
 
 const handler = async (m, { conn, bot }) => {
   const q = m.quoted;
@@ -20,37 +21,41 @@ const handler = async (m, { conn, bot }) => {
   const tmp = path.join(process.cwd(), "tmp");
   if (!fs.existsSync(tmp)) fs.mkdirSync(tmp, { recursive: true });
   const stamp = Date.now();
+  const vIn = path.join(tmp, `${stamp}_in.mp4`);
+  const vOut = path.join(tmp, `${stamp}_out.mp4`);
+
   try {
     const buffer = await q.download();
     if (!buffer || !buffer.length) throw new Error("مفيش ملف");
     const { pack, author } = bot.config.info?.copyright || {};
-    const sticker = await createSticker(buffer, { mime, pack, author });
-    await conn.sendMessage(m.chat, { sticker }, { quoted: m });
-    console.log("[ERIN-STK] sticker", sticker?.length, mime);
 
-    if (/video/i.test(mime)) {
-      const vPath = path.join(tmp, `${stamp}.mp4`);
-      const aPath = path.join(tmp, `${stamp}.opus`);
+    if (/video|gif/i.test(mime)) {
+      fs.writeFileSync(vIn, buffer);
+      // قص لأول 10 ثواني + تصغير الحجم + الحفاظ على الصوت
+      await execAsync(
+        `ffmpeg -y -i "${vIn}" -t ${MAX_SEC} -vf "scale='if(gt(iw,480),480,iw)':-2" -c:v libx264 -preset veryfast -crf 30 -c:a aac -b:a 64k -movflags +faststart "${vOut}"`,
+        { timeout: 120000 }
+      );
+      if (!fs.existsSync(vOut) || fs.statSync(vOut).size < 1000) throw new Error("القص فشل");
+      const out = fs.readFileSync(vOut);
+      await conn.sendMessage(m.chat, { video: out, mimetype: "video/mp4" }, { quoted: m });
+      console.log("[ERIN-STK] video", out.length, "bytes");
       try {
-        fs.writeFileSync(vPath, buffer);
-        await execAsync(`ffmpeg -y -i "${vPath}" -vn -ac 1 -ar 48000 -c:a libopus -b:a 48k "${aPath}"`, { timeout: 60000 });
-        if (fs.existsSync(aPath) && fs.statSync(aPath).size > 2000) {
-          const audio = fs.readFileSync(aPath);
-          await conn.sendMessage(m.chat, { audio, mimetype: "audio/ogg; codecs=opus", ptt: true }, { quoted: m });
-          console.log("[ERIN-STK] audio", audio.length);
-        } else {
-          console.log("[ERIN-STK] no audio track");
-        }
-      } catch (e) {
-        console.log("[ERIN-STK] audio skip:", e?.message);
-      } finally {
-        for (const p of [vPath, aPath]) { try { fs.unlinkSync(p); } catch {} }
-      }
+        const sticker = await createSticker(fs.readFileSync(vOut), { mime: "video/mp4", pack, author });
+        await conn.sendMessage(m.chat, { sticker }, { quoted: m });
+        console.log("[ERIN-STK] sticker", sticker?.length);
+      } catch (e) { console.log("[ERIN-STK] sticker skip:", e?.message); }
+    } else {
+      const sticker = await createSticker(buffer, { mime, pack, author });
+      await conn.sendMessage(m.chat, { sticker }, { quoted: m });
+      console.log("[ERIN-STK] sticker", sticker?.length, mime);
     }
   } catch (e) {
     console.log("[ERIN-STK] error:", e?.message);
     last.delete(m.sender);
     await m.reply(`*😅 معرفتش أعمل الاستيكر*\n${e?.message || ""}`);
+  } finally {
+    for (const p of [vIn, vOut]) { try { fs.unlinkSync(p); } catch {} }
   }
 };
 
