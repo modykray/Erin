@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { displayMember } from "../lib/member.js";
 
 const group = async (ctx, event, eventType) => {
     try {
@@ -11,10 +12,19 @@ const group = async (ctx, event, eventType) => {
         const author = event.author;
         let txt;
 
-        const users = participants.length 
-            ? participants.map(p => '@' + p.split('@')[0]).join(' and ') 
+        const people = participants.map((j) => displayMember({ chat: event.chat, raw: j }));
+
+        const users = people.length 
+            ? people.map((p) => p.text).join(' and ') 
             : 'No users';
-        const authorTag = author ? '@' + author.split('@')[0] : 'Unknown';
+        const authorWho = author ? displayMember({ chat: event.chat, raw: author }) : { text: 'Unknown', mentions: [] };
+        const authorTag = authorWho.text;
+        const mentions = [...new Set([
+            ...(author ? [author] : []),
+            ...participants,
+            ...people.flatMap((p) => p.mentions),
+            ...authorWho.mentions,
+        ])];
 
         const messages = {
             add: `♡゙ مـنـور/ه ${users}${authorTag === users ? "" : `\n𝐛𝐲 ${authorTag}`}`,
@@ -36,7 +46,7 @@ const group = async (ctx, event, eventType) => {
             img,
             title: ctx.config?.info.nameBot || "WhatsApp Bot",
             body: "𝐴 𝑠𝑖𝑚𝑝𝑙𝑒 𝑊𝒉𝑎𝑡𝑠𝐴𝑝𝑝 𝑏𝑜𝑡 𝑓𝑜𝑟 𝑏𝑒𝑔𝑖𝑛𝑛𝑒𝑟𝑠, 𝑏𝑦 𝑉𝐸𝑁𝑂𝑀",
-            mentions: author ? [author, ...participants] : participants,
+            mentions,
             newsletter: {
                 name: 'إيرن ييغر',
                 jid: globalThis.CH_JID

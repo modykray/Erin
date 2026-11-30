@@ -7,7 +7,7 @@ import { Client } from 'meowsab';
 import { group, access } from "./system/control.js";
 import UltraDB from "./system/UltraDB.js";
 import sub from './sub.js';
-import { mentionMap } from './lib/member.js';
+import { mentionMap, displayMember } from './lib/member.js';
 
 /* Channel jid: starts from the old id, then resolved from the invite link once connected */
 globalThis.CH_JID = '120363434971453417@newsletter';
@@ -738,7 +738,8 @@ const greetTimer = setInterval(() => {
       const first = people[0];
       const tagNum = numOf(first.phoneNumber || first.id);
       const mentions = people.map(p => p.id);
-      const tag = people.length > 1 ? `@${tagNum} وباقي الشلة` : `@${tagNum}`;
+      const firstWho = displayMember({ chat, raw: first.id, pn: first.phoneNumber });
+      const tag = people.length > 1 ? `${firstWho.text} وباقي الشلة` : firstWho.text;
       if (ev.action === 'add') {
         const txt = WELCOME_TEXTS[Math.floor(Math.random() * WELCOME_TEXTS.length)];
         const img = pickWelcomeImg();

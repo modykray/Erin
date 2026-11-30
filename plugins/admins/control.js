@@ -1,11 +1,15 @@
 import { resolveTarget, sameId } from "../../lib/target.js";
+import { displayMember } from "../../lib/member.js";
 
 let control = async (m, { command, text, conn, bot }) => {
     try {
         const isBotOwner = (ids) => (bot.config?.owners || []).some(o => ids.some(id => sameId(id, o.jid) || sameId(id, o.lid)));
         const t = await resolveTarget(m);
         const target = t ? (t.pn || t.raw) : (text ? String(text).replace(/\D/g, "") + "@s.whatsapp.net" : null);
-        const label = target ? String(target).split("@")[0] : "";
+        /* العرض: رقم حقيقي لو معروف، وإلا اسم الشخص بدل رقم الـ LID */
+        const who = t
+            ? displayMember({ chat: m.chat, raw: t.raw, pn: t.pn, lid: t.lid })
+            : displayMember({ chat: m.chat, raw: target || "" });
 
         if (command === "ضيف") {
             if (!target) return m.reply("❌ فين الرقم؟");
@@ -21,17 +25,17 @@ let control = async (m, { command, text, conn, bot }) => {
                 return await conn.groupParticipantsUpdate(m.chat, [m.sender], 'remove');
             }
             await conn.groupParticipantsUpdate(m.chat, [target], 'remove');
-            return m.reply(`✅ تم طرد @${label}`, { mentions: [t.raw] });
+            return m.reply(`✅ تم طرد ${who.text}`, { mentions: who.mentions });
         }
 
         if (command === "رفاعي") {
             await conn.groupParticipantsUpdate(m.chat, [target], 'promote');
-            return conn.sendMessage(m.chat, { text: `@${label} تم اخدك ع رفاعي بنجاح ✅`, mentions: [t.raw] }, { quoted: m });
+            return conn.sendMessage(m.chat, { text: `${who.text} تم اخدك ع رفاعي بنجاح ✅`, mentions: who.mentions }, { quoted: m });
         }
 
         if (command === "خفض") {
             await conn.groupParticipantsUpdate(m.chat, [target], 'demote');
-            return conn.sendMessage(m.chat, { text: `✅ تم خفض @${label}`, mentions: [t.raw] }, { quoted: m });
+            return conn.sendMessage(m.chat, { text: `✅ تم خفض ${who.text}`, mentions: who.mentions }, { quoted: m });
         }
     } catch (error) {
         await m.reply("❌ " + error.message);
