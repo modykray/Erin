@@ -513,13 +513,27 @@ try {
   global.webRoutes.push({
     prefix: '/spotifytest',
     handler: async (req, res) => {
-      const q = new URL(req.url, 'http://x').searchParams.get('q') || 'عمرو دياب';
+      const qp = new URL(req.url, 'http://x').searchParams;
+      const q = qp.get('q') || 'عمرو دياب';
       const out = { hasId: !!process.env.SPOTIFY_CLIENT_ID, hasSecret: !!process.env.SPOTIFY_CLIENT_SECRET, q };
       const t0 = Date.now();
       try {
         const sp = await import('./system/spotify.js');
         const items = await sp.searchTrack(q);
-        out.ok = true; out.count = items.length; out.top = items.slice(0, 3);
+        out.ok = true; out.count = items.length;
+        out.top = items.slice(0, 3).map((x) => ({ t: x.title, a: x.artists, p: !!x.preview }));
+        const yt = await import('./system/ytdl.js');
+        const qq = items[0] ? `${items[0].artists} ${items[0].title}`.trim() : q;
+        out.scQuery = qq;
+        const sc = await yt.searchSC(qq, 6);
+        out.scCount = sc.length;
+        out.scTop = sc.slice(0, 3).map((x) => x.title);
+        if (qp.get('dl') && sc[0]) {
+          const fsmod = await import('fs');
+          const r = await yt.fetchMedia(sc[0].url, 'audio');
+          out.dl = { title: r.title, bytes: fsmod.statSync(r.file).size };
+          try { fsmod.unlinkSync(r.file); } catch {}
+        }
       } catch (e) { out.ok = false; out.error = e?.message; }
       out.ms = Date.now() - t0;
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
