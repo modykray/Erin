@@ -1,12 +1,7 @@
-import { resolveSender } from '../../lib/member.js';
+import { getUser } from '../../lib/member.js';
 
 const handler = async (m, { conn, command, text }) => {
-    const uid = (await resolveSender(m, conn)) || m.sender;
-    if (!global.db) global.db = {};
-    if (!global.db.users) global.db.users = {};
-    if (!global.db.users[uid]) global.db.users[uid] = {};
-    
-    const user = global.db.users[uid];
+    const { key: uid, user } = await getUser(m, conn);
     
     if (command === "تسجيل") {
         if (!text) {

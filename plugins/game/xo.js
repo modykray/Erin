@@ -1,3 +1,4 @@
+import { getUserOf } from "../../lib/member.js";
 async function handler(m, { command, text, conn }) {
     global.xoGames ??= {};
     const game = global.xoGames[m.chat];
@@ -58,9 +59,10 @@ handler.before = async (m, { conn }) => {
             winnerJid = winner === 'X' ? game.player1 : game.player2;
             text = `${drawBoard(game.board)}\n\n🎉 @${winnerJid.split('@')[0]} فاز!`;
             
-            if (global.db?.users[winnerJid]) {
-                global.db.users[winnerJid].xp = (global.db.users[winnerJid].xp || 0) + 500;
-                global.db.users[winnerJid].cookies = (global.db.users[winnerJid].cookies || 0) + 10;
+            {
+                const { user: wu } = await getUserOf(conn, m, winnerJid);
+                wu.xp = (wu.xp || 0) + 500;
+                wu.cookies = (wu.cookies || 0) + 10;
                 text += `\n\n🏆 +500 XP | 🍪 +10 كوكيز`;
             }
         } else {

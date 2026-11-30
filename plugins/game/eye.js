@@ -1,3 +1,4 @@
+import { getUserOf } from "../../lib/member.js";
 /*
 code: game eye anime
 by: 𝐓𝐨𝐣𝐢 
@@ -41,9 +42,10 @@ const handler = async (m, { conn }) => {
       for (let i = 0; i < sorted.length; i++) {
         const [id, score] = sorted[i];
         const prize = getPrize(i);
-        if (global.db?.users[id]) {
-          global.db.users[id].xp = (global.db.users[id].xp || 0) + prize.xp;
-          global.db.users[id].cookies = (global.db.users[id].cookies || 0) + prize.cookies;
+        {
+          const { user: pu } = await getUserOf(conn, m, id);
+          pu.xp = (pu.xp || 0) + prize.xp;
+          pu.cookies = (pu.cookies || 0) + prize.cookies;
         }
         prizes.push(`${prize.emoji} @${id.split('@')[0]} - ${score} نقطة (+${prize.xp}xp)`);
       }

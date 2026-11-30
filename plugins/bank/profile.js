@@ -1,5 +1,7 @@
+import { getUser, numOf } from '../../lib/member.js';
+
 async function handler(m, { conn, bot }) {
-    const user = global.db?.users[m.sender] || {};
+    const { key, user } = await getUser(m, conn);
     const xp = user.xp || 0;
     const level = user.level || 0;
     const nameLevel = user.nameLevel || '🎪 مـشـاهـد';
@@ -9,20 +11,20 @@ async function handler(m, { conn, bot }) {
     const premium = user.premium || false;
     const name = user.name || 'غير مسجل';
     const age = user.age || 'غير مسجل';
-    
-    const pushName = m.pushName || m.sender.split('@')[0];
-    const phoneNumber = m.sender.split('@')[0];
-    
+
+    const pushName = m.pushName || numOf(key);
+    const phoneNumber = numOf(key);
+
     const nextLevelXp = (() => {
         const levels = [100, 250, 500, 800, 1200, 1700, 2300, 3000, 3800, 4700, 5700, 6800, 8000, 9300, 10700, 12200, 13800, 15500, 17500, 20000];
         return levels[level] || levels[levels.length - 1];
     })();
-    
+
     const xpProgress = Math.min(100, Math.floor((xp / nextLevelXp) * 100));
     const status = banned ? '🚫 مـحـظـور' : (premium ? '👑 بـريـمـيـوم' : '🟢 عـادي');
-    
+
     const profilePic = await conn.profilePictureUrl(m.sender, 'image').catch(() => 'https://i.pinimg.com/originals/11/26/97/11269786cdb625c60213212aa66273a9.png');
-    
+
     const msg = `╭─┈─┈─┈─⟞🎪⟝─┈─┈─┈─╮
 ┃ *🎭 بـروفـايـل ${pushName} 🎪*
 ╰─┈─┈─┈─⟞🎭⟝─┈─┈─┈─╯
@@ -42,7 +44,7 @@ async function handler(m, { conn, bot }) {
 ╭─┈─┈─┈─⟞🎭⟝─┈─┈─┈─╮
 ┃ *اسـتـمـر فـي الـتـفـاعـل لـتـرفـع مـسـتـواك* 🚀
 ╰─┈─┈─┈─⟞🤡⟝─┈─┈─┈─╯`;
-    
+
     const cfg = bot.config.info;
     await conn.sendMessage(m.chat, {
         image: { url: profilePic },

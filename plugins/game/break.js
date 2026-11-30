@@ -1,3 +1,4 @@
+import { getUserOf } from "../../lib/member.js";
 handler.before = async (m, { conn }) => {
     if (!m.text || !global.break?.games[m.chat] || !global.break?.scores[m.chat]) return;
 
@@ -28,9 +29,10 @@ handler.before = async (m, { conn }) => {
         const mentions = entries.map(([id]) => id);
         
         const winner = entries[0][0];
-        if (global.db?.users[winner]) {
-            global.db.users[winner].xp = (global.db.users[winner].xp || 0) + 500;
-            global.db.users[winner].cookies = (global.db.users[winner].cookies || 0) + 10;
+        {
+            const { user } = await getUserOf(conn, m, winner);
+            user.xp = (user.xp || 0) + 500;
+            user.cookies = (user.cookies || 0) + 10;
         }
         
         await conn.sendMessage(m.chat, { 

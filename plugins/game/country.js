@@ -1,3 +1,4 @@
+import { getUser } from "../../lib/member.js";
 async function handler(m, { conn }) {
     if (!global.gameActive) global.gameActive = {};
     
@@ -40,9 +41,10 @@ handler.before = async (m, { conn }) => {
         clearTimeout(game.timeout);
         delete global.gameActive[m.chat];
         
-        if (global.db?.users[m.sender]) {
-            global.db.users[m.sender].xp = (global.db.users[m.sender].xp || 0) + 100;
-            global.db.users[m.sender].cookies = (global.db.users[m.sender].cookies  || 0) + 2;
+        {
+            const { user } = await getUser(m, conn);
+            user.xp = (user.xp || 0) + 100;
+            user.cookies = (user.cookies || 0) + 2;
         }
         
         await conn.sendMessage(m.chat, {

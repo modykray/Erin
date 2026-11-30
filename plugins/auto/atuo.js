@@ -1,6 +1,8 @@
+import { getUser } from '../../lib/member.js';
+
 export default async function before(m, { conn, bot }) {
     const g = global.db?.groups[m.chat];
-    const u = global.db?.users[m.sender];
+    const { user: u } = await getUser(m, conn);
     
     if (u?.banned && !m.isOwner) { console.log('[ERIN-BAN] dropped', m.sender, 'in', m.chat); return true; }
     

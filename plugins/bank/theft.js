@@ -1,15 +1,14 @@
-import { resolveMember, resolveSender, numOf } from '../../lib/member.js';
+import { resolveMember, getUser, getUserOf, numOf } from '../../lib/member.js';
 const cooldown = new Map();
 
 const handler = async (m, { conn }) => {
-    const me = (await resolveSender(m, conn)) || m.sender;
+    const { key: me, user: userSender } = await getUser(m, conn);
     const rt = await resolveMember(m, conn);
     const target = rt?.key || null;
     
     if (!target) return m.reply(`*🕊️ رد على رسالة العضو أو منشن العضو*\nمثال: .سرقة @user`);
-    if (numOf(target) === numOf(m.sender)) return m.reply(`*❌ لا يمكنك سرقة نفسك*`);
-    
-    const userTarget = global.db?.users[target];
+    const { key: tkey, user: userTarget } = await getUserOf(conn, m, target);
+    if (numOf(tkey) === numOf(me)) return m.reply(`*❌ لا يمكنك سرقة نفسك*`);
     if (!userTarget?.xp) return m.reply(`*❌ هذا العضو ليس لديه نقاط*`);
     if (userTarget.xp < 50) return m.reply(`*🤲 حرام ده فقير! عنده بس ${userTarget.xp} نقطة*\n> خليه يجمع شوية الأول`);
     
@@ -20,7 +19,6 @@ const handler = async (m, { conn }) => {
         return m.reply(`*⏳ انتظر ${remaining} دقيقة قبل السرقة مرة أخرى*`);
     }
     
-    const userSender = global.db.users[me] || {};
     const stealAmount = Math.floor(Math.random() * 201) + 100;
     const success = Math.random() < 0.7;
     

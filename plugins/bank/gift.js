@@ -23,15 +23,13 @@ const formatTime = (time) => {
     return parts.join(' و ');
 };
 
+import { getUser } from '../../lib/member.js';
+
 const handler = async (m, { conn, command }) => {
     const type = command === 'يومي' ? 'daily' : command === 'اسبوعي' ? 'weekly' : 'monthly';
     const reward = rewards[type];
     
-    if (!global.db?.users[m.sender]) {
-        global.db.users[m.sender] = {};
-    }
-    
-    const user = global.db.users[m.sender];
+    const { user } = await getUser(m, conn);
     if (!user.time) user.time = {};
     
     const lastClaim = user.time[type];

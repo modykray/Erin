@@ -1,7 +1,8 @@
+import { getUser } from '../../lib/member.js';
+
 export default async function before(m, { conn }) {
-    if (!global.db?.users[m.sender]) return false;
-    
-    const user = global.db.users[m.sender];
+    const { key, user } = await getUser(m, conn);
+    if (!user) return false;
     let xp = user.xp || 0;
     let level = user.level || 0;
     let nameLevel = user.nameLevel || '🎪 مشاهد';
@@ -56,7 +57,7 @@ export default async function before(m, { conn }) {
 ┃ *🎭 تـرقـيـة فـي الـسـيـرك 🎪*
 ╰─┈─┈─┈─⟞🎭⟝─┈─┈─┈─╯
 
-┃ @${m.sender.split('@')[0]}
+┃ @${key.split('@')[0]}
 ┃ المستوى السابق: *${oldLevel}*
 ┃ المستوى الجديد: *${newLevel}*
 
