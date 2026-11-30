@@ -11,6 +11,10 @@ import { mentionMap } from './lib/member.js';
 
 /* Channel jid: starts from the old id, then resolved from the invite link once connected */
 globalThis.CH_JID = '120363434971453417@newsletter';
+
+/* ===== متسيبش أي rejection/exception يوقّع البوت كله ===== */
+process.on('unhandledRejection', (e) => { console.error('[ERIN-UNHANDLED]', e?.message || e); });
+process.on('uncaughtException', (e) => { console.error('[ERIN-UNCAUGHT]', e?.message || e); });
 const CH_INVITE = '0029Vb8xDV8A2pLCoK6KtH36';
 
 /* =========== Client ========== */
