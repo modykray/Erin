@@ -79,6 +79,10 @@ export const round = async (conn) => {
 
 export const startDhikr = async (conn) => {
   load();
+  /* أول شريحة بعد الريستارت تتسجّل كأنها اتبعتت، عشان الريستارت ما يبعتش ذكر على طول
+     والذكر يفضل على ميعاد :00/:10/:20 ... */
+  state.lastSlot = Math.floor(Date.now() / INTERVAL_MS);
+  save();
   console.log('[ERIN-DHIKR] start', JSON.stringify({ on: state.on, intervalMin: Math.round(INTERVAL_MS / 60000), spacingSec: Math.round(SPACING_MS / 1000) }));
   const tick = async () => {
     try {
