@@ -1,0 +1,79 @@
+diff --git a/index.js b/index.js
+index 5aa9272..9765f79 100644
+--- a/index.js
++++ b/index.js
+@@ -1,3 +1,4 @@
++import './lib/logredact.js';
+ import "./lib/web.js";
+ import { pickEmoji } from './system/emojis.js';
+ import { startRound, onReaction, rankingText, purgeBot } from './system/tafaul.js';
+diff --git a/lib/logredact.js b/lib/logredact.js
+new file mode 100644
+index 0000000..4438fe6
+--- /dev/null
++++ b/lib/logredact.js
+@@ -0,0 +1,36 @@
++/* حماية اللوج: البوت كان بيطبع مفاتيح الجلسة (Buffer) كاملة في اللوج لما الإرسال يفشل.
++   الملف ده بيلف console.* ويستبدل أي Buffer أو مفتاح حساس بعلامة، ويقصّ النصوص الطويلة. */
++const MAX_STR = 300;
++const MAX_ARR = 20;
++const MAX_DEPTH = 3;
++const SECRET_KEY = /(priv|root|chain|noise|ephemeral|signed|identity|prekey|ratchet|basekey|remoteidentity)/i;
++
++export const scrub = (v, depth = 0) => {
++  if (v === null || v === undefined) return v;
++  if (Buffer.isBuffer(v)) return '<Buffer>';
++  if (typeof v === 'string') return v.length > MAX_STR ? v.slice(0, MAX_STR) + '…' : v;
++  if (typeof v !== 'object') return v;
++  if (v instanceof Error) {
++    return { name: v.name, message: v.message, code: v.code, data: v.data, stack: v.stack };
++  }
++  if (depth >= MAX_DEPTH) return '[deep]';
++  if (Array.isArray(v)) return v.slice(0, MAX_ARR).map((x) => scrub(x, depth + 1));
++  const out = {};
++  for (const [k, val] of Object.entries(v)) {
++    out[k] = SECRET_KEY.test(k) ? '<redacted>' : scrub(val, depth + 1);
++  }
++  return out;
++};
++
++let installed = false;
++export function installLogRedaction() {
++  if (installed) return false;
++  installed = true;
++  for (const m of ['log', 'info', 'warn', 'error', 'debug']) {
++    const orig = console[m].bind(console);
++    console[m] = (...args) => orig(...args.map((a) => (typeof a === 'object' && a !== null ? scrub(a) : a)));
++  }
++  return true;
++}
++
++installLogRedaction();
+diff --git a/scripts/test-logredact.mjs b/scripts/test-logredact.mjs
+new file mode 100644
+index 0000000..97cdab4
+--- /dev/null
++++ b/scripts/test-logredact.mjs
+@@ -0,0 +1,22 @@
++/* اختبار حجب الأسرار في اللوج: مفيش Buffer خام، المفاتيح الحساسة متحجوبة، الرسائل العادية زي ما هي */
++import assert from 'assert';
++import { execFileSync } from 'child_process';
++import { scrub } from '../lib/logredact.js';
++
++const secret = Buffer.from('privkey-material-do-not-log');
++const o = scrub({ rootKey: secret, nested: { ephemeralKeyPair: { privKey: secret } }, ok: 'fine' });
++assert.strictEqual(o.rootKey, '<redacted>');
++assert.strictEqual(o.nested.ephemeralKeyPair, '<redacted>');
++assert.strictEqual(o.ok, 'fine');
++assert.strictEqual(scrub(secret), '<Buffer>');
++assert.ok(scrub('x'.repeat(1000)).length < 400, 'long strings truncated');
++assert.ok(String(scrub(new Error('rate-overlimit')).message).includes('rate-overlimit'), 'error message kept');
++
++/* التثبيت الفعلي: عملية منفصلة تطبع مفتاح ونتأكد إن القيمة مش ظاهرة */
++const out = execFileSync(process.execPath, ['--input-type=module', '-e',
++  `import './lib/logredact.js'; console.log({ rootKey: Buffer.from('privkey-material-do-not-log'), tag: 'marker' });`
++], { encoding: 'utf8' });
++assert.ok(!out.includes('privkey-material'), 'no raw key material in real console output');
++assert.ok(out.includes('marker'), 'normal fields still logged');
++assert.ok(/<redacted>|<Buffer>/.test(out), 'redaction markers present');
++console.log('ALL LOGREDACT TESTS PASSED');

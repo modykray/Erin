@@ -1,0 +1,87 @@
+diff --git a/index.js b/index.js
+index e5febc8..9f35b2c 100644
+--- a/index.js
++++ b/index.js
+@@ -1,5 +1,5 @@
+ import './lib/logredact.js';
+-import { noteInbound, noteDrop, noteSend, installLastInRoute } from './lib/lastin.js';
++import { noteInbound, noteDrop, noteSend, noteUpsert, noteConnection, installLastInRoute } from './lib/lastin.js';
+ import "./lib/web.js";
+ import { pickEmoji } from './system/emojis.js';
+ import { startRound, onReaction, rankingText, purgeBot } from './system/tafaul.js';
+@@ -1124,8 +1124,10 @@ const wrapTimer = setInterval(() => {
+   const sock = client.sock;
+   if (!sock || sock.__erinWrapped || typeof sock.sendMessage !== 'function') return;
+   sock.__erinWrapped = true;
++  try { sock.ev.on('connection.update', (u) => noteConnection(u)); } catch {}
+   try {
+     sock.ev.on('messages.upsert', async ({ messages }) => {
++      noteUpsert((messages || []).length);
+       for (const m of messages || []) {
+         const k = m.key || {};
+         try {
+diff --git a/lib/lastin.js b/lib/lastin.js
+index c375341..71161cd 100644
+--- a/lib/lastin.js
++++ b/lib/lastin.js
+@@ -10,7 +10,16 @@ export const diag = {
+   lastDropAt: null,
+   lastDropHook: null,
+   sends: 0,
+-  lastSendAt: null
++  lastSendAt: null,
++  upserts: 0,
++  upsertMessages: 0,
++  lastUpsertAt: null,
++  connUpdates: 0,
++  conn: null,            // 'open' | 'connecting' | 'close'
++  connAt: null,
++  closes: 0,
++  lastCloseCode: null,
++  lastCloseAt: null
+ };
+ 
+ export const noteInbound = (o = {}) => {
+@@ -27,6 +36,24 @@ export const noteDrop = (hook) => {
+   try { diag.drops++; diag.lastDropAt = Date.now(); diag.lastDropHook = String(hook || 'anon').slice(0, 24); } catch {}
+ };
+ 
++export const noteUpsert = (n = 0) => {
++  try { diag.upserts++; diag.upsertMessages += Number(n) || 0; diag.lastUpsertAt = Date.now(); } catch {}
++};
++
++export const noteConnection = (u = {}) => {
++  try {
++    diag.connUpdates++;
++    diag.conn = String(u.connection || diag.conn || 'unknown');
++    diag.connAt = Date.now();
++    if (u.connection === 'close') {
++      diag.closes++;
++      diag.lastCloseAt = Date.now();
++      const d = u.lastDisconnect || {};
++      diag.lastCloseCode = d.error?.output?.statusCode ?? d.error?.statusCode ?? d.statusCode ?? null;
++    }
++  } catch {}
++};
++
+ export const noteSend = () => {
+   try { diag.sends++; diag.lastSendAt = Date.now(); } catch {}
+ };
+@@ -51,7 +78,16 @@ export const installLastInRoute = () => {
+         lastDropAt: iso(diag.lastDropAt),
+         lastDropHook: diag.lastDropHook,
+         sends: diag.sends,
+-        lastSendAt: iso(diag.lastSendAt)
++        lastSendAt: iso(diag.lastSendAt),
++        upserts: diag.upserts,
++        upsertMessages: diag.upsertMessages,
++        lastUpsertAt: iso(diag.lastUpsertAt),
++        connUpdates: diag.connUpdates,
++        conn: diag.conn,
++        connAt: iso(diag.connAt),
++        closes: diag.closes,
++        lastCloseCode: diag.lastCloseCode,
++        lastCloseAt: iso(diag.lastCloseAt)
+       });
+       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+       res.end(body);

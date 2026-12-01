@@ -1,0 +1,112 @@
+diff --git a/index.js b/index.js
+index 9765f79..e5febc8 100644
+--- a/index.js
++++ b/index.js
+@@ -1,4 +1,5 @@
+ import './lib/logredact.js';
++import { noteInbound, noteDrop, noteSend, installLastInRoute } from './lib/lastin.js';
+ import "./lib/web.js";
+ import { pickEmoji } from './system/emojis.js';
+ import { startRound, onReaction, rankingText, purgeBot } from './system/tafaul.js';
+@@ -414,7 +415,7 @@ const powerTimer = setInterval(() => {
+   const wrapped = cs.beforeHandlers.map((fn, i) => async (m, a) => {
+     let r;
+     try { r = await fn(m, a); } catch (e) { console.error('[ERIN-ERR] hook#' + i, e?.message); throw e; }
+-    if (r === true) console.log('[ERIN-HOOK] dropped by hook#' + i, fn.name || 'anon', m.sender, JSON.stringify((m.body || '').slice(0, 30)));
++    if (r === true) { noteDrop(fn.name || 'anon'); console.log('[ERIN-HOOK] dropped by hook#' + i, fn.name || 'anon', m.sender, JSON.stringify((m.body || '').slice(0, 30))); }
+     return r;
+   });
+   cs.beforeHandlers.length = 0;
+@@ -462,7 +463,8 @@ setTimeout(async () => {
+ 
+ /* ===== /gemtest: is Gemini reachable from this host, and which model answers ===== */
+ try {
+-  global.webRoutes.push({
++  installLastInRoute();
++global.webRoutes.push({
+     prefix: '/gemtest',
+     handler: async (req, res) => {
+       const key = process.env.GEMINI_API_KEY;
+@@ -1134,6 +1136,7 @@ const wrapTimer = setInterval(() => {
+           const own = [k.remoteJid, k.participant, k.remoteJidAlt, k.participantAlt].some(j => j && (num(j) === me || (meLid && num(j) === meLid)));
+           const f0 = txt ? txt[0] : '';
+           const oddHex = (f0 && !/[./!A-Za-z0-9ء-ي]/.test(f0)) ? [...txt.slice(0, 4)].map((c) => c.codePointAt(0).toString(16)).join(' ') : undefined;
++          noteInbound({ chat: k.remoteJid, fromMe: !!k.fromMe });
+           console.log('[ERIN-IN]', JSON.stringify({ id: k.id, remoteJid: k.remoteJid, participant: k.participant, remoteJidAlt: k.remoteJidAlt, participantAlt: k.participantAlt, fromMe: !!k.fromMe, ownNumberInvolved: own, botUser: sock.user?.id, botLid: sock.user?.lid, push: m.pushName, hex: oddHex, text: txt.slice(0, 40) }));
+         } catch (e) { console.log('[ERIN-IN] log failed', e?.message); }
+         try {
+@@ -1216,6 +1219,7 @@ const wrapTimer = setInterval(() => {
+       }
+       try {
+         const r = await orig(to, ...rest);
++        noteSend();
+         console.log('[ERIN-SEND]', fn, jid === to ? 'to' : 'lid->pn', jid, '=>', to, r?.key?.id || '');
+         return r;
+       } catch (e) { console.error('[ERIN-SEND] FAIL', fn, to, e?.message); throw e; }
+diff --git a/lib/lastin.js b/lib/lastin.js
+new file mode 100644
+index 0000000..c375341
+--- /dev/null
++++ b/lib/lastin.js
+@@ -0,0 +1,61 @@
++/* تشخيص للقراءة فقط: آخر رسالة داخلة، آخر دروب، آخر إرسال.
++   مفيش محتوى رسائل ولا أرقام ولا أسرار — عدّادات ووقت ونوع الشات وبس. */
++export const diag = {
++  bootAt: Date.now(),
++  inbound: 0,
++  lastInboundAt: null,
++  lastInboundChat: null,     // 'group' | 'dm' | 'other'
++  lastInboundFromMe: null,
++  drops: 0,
++  lastDropAt: null,
++  lastDropHook: null,
++  sends: 0,
++  lastSendAt: null
++};
++
++export const noteInbound = (o = {}) => {
++  try {
++    diag.inbound++;
++    diag.lastInboundAt = Date.now();
++    const chat = String(o.chat || '');
++    diag.lastInboundChat = chat.endsWith('@g.us') ? 'group' : (chat.endsWith('@s.whatsapp.net') || chat.endsWith('@lid') ? 'dm' : 'other');
++    diag.lastInboundFromMe = !!o.fromMe;
++  } catch {}
++};
++
++export const noteDrop = (hook) => {
++  try { diag.drops++; diag.lastDropAt = Date.now(); diag.lastDropHook = String(hook || 'anon').slice(0, 24); } catch {}
++};
++
++export const noteSend = () => {
++  try { diag.sends++; diag.lastSendAt = Date.now(); } catch {}
++};
++
++export const installLastInRoute = () => {
++  if (globalThis.__lastin) return false;
++  globalThis.__lastin = true;
++  global.webRoutes ??= [];
++  global.webRoutes.push({
++    prefix: '/lastin',
++    handler: (req, res) => {
++      const iso = (t) => (t ? new Date(t).toISOString() : null);
++      const body = JSON.stringify({
++        now: iso(Date.now()),
++        bootAt: iso(diag.bootAt),
++        uptimeSec: Math.round((Date.now() - diag.bootAt) / 1000),
++        inbound: diag.inbound,
++        lastInboundAt: iso(diag.lastInboundAt),
++        lastInboundChat: diag.lastInboundChat,
++        lastInboundFromMe: diag.lastInboundFromMe,
++        drops: diag.drops,
++        lastDropAt: iso(diag.lastDropAt),
++        lastDropHook: diag.lastDropHook,
++        sends: diag.sends,
++        lastSendAt: iso(diag.lastSendAt)
++      });
++      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
++      res.end(body);
++    }
++  });
++  return true;
++};

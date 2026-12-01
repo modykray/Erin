@@ -10,7 +10,7 @@ const handler = async (m, { conn }) => {
   }
   if (/^(شغل|تشغيل|ابدأ|ابدا|كمل)$/.test(arg)) {
     setOn(true);
-    return conn.sendMessage(m.chat, { text: '▶️ *الذكر اشتغل* كل ١٠ دقايق' }, { quoted: m });
+    return conn.sendMessage(m.chat, { text: '▶️ *الذكر اشتغل* كل ٣٠ دقيقة' }, { quoted: m });
   }
   return conn.sendMessage(m.chat, { text: `الذكر دلوقتي: ${isOn() ? '*شغال* ▶️' : '*واقف* ⏸'}\nللتحكم: *ذكر شغل* / *ذكر وقف*` }, { quoted: m });
 };

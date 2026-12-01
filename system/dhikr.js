@@ -1,4 +1,4 @@
-/* ذكر دوري: "صلي على النبي" كل 10 دقايق لكل الجروبات، بمسافة 10 ثواني بين كل جروب.
+/* ذكر دوري: "صلي على النبي" كل 30 دقيقة لكل الجروبات (مظبوط على :00 و :30)، بمسافة 10 ثواني بين كل جروب.
    فيه مفتاح تشغيل/إيقاف محفوظ في /data، وبيتخطى الدقايق اللي حوالين الأذان والقفل. */
 import fs from 'fs';
 import { nextPrayer, ADHAN_CHAT } from './adhan.js';
@@ -6,7 +6,7 @@ import { nextPrayer, ADHAN_CHAT } from './adhan.js';
 const DATA_DIR = process.env.DATA_DIR || '/data';
 const FILE = DATA_DIR + '/erin_dhikr.json';
 const LOCK_FILE = DATA_DIR + '/erin_adhan_lock.json';
-const INTERVAL_MS = Number(process.env.DHIKR_INTERVAL_MS) || 10 * 60 * 1000;
+const INTERVAL_MS = Number(process.env.DHIKR_INTERVAL_MS) || 30 * 60 * 1000;
 const SPACING_MS = Number(process.env.DHIKR_SPACING_MS) || 10000;
 const PRAYER_GUARD_MS = Number(process.env.DHIKR_PRAYER_GUARD_MS) || 10 * 60 * 1000;
 
@@ -80,7 +80,7 @@ export const round = async (conn) => {
 export const startDhikr = async (conn) => {
   load();
   /* أول شريحة بعد الريستارت تتسجّل كأنها اتبعتت، عشان الريستارت ما يبعتش ذكر على طول
-     والذكر يفضل على ميعاد :00/:10/:20 ... */
+     والذكر يفضل على ميعاد :00/:30 */
   state.lastSlot = Math.floor(Date.now() / INTERVAL_MS);
   save();
   console.log('[ERIN-DHIKR] start', JSON.stringify({ on: state.on, intervalMin: Math.round(INTERVAL_MS / 60000), spacingSec: Math.round(SPACING_MS / 1000) }));
