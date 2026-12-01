@@ -1,3 +1,4 @@
+import './lib/relink.js';
 import './lib/logredact.js';
 import { noteInbound, noteDrop, noteSend, noteUpsert, noteConnection, noteHistory, installLastInRoute } from './lib/lastin.js';
 import "./lib/web.js";
