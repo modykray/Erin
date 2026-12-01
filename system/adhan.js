@@ -209,6 +209,21 @@ const cityLines = (p) => CITIES.map(([city, ar]) => {
   return t ? `${ar}: *${to12(t)}*` : null;
 }).filter(Boolean).join(' — ');
 
+/* نص الأذان: سطر الصلاة + المواقيت + "الصلاة اثابكم الله" + ملاحظة */
+export const buildText = (p, lines, note) => `🕌 *حان موعد صلاة ${p.ar}*\n${lines ? lines + '\n' : ''}الصلاة اثابكم الله\n> ${note}`;
+
+/* منشن للكل (مخفي زي أمر "مخفي": الكل يوصله إشعار من غير قايمة @ طويلة) */
+const everyoneIn = async (conn, chat) => {
+  try {
+    const meta = await conn.groupMetadata(chat);
+    const me = [conn.user?.id, conn.user?.lid].filter(Boolean).map(numOf);
+    return (meta?.participants || []).map((x) => x.id).filter((id) => id && !me.includes(numOf(id)));
+  } catch (e) {
+    console.error('[ERIN-ERR] adhan mentions', chat, e?.message);
+    return [];
+  }
+};
+
 const fire = async (conn, p) => {
   const marker = `${dayKey(p.at)}:${p.key}`;
   if (SENT.sent[marker]) { console.log('[ERIN-ADHAN] already sent, skip', marker); return; }
@@ -217,7 +232,7 @@ const fire = async (conn, p) => {
   if (globalThis.erinOff) { console.log('[ERIN-ADHAN] skipped (bot off)', p.key); return; }
   if (!BUF) { console.error('[ERIN-ERR] adhan audio missing'); return; }
   const lines = cityLines(p);
-  const text = `🕌 *حان موعد صلاة ${p.ar}*\n${lines ? lines + '\n' : ''}> الأذان بيأذن على ميعاد القاهرة`;
+  const text = buildText(p, lines, 'الأذان بيأذن على ميعاد القاهرة');
   const chats = await targetChats(conn);
   // الجروب الأساسي الأول، وبعده الباقي بمسافة بينهم
   chats.sort((x, y) => (x === CHAT ? -1 : y === CHAT ? 1 : 0));
@@ -226,7 +241,8 @@ const fire = async (conn, p) => {
     const chat = chats[i];
     try {
       await closeForAdhan(conn, chat);
-      await conn.sendMessage(chat, { text });
+      const mentions = await everyoneIn(conn, chat);
+      await conn.sendMessage(chat, mentions.length ? { text, mentions } : { text });
       await sleep(1500);
       await conn.sendMessage(chat, { audio: BUF, mimetype: 'audio/mpeg', ptt: false, fileName: `adhan-${p.key}.mp3` });
       ok++;
@@ -308,7 +324,7 @@ export const sendTest = async (conn, chat, prayerKey) => {
   const found = PRAYERS.find(([k]) => k.toLowerCase() === String(prayerKey || 'fajr').toLowerCase()) || PRAYERS[0];
   const p = { key: found[0], ar: found[1] };
   const lines = cityLines(p);
-  await conn.sendMessage(chat, { text: `🕌 *حان موعد صلاة ${p.ar}*\n${lines ? lines + '\n' : ''}> تجربة` });
+  await conn.sendMessage(chat, { text: buildText(p, lines, 'تجربة') });
   await conn.sendMessage(chat, { audio: BUF, mimetype: 'audio/mpeg', ptt: false, fileName: `adhan-${p.key}.mp3` });
   return { bytes: BUF.length, prayer: p.key, label: p.ar, cities: lines };
 };
