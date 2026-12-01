@@ -39,6 +39,80 @@ const saveSent = () => {
 };
 const GRACE_MS = 120000;
 
+/* قفل الجروب وقت الأذان: الجروب بيتقفل (الأدمن بس يكتبوا) 10 دقايق وبعدين بيتفتح لوحده.
+   الفتح المعلّق بيتحفظ في ملف عشان لو البوت وقع/اتعمله restart الجروب مايفضلش مقفول. */
+const LOCK_MS = Number(process.env.ADHAN_LOCK_MS) || 10 * 60 * 1000;
+const LOCK_FILE = DATA_DIR + '/erin_adhan_lock.json';
+const numOf = (j) => String(j || '').split(':')[0].split('@')[0];
+let PENDING = null; // { chat, reopenAt, closedAt }
+try { PENDING = JSON.parse(fs.readFileSync(LOCK_FILE, 'utf8'))?.pending || null; } catch { PENDING = null; }
+const savePending = () => {
+  try { fs.writeFileSync(LOCK_FILE, JSON.stringify({ pending: PENDING })); } catch (e) { console.error('[ERIN-ERR] adhan lock save', e?.message); }
+};
+let reopenTimer = null;
+let LIVE_CONN = null;
+
+const reopenNow = async (attempt = 1) => {
+  if (!PENDING) return;
+  const conn = LIVE_CONN;
+  try {
+    if (!conn) throw new Error('no socket');
+    await conn.groupSettingUpdate(PENDING.chat, 'not_announcement');
+    console.log('[ERIN-ADHAN] group reopened', PENDING.chat);
+    PENDING = null;
+    savePending();
+  } catch (e) {
+    console.error('[ERIN-ERR] adhan reopen failed', attempt, e?.message);
+    // مانمسحش الـ pending: هنحاول تاني كل 30 ثانية (وكل ساعة من الـ tick وعند أي restart)
+    if (reopenTimer) clearTimeout(reopenTimer);
+    reopenTimer = setTimeout(() => { reopenNow(attempt + 1).catch(() => {}); }, 30000);
+    try { reopenTimer.unref?.(); } catch {}
+  }
+};
+
+const scheduleReopen = () => {
+  if (!PENDING) return;
+  if (reopenTimer) clearTimeout(reopenTimer);
+  const wait = Math.max(500, PENDING.reopenAt - Date.now());
+  reopenTimer = setTimeout(() => { reopenNow().catch(() => {}); }, wait);
+  try { reopenTimer.unref?.(); } catch {}
+};
+
+/* يقفل الجروب لو البوت أدمن. أي مشكلة = يتخطى بهدوء بدون ما يوقف الأذان. */
+export const closeForAdhan = async (conn, chat = CHAT) => {
+  try {
+    if (PENDING) { console.log('[ERIN-ADHAN] lock skipped (reopen already pending)'); return 'pending'; }
+    const meta = await conn.groupMetadata(chat);
+    const me = [conn.user?.id, conn.user?.lid].filter(Boolean).map(numOf);
+    const mine = (meta?.participants || []).find((x) => [x.id, x.lid, x.jid, x.phoneNumber].filter(Boolean).some((v) => me.includes(numOf(v))));
+    if (!mine || !mine.admin) { console.log('[ERIN-ADHAN] lock skipped (bot not admin)'); return 'not-admin'; }
+    if (meta.announce) { console.log('[ERIN-ADHAN] lock skipped (group already closed)'); return 'already-closed'; }
+    // نكتب الفتح المعلّق قبل القفل: لو وقعنا في النص، الـ restart يفتح
+    PENDING = { chat, closedAt: Date.now(), reopenAt: Date.now() + LOCK_MS };
+    savePending();
+    try {
+      await conn.groupSettingUpdate(chat, 'announcement');
+    } catch (e) {
+      PENDING = null; savePending();
+      console.error('[ERIN-ERR] adhan close failed', e?.message);
+      return 'close-failed';
+    }
+    console.log('[ERIN-ADHAN] group closed, reopen at', new Date(PENDING.reopenAt).toISOString());
+    scheduleReopen();
+    return 'closed';
+  } catch (e) {
+    console.error('[ERIN-ERR] adhan lock skipped', e?.message);
+    return 'error';
+  }
+};
+
+/* عند بداية التشغيل وكل ساعة: لو فيه فتح معلّق يتنفذ أو يتجدول */
+const resumePending = () => {
+  if (!PENDING) return;
+  if (PENDING.reopenAt <= Date.now()) { reopenNow().catch(() => {}); }
+  else scheduleReopen();
+};
+
 const tzOffsetMs = (utcMs) => {
   const dtf = new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const map = {};
@@ -117,6 +191,7 @@ const fire = async (conn, p) => {
   if (globalThis.erinOff) { console.log('[ERIN-ADHAN] skipped (bot off)', p.key); return; }
   if (!BUF) { console.error('[ERIN-ERR] adhan audio missing'); return; }
   const lines = cityLines(p);
+  await closeForAdhan(conn, CHAT);
   await conn.sendMessage(CHAT, { text: `🕌 *حان موعد صلاة ${p.ar}*\n${lines ? lines + '\n' : ''}> الأذان بيأذن على ميعاد القاهرة` });
   await conn.sendMessage(CHAT, { audio: BUF, mimetype: 'audio/mpeg', ptt: false, fileName: `adhan-${p.key}.mp3` });
   console.log('[ERIN-ADHAN] sent', p.key, CHAT);
@@ -143,6 +218,8 @@ const tick = async (conn) => {
 };
 
 export const startAdhan = async (conn) => {
+  LIVE_CONN = conn;
+  try { resumePending(); } catch (e) { console.error('[ERIN-ERR] adhan resume', e?.message); }
   try {
     const t = await fetchTimings();
     state.timings = t;
@@ -156,7 +233,7 @@ export const startAdhan = async (conn) => {
       await scheduleFor(conn, { y: tomorrow.getUTCFullYear(), mo: tomorrow.getUTCMonth() + 1, d: tomorrow.getUTCDate() }, t2);
     }
     // مراجعة كل ساعة: تعيد الجدولة وتجيب مواقيت اليوم الجديد
-    const iv = setInterval(() => tick(conn).catch((e) => console.error('[ERIN-ERR] adhan hourly', e?.message)), 60 * 60 * 1000);
+    const iv = setInterval(() => { try { resumePending(); } catch {} tick(conn).catch((e) => console.error('[ERIN-ERR] adhan hourly', e?.message)); }, 60 * 60 * 1000);
     try { if (iv.unref) iv.unref(); } catch {}
     console.log('[ERIN-ADHAN] started', JSON.stringify({ chat: CHAT, cities: CITIES.map((c) => c[0]), fires: MAIN_CITY, method: METHOD, audioBytes: BUF?.length || 0 }));
   } catch (e) {
