@@ -6,6 +6,7 @@ import { startRound, onReaction, rankingText, purgeBot } from './system/tafaul.j
 import { startAdhan, todayTimes, sendTest as adhanTest, nextPrayer, ADHAN_CHAT } from './system/adhan.js';
 import { startDhikr } from './system/dhikr.js';
 import { guardSession } from './lib/session_guard.js';
+import { startWatchdog } from './lib/watchdog.js';
 import "./lib/ludo_web.js";
 import { Client } from 'meowsab';
 import { group, access } from "./system/control.js";
@@ -1141,6 +1142,9 @@ const bumpAct = (chat, jid, name, pn) => {
   actDirty = true;
 };
 globalThis.erinAct = { ACT, bumpAct, actSave, path: ACT_PATH };
+
+/* حارس الموت الصامت: كل 10 دقايق probe على السيرفر، ولو فشل مرتين ورا بعض البوت يطلع والريستارت يرجّعه */
+try { startWatchdog(() => client.sock); } catch (e) { console.error('[ERIN-ERR] watchdog start', e?.message); }
 
 const lidToPn = new Map();
 const wrapTimer = setInterval(() => {
