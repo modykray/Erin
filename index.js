@@ -5,6 +5,7 @@ import { pickEmoji } from './system/emojis.js';
 import { startRound, onReaction, rankingText, purgeBot } from './system/tafaul.js';
 import { startAdhan, todayTimes, sendTest as adhanTest, nextPrayer, ADHAN_CHAT } from './system/adhan.js';
 import { startDhikr } from './system/dhikr.js';
+import { guardSession } from './lib/session_guard.js';
 import "./lib/ludo_web.js";
 import { Client } from 'meowsab';
 import { group, access } from "./system/control.js";
@@ -1146,7 +1147,7 @@ const wrapTimer = setInterval(() => {
   const sock = client.sock;
   if (!sock || sock.__erinWrapped || typeof sock.sendMessage !== 'function') return;
   sock.__erinWrapped = true;
-  try { sock.ev.on('connection.update', (u) => noteConnection(u)); } catch {}
+  try { sock.ev.on('connection.update', (u) => { noteConnection(u); guardSession(u).catch(() => {}); }); } catch {}
   try { sock.ev.on('messaging-history.set', (h) => noteHistory(((h && h.messages) || []).length)); } catch {}
   try {
     sock.ev.on('messages.upsert', async ({ messages, type }) => {
