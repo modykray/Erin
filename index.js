@@ -1146,6 +1146,21 @@ globalThis.erinAct = { ACT, bumpAct, actSave, path: ACT_PATH };
 /* حارس الموت الصامت: كل 10 دقايق probe على السيرفر، ولو فشل مرتين ورا بعض البوت يطلع والريستارت يرجّعه */
 try { startWatchdog(() => client.sock); } catch (e) { console.error('[ERIN-ERR] watchdog start', e?.message); }
 
+/* تجربة: الاستقبال الحي واقف والإرسال شغال. المكتبة بتتصل بـ markOnlineOnConnect=false،
+   فبنبعت presence "available" بعد الاتصال وكل 4 دقايق عشان واتساب يبعت الرسايل الحية للجهاز ده */
+{
+  const markAvail = async () => {
+    try {
+      const sk = client.sock;
+      if (!sk?.user || typeof sk.sendPresenceUpdate !== 'function') return;
+      await sk.sendPresenceUpdate('available');
+      console.log('[ERIN-PRESENCE] available sent');
+    } catch (e) { console.error('[ERIN-ERR] presence', e?.message); }
+  };
+  for (const ms of [8000, 25000, 60000]) { const t = setTimeout(markAvail, ms); t.unref?.(); }
+  const iv = setInterval(markAvail, 4 * 60 * 1000); iv.unref?.();
+}
+
 const lidToPn = new Map();
 const wrapTimer = setInterval(() => {
   const sock = client.sock;
