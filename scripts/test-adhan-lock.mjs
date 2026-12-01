@@ -32,4 +32,6 @@ eq(sent.join(','), '120363410643139097@g.us:text,120363410643139097@g.us:audio,a
 eq(gcalls.includes('b@g.us:announcement'), false, 'no lock where not admin');
 eq(gcalls.includes('a@g.us:announcement'), true, 'lock where admin');
 eq(Date.now() - t0 >= 100, true, 'spaced between groups');
+const { to12, sendTest } = await import('../system/adhan.js');
+eq(to12('14:36'), '2:36 م', '14:36'); eq(to12('04:55'), '4:55 ص', '04:55'); eq(to12('12:05'), '12:05 م', 'noon'); eq(to12('00:10'), '12:10 ص', 'midnight'); eq(to12('23:59'), '11:59 م', '23:59'); eq(to12('13:00 (EET)'), '1:00 م', 'suffix tolerated');
 console.log('ALL PASS'); process.exit(0);

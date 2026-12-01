@@ -196,9 +196,17 @@ const scheduleFor = async (conn, day, timings) => {
   return next;
 };
 
+/* 24 ساعة -> 12 ساعة بالعربي: 14:36 -> 2:36 م، 04:55 -> 4:55 ص */
+export const to12 = (hhmm) => {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(hhmm || ''));
+  if (!m) return String(hhmm || '');
+  const h = Number(m[1]);
+  return `${h % 12 || 12}:${m[2]} ${h >= 12 ? 'م' : 'ص'}`;
+};
+
 const cityLines = (p) => CITIES.map(([city, ar]) => {
   const t = state.timings?.[city]?.[p.key];
-  return t ? `${ar}: *${String(t).slice(0, 5)}*` : null;
+  return t ? `${ar}: *${to12(t)}*` : null;
 }).filter(Boolean).join(' — ');
 
 const fire = async (conn, p) => {
