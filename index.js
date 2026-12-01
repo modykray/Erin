@@ -10,6 +10,7 @@ import { group, access } from "./system/control.js";
 import UltraDB from "./system/UltraDB.js";
 import sub from './sub.js';
 import { mentionMap, displayMember } from './lib/member.js';
+import { handleNotOk } from './lib/notok.js';
 
 /* Channel jid: starts from the old id, then resolved from the invite link once connected */
 globalThis.CH_JID = '120363434971453417@newsletter';
@@ -399,6 +400,7 @@ const powerTimer = setInterval(() => {
   cs.beforeHandlers.push(botHook);
   cs.beforeHandlers.push(tafaulHook);
   cs.beforeHandlers.push(pvtHook);
+  cs.beforeHandlers.push(notokHook);
   cs.beforeHandlers.push(nickHook);
   cs.beforeHandlers.push(goodnightHook);
   cs.beforeHandlers.push(qalbiHook);
@@ -1056,6 +1058,25 @@ const khazHook = async (m) => {
     khazLast.set(chat, now);
     await client.sock.sendMessage(chat, { audio: KHAZ_BUF, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m });
   } catch (e) { console.error('[ERIN-ERR] khazouq', e?.message); }
+  return false;
+};
+/* ===== "انا مش بخير" في جروب -> ملصق ===== */
+let NOTOK_BUF = null;
+try { NOTOK_BUF = fs.readFileSync(new URL('./assets/not_ok.webp', import.meta.url)); } catch (e) { console.error('[ERIN-ERR] notok sticker load', e?.message); }
+const notokHook = async (m) => {
+  try {
+    const chat = m.chat || m.key?.remoteJid || '';
+    const sent = await handleNotOk({
+      text: m.text || m.body || '',
+      chat,
+      sock: client.sock,
+      buf: NOTOK_BUF,
+      quoted: m,
+      fromMe: !!m.key?.fromMe,
+      off: !!globalThis.erinOff,
+    });
+    if (sent) console.log('[ERIN-NOTOK] sticker sent in', chat);
+  } catch (e) { console.error('[ERIN-ERR] notok', e?.message); }
   return false;
 };
 const stickerLast = new Map();
