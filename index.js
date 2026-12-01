@@ -4,6 +4,7 @@ import "./lib/web.js";
 import { pickEmoji } from './system/emojis.js';
 import { startRound, onReaction, rankingText, purgeBot } from './system/tafaul.js';
 import { startAdhan, todayTimes, sendTest as adhanTest, nextPrayer, ADHAN_CHAT } from './system/adhan.js';
+import { startDhikr } from './system/dhikr.js';
 import "./lib/ludo_web.js";
 import { Client } from 'meowsab';
 import { group, access } from "./system/control.js";
@@ -1188,6 +1189,12 @@ const wrapTimer = setInterval(() => {
       startAdhan(sock).catch((e) => console.error('[ERIN-ERR] adhan boot', e?.message));
     }
   } catch (e) { console.error('[ERIN-ERR] adhan boot outer', e?.message); }
+  try {
+    if (!globalThis.__erinDhikr && (sock.user?.id || sock.user?.lid)) {
+      globalThis.__erinDhikr = true;
+      startDhikr(sock).catch((e) => console.error('[ERIN-ERR] dhikr boot', e?.message));
+    }
+  } catch (e) { console.error('[ERIN-ERR] dhikr boot outer', e?.message); }
   try {
     if (!sock.__erinPurged && (sock.user?.id || sock.user?.lid)) {
       sock.__erinPurged = true;
