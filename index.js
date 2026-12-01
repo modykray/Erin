@@ -1,5 +1,5 @@
 import './lib/logredact.js';
-import { noteInbound, noteDrop, noteSend, noteUpsert, noteConnection, installLastInRoute } from './lib/lastin.js';
+import { noteInbound, noteDrop, noteSend, noteUpsert, noteConnection, noteHistory, installLastInRoute } from './lib/lastin.js';
 import "./lib/web.js";
 import { pickEmoji } from './system/emojis.js';
 import { startRound, onReaction, rankingText, purgeBot } from './system/tafaul.js';
@@ -1125,9 +1125,10 @@ const wrapTimer = setInterval(() => {
   if (!sock || sock.__erinWrapped || typeof sock.sendMessage !== 'function') return;
   sock.__erinWrapped = true;
   try { sock.ev.on('connection.update', (u) => noteConnection(u)); } catch {}
+  try { sock.ev.on('messaging-history.set', (h) => noteHistory(((h && h.messages) || []).length)); } catch {}
   try {
-    sock.ev.on('messages.upsert', async ({ messages }) => {
-      noteUpsert((messages || []).length);
+    sock.ev.on('messages.upsert', async ({ messages, type }) => {
+      noteUpsert((messages || []).length, type);
       for (const m of messages || []) {
         const k = m.key || {};
         try {
