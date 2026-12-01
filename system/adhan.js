@@ -40,78 +40,96 @@ const saveSent = () => {
 const GRACE_MS = 120000;
 
 /* قفل الجروب وقت الأذان: الجروب بيتقفل (الأدمن بس يكتبوا) 10 دقايق وبعدين بيتفتح لوحده.
-   الفتح المعلّق بيتحفظ في ملف عشان لو البوت وقع/اتعمله restart الجروب مايفضلش مقفول. */
+   الفتح المعلّق لكل جروب بيتحفظ في ملف عشان لو البوت وقع/اتعمله restart الجروب مايفضلش مقفول. */
 const LOCK_MS = Number(process.env.ADHAN_LOCK_MS) || 10 * 60 * 1000;
 const LOCK_FILE = DATA_DIR + '/erin_adhan_lock.json';
 const numOf = (j) => String(j || '').split(':')[0].split('@')[0];
-let PENDING = null; // { chat, reopenAt, closedAt }
-try { PENDING = JSON.parse(fs.readFileSync(LOCK_FILE, 'utf8'))?.pending || null; } catch { PENDING = null; }
+let PENDING = {}; // { [chat]: { closedAt, reopenAt } }
+try {
+  const raw = JSON.parse(fs.readFileSync(LOCK_FILE, 'utf8')) || {};
+  if (raw.pending && raw.pending.chat) PENDING = { [raw.pending.chat]: { closedAt: raw.pending.closedAt, reopenAt: raw.pending.reopenAt } }; // صيغة قديمة
+  else if (raw.pending && typeof raw.pending === 'object') PENDING = raw.pending;
+} catch { PENDING = {}; }
 const savePending = () => {
   try { fs.writeFileSync(LOCK_FILE, JSON.stringify({ pending: PENDING })); } catch (e) { console.error('[ERIN-ERR] adhan lock save', e?.message); }
 };
-let reopenTimer = null;
+const reopenTimers = {};
 let LIVE_CONN = null;
+const SPACING_MS = Number(process.env.ADHAN_SPACING_MS) || 10000; // مسافة بين الجروبات عشان واتساب مايعتبرهاش سبام
 
-const reopenNow = async (attempt = 1) => {
-  if (!PENDING) return;
+const reopenNow = async (chat, attempt = 1) => {
+  if (!PENDING[chat]) return;
   const conn = LIVE_CONN;
   try {
     if (!conn) throw new Error('no socket');
-    await conn.groupSettingUpdate(PENDING.chat, 'not_announcement');
-    console.log('[ERIN-ADHAN] group reopened', PENDING.chat);
-    PENDING = null;
+    await conn.groupSettingUpdate(chat, 'not_announcement');
+    console.log('[ERIN-ADHAN] group reopened', chat);
+    delete PENDING[chat];
     savePending();
   } catch (e) {
-    console.error('[ERIN-ERR] adhan reopen failed', attempt, e?.message);
+    console.error('[ERIN-ERR] adhan reopen failed', chat, attempt, e?.message);
     // مانمسحش الـ pending: هنحاول تاني كل 30 ثانية (وكل ساعة من الـ tick وعند أي restart)
-    if (reopenTimer) clearTimeout(reopenTimer);
-    reopenTimer = setTimeout(() => { reopenNow(attempt + 1).catch(() => {}); }, 30000);
-    try { reopenTimer.unref?.(); } catch {}
+    if (reopenTimers[chat]) clearTimeout(reopenTimers[chat]);
+    reopenTimers[chat] = setTimeout(() => { reopenNow(chat, attempt + 1).catch(() => {}); }, 30000);
+    try { reopenTimers[chat].unref?.(); } catch {}
   }
 };
 
-const scheduleReopen = () => {
-  if (!PENDING) return;
-  if (reopenTimer) clearTimeout(reopenTimer);
-  const wait = Math.max(500, PENDING.reopenAt - Date.now());
-  reopenTimer = setTimeout(() => { reopenNow().catch(() => {}); }, wait);
-  try { reopenTimer.unref?.(); } catch {}
+const scheduleReopen = (chat) => {
+  if (!PENDING[chat]) return;
+  if (reopenTimers[chat]) clearTimeout(reopenTimers[chat]);
+  const wait = Math.max(500, PENDING[chat].reopenAt - Date.now());
+  reopenTimers[chat] = setTimeout(() => { reopenNow(chat).catch(() => {}); }, wait);
+  try { reopenTimers[chat].unref?.(); } catch {}
 };
 
 /* يقفل الجروب لو البوت أدمن. أي مشكلة = يتخطى بهدوء بدون ما يوقف الأذان. */
 export const closeForAdhan = async (conn, chat = CHAT) => {
   try {
-    if (PENDING) { console.log('[ERIN-ADHAN] lock skipped (reopen already pending)'); return 'pending'; }
+    if (PENDING[chat]) { console.log('[ERIN-ADHAN] lock skipped (reopen already pending)', chat); return 'pending'; }
     const meta = await conn.groupMetadata(chat);
     const me = [conn.user?.id, conn.user?.lid].filter(Boolean).map(numOf);
     const mine = (meta?.participants || []).find((x) => [x.id, x.lid, x.jid, x.phoneNumber].filter(Boolean).some((v) => me.includes(numOf(v))));
-    if (!mine || !mine.admin) { console.log('[ERIN-ADHAN] lock skipped (bot not admin)'); return 'not-admin'; }
-    if (meta.announce) { console.log('[ERIN-ADHAN] lock skipped (group already closed)'); return 'already-closed'; }
+    if (!mine || !mine.admin) { console.log('[ERIN-ADHAN] lock skipped (bot not admin)', chat); return 'not-admin'; }
+    if (meta.announce) { console.log('[ERIN-ADHAN] lock skipped (group already closed)', chat); return 'already-closed'; }
     // نكتب الفتح المعلّق قبل القفل: لو وقعنا في النص، الـ restart يفتح
-    PENDING = { chat, closedAt: Date.now(), reopenAt: Date.now() + LOCK_MS };
+    PENDING[chat] = { closedAt: Date.now(), reopenAt: Date.now() + LOCK_MS };
     savePending();
     try {
       await conn.groupSettingUpdate(chat, 'announcement');
     } catch (e) {
-      PENDING = null; savePending();
-      console.error('[ERIN-ERR] adhan close failed', e?.message);
+      delete PENDING[chat]; savePending();
+      console.error('[ERIN-ERR] adhan close failed', chat, e?.message);
       return 'close-failed';
     }
-    console.log('[ERIN-ADHAN] group closed, reopen at', new Date(PENDING.reopenAt).toISOString());
-    scheduleReopen();
+    console.log('[ERIN-ADHAN] group closed', chat, 'reopen at', new Date(PENDING[chat].reopenAt).toISOString());
+    scheduleReopen(chat);
     return 'closed';
   } catch (e) {
-    console.error('[ERIN-ERR] adhan lock skipped', e?.message);
+    console.error('[ERIN-ERR] adhan lock skipped', chat, e?.message);
     return 'error';
   }
 };
 
-/* عند بداية التشغيل وكل ساعة: لو فيه فتح معلّق يتنفذ أو يتجدول */
+/* عند بداية التشغيل وكل ساعة: أي فتح معلّق يتنفذ أو يتجدول */
 const resumePending = () => {
-  if (!PENDING) return;
-  if (PENDING.reopenAt <= Date.now()) { reopenNow().catch(() => {}); }
-  else scheduleReopen();
+  for (const chat of Object.keys(PENDING)) {
+    if (PENDING[chat].reopenAt <= Date.now()) reopenNow(chat).catch(() => {});
+    else scheduleReopen(chat);
+  }
 };
+
+/* كل الجروبات اللي البوت فيها (+ الجروب الأساسي دايماً) */
+const EXTRA = String(process.env.ADHAN_CHATS || '').split(',').map((x) => x.trim()).filter(Boolean);
+const targetChats = async (conn) => {
+  const set = new Set([CHAT, ...EXTRA]);
+  try {
+    const all = await conn.groupFetchAllParticipating();
+    for (const id of Object.keys(all || {})) if (id.endsWith('@g.us')) set.add(id);
+  } catch (e) { console.error('[ERIN-ERR] adhan group list', e?.message); }
+  return [...set];
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const tzOffsetMs = (utcMs) => {
   const dtf = new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -191,10 +209,26 @@ const fire = async (conn, p) => {
   if (globalThis.erinOff) { console.log('[ERIN-ADHAN] skipped (bot off)', p.key); return; }
   if (!BUF) { console.error('[ERIN-ERR] adhan audio missing'); return; }
   const lines = cityLines(p);
-  await closeForAdhan(conn, CHAT);
-  await conn.sendMessage(CHAT, { text: `🕌 *حان موعد صلاة ${p.ar}*\n${lines ? lines + '\n' : ''}> الأذان بيأذن على ميعاد القاهرة` });
-  await conn.sendMessage(CHAT, { audio: BUF, mimetype: 'audio/mpeg', ptt: false, fileName: `adhan-${p.key}.mp3` });
-  console.log('[ERIN-ADHAN] sent', p.key, CHAT);
+  const text = `🕌 *حان موعد صلاة ${p.ar}*\n${lines ? lines + '\n' : ''}> الأذان بيأذن على ميعاد القاهرة`;
+  const chats = await targetChats(conn);
+  // الجروب الأساسي الأول، وبعده الباقي بمسافة بينهم
+  chats.sort((x, y) => (x === CHAT ? -1 : y === CHAT ? 1 : 0));
+  let ok = 0;
+  for (let i = 0; i < chats.length; i++) {
+    const chat = chats[i];
+    try {
+      await closeForAdhan(conn, chat);
+      await conn.sendMessage(chat, { text });
+      await sleep(1500);
+      await conn.sendMessage(chat, { audio: BUF, mimetype: 'audio/mpeg', ptt: false, fileName: `adhan-${p.key}.mp3` });
+      ok++;
+      console.log('[ERIN-ADHAN] sent', p.key, chat);
+    } catch (e) {
+      console.error('[ERIN-ERR] adhan send failed', chat, e?.message);
+    }
+    if (i < chats.length - 1) await sleep(SPACING_MS);
+  }
+  console.log('[ERIN-ADHAN] round done', p.key, JSON.stringify({ groups: chats.length, ok }));
 };
 
 const tick = async (conn) => {
@@ -273,3 +307,4 @@ export const sendTest = async (conn, chat, prayerKey) => {
 
 export const nextPrayer = () => state.next;
 export const ADHAN_CHAT = CHAT;
+export const __fireForTest = (conn, p) => fire(conn, p);
