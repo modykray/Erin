@@ -1,4 +1,5 @@
 import './lib/logredact.js';
+import { noteInbound, noteDrop, noteSend, installLastInRoute } from './lib/lastin.js';
 import "./lib/web.js";
 import { pickEmoji } from './system/emojis.js';
 import { startRound, onReaction, rankingText, purgeBot } from './system/tafaul.js';
@@ -414,7 +415,7 @@ const powerTimer = setInterval(() => {
   const wrapped = cs.beforeHandlers.map((fn, i) => async (m, a) => {
     let r;
     try { r = await fn(m, a); } catch (e) { console.error('[ERIN-ERR] hook#' + i, e?.message); throw e; }
-    if (r === true) console.log('[ERIN-HOOK] dropped by hook#' + i, fn.name || 'anon', m.sender, JSON.stringify((m.body || '').slice(0, 30)));
+    if (r === true) { noteDrop(fn.name || 'anon'); console.log('[ERIN-HOOK] dropped by hook#' + i, fn.name || 'anon', m.sender, JSON.stringify((m.body || '').slice(0, 30))); }
     return r;
   });
   cs.beforeHandlers.length = 0;
@@ -462,7 +463,8 @@ setTimeout(async () => {
 
 /* ===== /gemtest: is Gemini reachable from this host, and which model answers ===== */
 try {
-  global.webRoutes.push({
+  installLastInRoute();
+global.webRoutes.push({
     prefix: '/gemtest',
     handler: async (req, res) => {
       const key = process.env.GEMINI_API_KEY;
@@ -1134,6 +1136,7 @@ const wrapTimer = setInterval(() => {
           const own = [k.remoteJid, k.participant, k.remoteJidAlt, k.participantAlt].some(j => j && (num(j) === me || (meLid && num(j) === meLid)));
           const f0 = txt ? txt[0] : '';
           const oddHex = (f0 && !/[./!A-Za-z0-9ء-ي]/.test(f0)) ? [...txt.slice(0, 4)].map((c) => c.codePointAt(0).toString(16)).join(' ') : undefined;
+          noteInbound({ chat: k.remoteJid, fromMe: !!k.fromMe });
           console.log('[ERIN-IN]', JSON.stringify({ id: k.id, remoteJid: k.remoteJid, participant: k.participant, remoteJidAlt: k.remoteJidAlt, participantAlt: k.participantAlt, fromMe: !!k.fromMe, ownNumberInvolved: own, botUser: sock.user?.id, botLid: sock.user?.lid, push: m.pushName, hex: oddHex, text: txt.slice(0, 40) }));
         } catch (e) { console.log('[ERIN-IN] log failed', e?.message); }
         try {
@@ -1216,6 +1219,7 @@ const wrapTimer = setInterval(() => {
       }
       try {
         const r = await orig(to, ...rest);
+        noteSend();
         console.log('[ERIN-SEND]', fn, jid === to ? 'to' : 'lid->pn', jid, '=>', to, r?.key?.id || '');
         return r;
       } catch (e) { console.error('[ERIN-SEND] FAIL', fn, to, e?.message); throw e; }
