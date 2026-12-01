@@ -1,3 +1,4 @@
+import './lib/logredact.js';
 import "./lib/web.js";
 import { pickEmoji } from './system/emojis.js';
 import { startRound, onReaction, rankingText, purgeBot } from './system/tafaul.js';
