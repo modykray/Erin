@@ -3,6 +3,7 @@ import { isOn, setOn } from '../../system/dhikr.js';
 
 const handler = async (m, { conn }) => {
   if (!m.isOwner) return;
+  if (process.env.DHIKR_ENABLED !== '1') return conn.sendMessage(m.chat, { text: '⏸ *الذكر الدوري ملغي*' }, { quoted: m });
   const arg = String(m.text || '').trim().split(/\s+/)[0] || '';
   if (/^(وقف|قف|إيقاف|ايقاف|بطل)$/.test(arg)) {
     setOn(false);

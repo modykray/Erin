@@ -10,7 +10,9 @@ const INTERVAL_MS = Number(process.env.DHIKR_INTERVAL_MS) || 30 * 60 * 1000;
 const SPACING_MS = Number(process.env.DHIKR_SPACING_MS) || 10000;
 const PRAYER_GUARD_MS = Number(process.env.DHIKR_PRAYER_GUARD_MS) || 10 * 60 * 1000;
 
-const state = { on: true, lastSlot: null };
+/* الذكر الدوري اتلغى بطلب المستخدم. الكود موجود، بس مفيش إرسال إلا لو DHIKR_ENABLED=1 */
+const ENABLED = process.env.DHIKR_ENABLED === '1';
+const state = { on: false, lastSlot: null };
 const load = () => {
   try {
     const r = JSON.parse(fs.readFileSync(FILE, 'utf8')) || {};
@@ -35,7 +37,7 @@ export const pickText = () => VARIANTS[Math.floor(Math.random() * VARIANTS.lengt
 export const VARIANTS_LIST = VARIANTS;
 
 export const isOn = () => state.on;
-export const setOn = (v) => { state.on = !!v; save(); console.log('[ERIN-DHIKR] switch ->', state.on); return state.on; };
+export const setOn = (v) => { state.on = ENABLED && !!v; save(); console.log('[ERIN-DHIKR] switch ->', state.on); return state.on; };
 
 /* نتخطى لو إحنا في نافذة أذان أو قفل جروب */
 export const adhanBusy = () => {
@@ -63,7 +65,7 @@ const groupsOf = async (conn) => {
 };
 
 export const round = async (conn) => {
-  if (!state.on) return { skipped: 'off' };
+  if (!ENABLED || !state.on) return { skipped: 'off' };
   if (globalThis.erinOff) return { skipped: 'bot-off' };
   if (adhanBusy()) { console.log('[ERIN-DHIKR] skipped (adhan window)'); return { skipped: 'adhan' }; }
   const chats = await groupsOf(conn);
@@ -79,6 +81,7 @@ export const round = async (conn) => {
 
 export const startDhikr = async (conn) => {
   load();
+  if (!ENABLED) { state.on = false; save(); console.log('[ERIN-DHIKR] disabled (cancelled by user), nothing will be sent'); return; }
   /* أول شريحة بعد الريستارت تتسجّل كأنها اتبعتت، عشان الريستارت ما يبعتش ذكر على طول
      والذكر يفضل على ميعاد :00/:30 */
   state.lastSlot = Math.floor(Date.now() / INTERVAL_MS);
