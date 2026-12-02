@@ -85,6 +85,7 @@ const scheduleReopen = (chat) => {
 
 /* يقفل الجروب لو البوت أدمن. أي مشكلة = يتخطى بهدوء بدون ما يوقف الأذان. */
 export const closeForAdhan = async (conn, chat = CHAT) => {
+  if (process.env.ADHAN_LOCK !== '1') return 'lock-disabled';
   try {
     if (PENDING[chat]) { console.log('[ERIN-ADHAN] lock skipped (reopen already pending)', chat); return 'pending'; }
     const meta = await conn.groupMetadata(chat);
