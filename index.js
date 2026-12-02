@@ -111,6 +111,46 @@ const isOwnerMsg = (m) => {
   return [m.sender, k.participant, k.participantAlt, k.remoteJid, k.remoteJidAlt].some(j => j && (OWNER_NUMS.has(numOf(j)) || OWNER_LIDS.has(numOf(j)))) && !(k.remoteJid || '').endsWith('@g.us') ||
     [m.sender, k.participant, k.participantAlt].some(j => j && (OWNER_NUMS.has(numOf(j)) || OWNER_LIDS.has(numOf(j))));
 };
+
+/* ===== مطوّر بصلاحيات أوامر بس (بيبو): بيتعرف بالرقم، وفي الجروبات بيتحل الـLID من بيانات الجروب. بدون eval/exec/كود/ملفات/إضافة مطور ===== */
+const CMD_DEV_NUMS = new Set(['201213986134']);
+const CMD_DEV_DENY = new Set(['كود', 'getcode', 'cat', 'اضافه_ملف', 'حذف_ملف', 'ضيف_مطور', 'اضافه_مطور']);
+const devLidCache = new Map();
+const devLidsIn = async (chat) => {
+  let e = devLidCache.get(chat);
+  if (e && Date.now() - e.t < 5 * 60 * 1000) return e.ids;
+  const ids = new Set();
+  try {
+    const md = await client.sock.groupMetadata(chat);
+    for (const p of md.participants || []) {
+      const pn = numOf(p.phoneNumber || (String(p.jid || '').endsWith('@s.whatsapp.net') ? p.jid : ''));
+      if (CMD_DEV_NUMS.has(pn)) [p.id, p.lid].forEach((x) => x && ids.add(numOf(x)));
+    }
+  } catch (err) { console.error('[ERIN-ERR] devLids', err?.message); if (e) return e.ids; }
+  devLidCache.set(chat, { t: Date.now(), ids });
+  return ids;
+};
+const cmdDevHook = async (m, a) => {
+  try {
+    if (m.isOwner) return false;
+    const k = m.key || {};
+    if (k.fromMe) return false;
+    const chat = m.chat || k.remoteJid || '';
+    const who = [m.sender, k.participant, k.participantAlt, k.remoteJidAlt, !chat.endsWith('@g.us') ? k.remoteJid : ''].filter(Boolean).map(numOf);
+    let dev = who.some((x) => CMD_DEV_NUMS.has(x));
+    if (!dev && chat.endsWith('@g.us')) { const ids = await devLidsIn(chat); dev = who.some((x) => ids.has(x)); }
+    if (!dev) return false;
+    const body = (m.body || m.text || '').trim();
+    if (/^(=>|>|\$)/.test(body)) return false;
+    const mm = body.match(/^[./!]\s*(\S+)/);
+    const tok = mm ? mm[1].toLowerCase() : '';
+    if (CMD_DEV_DENY.has(tok)) return false;
+    m.isOwner = true; m.isAdmin = true;
+    if (a) { a.isOwner = true; a.isAdmin = true; }
+    if (mm) console.log('[ERIN-DEV] cmd-dev elevated', tok);
+  } catch (err) { console.error('[ERIN-ERR] cmdDevHook', err?.message); }
+  return false;
+};
 const adminCache = new Map();
 const isGroupAdminMsg = async (m) => {
   try {
@@ -413,6 +453,7 @@ const powerTimer = setInterval(() => {
   cs.beforeHandlers.push(async (m) => (globalThis.erinOff ? false : (globalThis.erinSecretHook ? globalThis.erinSecretHook(m) : false)));
   cs.beforeHandlers.push(async (m) => (globalThis.erinOff ? false : (globalThis.erinStoryHook ? globalThis.erinStoryHook(m) : false)));
   cs.beforeHandlers.unshift(async (m) => (globalThis.erinOff ? false : protectHook(m)));
+  cs.beforeHandlers.unshift(cmdDevHook);
   // moderation filters run before the admin-only/power gate so they work in every mode
   cs.beforeHandlers.unshift(linkHook);
   cs.beforeHandlers.unshift(swearHook);
