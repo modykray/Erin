@@ -281,6 +281,28 @@ const tick = async (conn0) => {
 
 export const startAdhan = async (conn) => {
   LIVE_CONN = conn;
+  /* مرة واحدة: بعد إلغاء قفل الأذان، أي جروب أذان لسه مقفول (announce) البوت يفتحه */
+  setTimeout(async () => {
+    try {
+      const mk = DATA_DIR + '/erin_adhan_unlock_once.txt';
+      let done = ''; try { done = fs.readFileSync(mk, 'utf8').trim(); } catch {}
+      if (done === 'u1') return;
+      const c = liveSock(conn);
+      const chats = await targetChats(c);
+      let ok = 0;
+      for (const chat of chats) {
+        try {
+          const meta = await c.groupMetadata(chat);
+          if (!meta?.announce) { console.log('[ERIN-ADHAN] unlock-once: already open', chat); continue; }
+          await c.groupSettingUpdate(chat, 'not_announcement');
+          delete PENDING[chat]; savePending();
+          console.log('[ERIN-ADHAN] unlock-once: opened', chat); ok++;
+        } catch (e) { console.error('[ERIN-ERR] unlock-once', chat, e?.message); }
+        await new Promise((r) => setTimeout(r, 3000));
+      }
+      fs.writeFileSync(mk, 'u1');
+    } catch (e) { console.error('[ERIN-ERR] unlock-once outer', e?.message); }
+  }, 25000);
   try { resumePending(); } catch (e) { console.error('[ERIN-ERR] adhan resume', e?.message); }
   try {
     const t = await fetchTimings();
