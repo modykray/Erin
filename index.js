@@ -853,7 +853,7 @@ const khodHook = async (m) => {
 };
 /* ===== mention of the developer in a group -> sticker reply ===== */
 const NOMENTION_BUF = loadSticker('nomention.webp');
-const DEV_IDS = new Set(['201044013292', '168659775398062', '201148093280', '201213986134']);
+const DEV_IDS = new Set(['201044013292', '168659775398062', '201148093280', '201213986134', '92836456300546']);
 const nomentionLast = new Map();
 const nomentionHook = async (m) => {
   try {
