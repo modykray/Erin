@@ -852,7 +852,7 @@ const khodHook = async (m) => {
 };
 /* ===== mention of the developer in a group -> sticker reply ===== */
 const NOMENTION_BUF = loadSticker('nomention.webp');
-const DEV_IDS = new Set(['201044013292', '168659775398062', '201148093280']);
+const DEV_IDS = new Set(['201044013292', '168659775398062', '201148093280', '201213986134']);
 const nomentionLast = new Map();
 const nomentionHook = async (m) => {
   try {
@@ -867,9 +867,10 @@ const nomentionHook = async (m) => {
       }
     }
     if (ments.length) console.log('[ERIN-NOMENTION] mentions', JSON.stringify(ments), 'chat', chat);
-    if (!ments.some(x => DEV_IDS.has(x))) return false;
+    const devLids = await devLidsIn(chat);
+    if (!ments.some(x => DEV_IDS.has(x) || devLids.has(x))) return false;
     const senders = [m.sender, m.key?.participant, m.key?.participantAlt].filter(Boolean).map(numOf);
-    if (senders.some(x => DEV_IDS.has(x))) { console.log('[ERIN-NOMENTION] skip: dev self-mention'); return false; }
+    if (senders.some(x => DEV_IDS.has(x) || devLids.has(x))) { console.log('[ERIN-NOMENTION] skip: dev self-mention'); return false; }
     const me = [client.sock?.user?.id, client.sock?.user?.lid].filter(Boolean).map(numOf);
     if (senders.some(x => me.includes(x))) return false;
     const now = Date.now();
