@@ -59,7 +59,7 @@ const SPACING_MS = Number(process.env.ADHAN_SPACING_MS) || 10000; // مسافة 
 
 const reopenNow = async (chat, attempt = 1) => {
   if (!PENDING[chat]) return;
-  const conn = LIVE_CONN;
+  const conn = liveSock(LIVE_CONN);
   try {
     if (!conn) throw new Error('no socket');
     await conn.groupSettingUpdate(chat, 'not_announcement');
@@ -224,7 +224,9 @@ const everyoneIn = async (conn, chat) => {
   }
 };
 
-const fire = async (conn, p) => {
+const liveSock = (c) => { try { const s = globalThis.__erinLiveSock?.(); return s && typeof s.sendMessage === 'function' ? s : c; } catch { return c; } };
+const fire = async (conn0, p) => {
+  let conn = liveSock(conn0);
   const marker = `${dayKey(p.at)}:${p.key}`;
   if (SENT.sent[marker]) { console.log('[ERIN-ADHAN] already sent, skip', marker); return; }
   SENT.sent[marker] = Date.now();
@@ -255,7 +257,8 @@ const fire = async (conn, p) => {
   console.log('[ERIN-ADHAN] round done', p.key, JSON.stringify({ groups: chats.length, ok }));
 };
 
-const tick = async (conn) => {
+const tick = async (conn0) => {
+  let conn = liveSock(conn0);
   const now = Date.now();
   const today = dayKey(now);
   if (state.day !== today || !state.timings) {

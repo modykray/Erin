@@ -1162,6 +1162,7 @@ try { startWatchdog(() => client.sock); } catch (e) { console.error('[ERIN-ERR] 
   const iv = setInterval(markAvail, 4 * 60 * 1000); iv.unref?.();
 }
 
+globalThis.__erinLiveSock = () => client.sock;
 const lidToPn = new Map();
 const wrapTimer = setInterval(() => {
   const sock = client.sock;
