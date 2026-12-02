@@ -128,6 +128,7 @@ const devLidsIn = async (chat) => {
     }
   } catch (err) { console.error('[ERIN-ERR] devLids', err?.message); if (e) return e.ids; }
   devLidCache.set(chat, { t: Date.now(), ids });
+  console.log('[ERIN-DEV] dev lids in', chat, JSON.stringify([...ids]));
   return ids;
 };
 const cmdDevHook = async (m, a) => {
@@ -866,6 +867,7 @@ const nomentionHook = async (m) => {
         try { const pn = await m.lid2jid(j); if (pn) ments.push(numOf(String(pn).includes('@') ? pn : pn + '@s.whatsapp.net')); } catch {}
       }
     }
+    for (const mm of (m.text || m.body || '').matchAll(/@(\d{6,})/g)) ments.push(mm[1]);
     if (ments.length) console.log('[ERIN-NOMENTION] mentions', JSON.stringify(ments), 'chat', chat);
     const devLids = await devLidsIn(chat);
     if (!ments.some(x => DEV_IDS.has(x) || devLids.has(x))) return false;
