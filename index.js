@@ -114,6 +114,7 @@ const isOwnerMsg = (m) => {
 
 /* ===== مطوّر بصلاحيات أوامر بس (بيبو): بيتعرف بالرقم، وفي الجروبات بيتحل الـLID من بيانات الجروب. بدون eval/exec/كود/ملفات/إضافة مطور ===== */
 const CMD_DEV_NUMS = new Set(['201213986134']);
+const CMD_DEV_LIDS = new Set(['92836456300546']); // user confirmed: ♡Bebo♡💋 = +201213986134
 const CMD_DEV_DENY = new Set(['كود', 'getcode', 'cat', 'اضافه_ملف', 'حذف_ملف', 'ضيف_مطور', 'اضافه_مطور']);
 const devLidCache = new Map();
 const devLidsIn = async (chat) => {
@@ -138,7 +139,7 @@ const cmdDevHook = async (m, a) => {
     if (k.fromMe) return false;
     const chat = m.chat || k.remoteJid || '';
     const who = [m.sender, k.participant, k.participantAlt, k.remoteJidAlt, !chat.endsWith('@g.us') ? k.remoteJid : ''].filter(Boolean).map(numOf);
-    let dev = who.some((x) => CMD_DEV_NUMS.has(x));
+    let dev = who.some((x) => CMD_DEV_NUMS.has(x) || CMD_DEV_LIDS.has(x));
     if (!dev && chat.endsWith('@g.us')) { const ids = await devLidsIn(chat); dev = who.some((x) => ids.has(x)); }
     if (!dev) return false;
     const body = (m.body || m.text || '').trim();
