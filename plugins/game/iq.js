@@ -1,6 +1,7 @@
 import fs from 'fs';
 import { Scrapy } from 'meowsab';
 import { awardXp } from '../../lib/xp.js';
+import { geminiText } from '../../lib/gemini.js';
 
 /* اختبر ذكاءك: static bank of Egyptian-Arabic riddles and logic questions with points */
 const DATA_DIR = process.env.SESSION_PATH ? process.env.SESSION_PATH.replace(/\/[^/]*$/, '') : '.';
@@ -123,6 +124,10 @@ const remember = (chat, q) => {
 const KINDS = ['لغز كلمات', 'لغز منطقي', 'مسألة حساب ذهني بسيطة', 'سلسلة أرقام أو حروف', 'لغز من حياة المصريين اليومية', 'سؤال ذكاء بحيلة', 'لغز عن حيوان أو أكل أو أداة', 'مسألة أعمار أو أيام أو وقت', 'لغز الأشياء (إيه هو/هي؟)'];
 let openaiBadUntil = 0;
 const ai = async (system, user, json, maxTokens) => {
+  try {
+    const g = await geminiText({ system, user, json, maxTokens, temperature: json ? 1 : 0 });
+    if (g?.text) return g.text;
+  } catch (e) { console.log('[ERIN-IQ] gemini failed:', e?.message); }
   const key = process.env.OPENAI_API_KEY;
   if (key && Date.now() >= openaiBadUntil) {
     try {
