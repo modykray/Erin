@@ -1,9 +1,8 @@
 const handler = async (m, { conn }) => {
-  const isOwner = globalThis.erinIsOwnerMsg ? globalThis.erinIsOwnerMsg(m) : false;
-  const isAdmin = isOwner || (globalThis.erinLink ? await globalThis.erinLink.isGroupAdmin(m) : false);
-  if (!isAdmin) return m.reply('*🔒 الأمر ده للمشرفين بس*');
-  const target = m.quoted?.sender || m.mentionedJid?.[0];
-  if (!target) return m.reply('*📎 رد على رسالة الشخص بـ .بروف*');
+  const last = (globalThis.__profCd ||= new Map()).get(m.sender) || 0;
+  if (Date.now() - last < 8000) return;
+  globalThis.__profCd.set(m.sender, Date.now());
+  const target = m.quoted?.sender || m.mentionedJid?.[0] || m.sender;
   const cands = [target, m.quoted?.participant, m.msg?.contextInfo?.participant].filter(Boolean);
   let url = null;
   for (const j of cands) {
@@ -22,6 +21,6 @@ const handler = async (m, { conn }) => {
   }
 };
 handler.usage = ['بروف'];
-handler.category = 'admin';
+handler.category = 'tools';
 handler.command = ['بروف'];
 export default handler;
