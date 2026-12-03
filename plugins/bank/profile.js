@@ -29,7 +29,16 @@ async function handler(m, { conn, bot }) {
     const xpProgress = Math.min(100, Math.floor((xp / nextXp) * 100));
     const status = banned ? '🚫 مـحـظـور' : (premium ? '👑 بـريـمـيـوم' : '🟢 عـادي');
 
-    const profilePic = await conn.profilePictureUrl(m.sender, 'image').catch(() => 'https://i.pinimg.com/originals/11/26/97/11269786cdb625c60213212aa66273a9.png');
+    let profilePic = null;
+    const isDM = !String(m.chat || '').endsWith('@g.us');
+    for (const j of [m.sender, isDM && !m.fromMe ? m.chat : null].filter(Boolean)) {
+        for (const t of ['image', 'preview']) {
+            try { profilePic = await conn.profilePictureUrl(j, t); } catch {}
+            if (profilePic) break;
+        }
+        if (profilePic) break;
+    }
+    if (!profilePic) profilePic = 'https://i.pinimg.com/originals/11/26/97/11269786cdb625c60213212aa66273a9.png';
 
     const msg = `╭─┈─┈─┈─⟞⚔️⟝─┈─┈─┈─╮
 ┃ *🕊️ بـروفـايـل ${pushName} ⚔️*
