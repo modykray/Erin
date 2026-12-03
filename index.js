@@ -388,8 +388,6 @@ const cmdFixHook = async (m) => {
         console.log('[ERIN-PFXFIX]', origHex, '->', JSON.stringify(mm[1]));
       }
     }
-    if (/^بروفايل$/.test(raw.trim())) { raw = '.بروفايل'; m.body = raw; if (m.text) m.text = raw; }
-    if (/^لينك$/.test(raw.trim()) && String(m.chat || '').endsWith('@g.us') && (isOwnerMsg(m) || await isGroupAdminMsg(m))) { raw = '.لينك'; m.body = raw; if (m.text) m.text = raw; }
     const mt = raw.match(/^([./!])\s*(\S+)([\s\S]*)$/);
     if (!mt) { if (raw && /^[^./!A-Za-z0-9ء-ي\s]/.test(raw[0]) && raw.codePointAt(0) < 0x2000) console.log('[ERIN-NOPREFIX]', origHex + '|' + hexs(raw, 4), JSON.stringify(raw.slice(0, 30))); return false; }
     const pfx = mt[1], tok = mt[2], rest = mt[3] || '';
@@ -462,14 +460,13 @@ const powerTimer = setInterval(() => {
   cs.beforeHandlers.unshift(linkHook);
   cs.beforeHandlers.unshift(swearHook);
   cs.beforeHandlers.unshift(cmdFixHook);
-  /* رسايل رقم البوت: اللي البوت نفسه بعتها (id بيبدأ 3EB0) بتتقفل عشان مفيش لوب؛ واللي اتكتبت من الموبايل نفسه بتتقبل كأمر لو بتبدأ ببادئة (أو بروف/بروفايل لوحدها) */
+  /* رسايل رقم البوت: اللي البوت نفسه بعتها (id بيبدأ 3EB0) بتتقفل عشان مفيش لوب؛ واللي اتكتبت من الموبايل نفسه بتتقبل كأمر لو بتبدأ ببادئة بس (مفيش كلمات مجردة) */
   cs.beforeHandlers.unshift(async (m, a) => {
     try {
       if (!m.fromMe) return false;
       const id = String(m.key?.id || '');
       if (/^3EB0/.test(id)) return true;
       let t = String(m.body || m.text || '').trim();
-      if (/^(بروف|بروفايل|لينك)$/.test(t)) { t = '.' + t; m.body = t; if (m.text) m.text = t; }
       if (!/^[./!]/.test(t)) return true;
       m.isOwner = true; if (a) a.isOwner = true;
       console.log('[ERIN-SELFCMD]', JSON.stringify(t.slice(0, 40)));
