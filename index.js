@@ -809,8 +809,15 @@ const greetTimer = setInterval(() => {
       const tag = people.length > 1 ? `${firstWho.text} وباقي الشلة` : firstWho.text;
       if (ev.action === 'add') {
         const txt = WELCOME_TEXTS[Math.floor(Math.random() * WELCOME_TEXTS.length)];
-        const img = pickWelcomeImg();
+        let ppUrl = null;
+        for (const j of [first.phoneNumber, first.id].filter(Boolean)) {
+          for (const t of ['image', 'preview']) { try { ppUrl = await sock.profilePictureUrl(j, t); } catch {} if (ppUrl) break; }
+          if (ppUrl) break;
+        }
+        const img = ppUrl ? null : pickWelcomeImg();
         const body = `${txt}\n\n${tag}`;
+        if (ppUrl) { try { await sock.sendMessage(chat, { image: { url: ppUrl }, caption: body, mentions }); console.log('[ERIN-WELCOME]', chat, tagNum, 'member-pic'); return; } catch (e) { console.error('[ERIN-ERR] welcome pp', e?.message); } }
+        if (ppUrl && !img) { const fb = pickWelcomeImg(); if (fb) { await sock.sendMessage(chat, { image: fb, caption: body, mentions }); return; } }
         if (img) await sock.sendMessage(chat, { image: img, caption: body, mentions });
         else await sock.sendMessage(chat, { text: body, mentions });
         console.log('[ERIN-WELCOME]', chat, tagNum, img ? 'image' : 'text');
