@@ -390,7 +390,7 @@ const cmdFixHook = async (m) => {
     }
     if (/^بروفايل$/.test(raw.trim())) { raw = '.بروفايل'; m.body = raw; if (m.text) m.text = raw; }
     if (/^(حب|اسم)(\s+@\S+)*$/.test(raw.trim()) && String(m.chat || '').endsWith('@g.us')) { raw = '.' + raw.trim(); m.body = raw; if (m.text) m.text = raw; }
-    if (/^(شبه|فاكس|رولت|اجمد|مستقبل|حكاية|كذاب|عمر|فلوس|سر|حظ|جدع|غيرة|نوم|اكلة|أكلة|دور|بلاك|فيلم)(\s+@\S+)*$/.test(raw.trim()) && String(m.chat || '').endsWith('@g.us') && (isOwnerMsg(m) || await isGroupAdminMsg(m))) { raw = '.' + raw.trim(); m.body = raw; if (m.text) m.text = raw; }
+    if (/^(شبه|فاكس|رولت|اجمد|مستقبل|حكاية|كذاب|عمر|فلوس|سر|حظ|جدع|غيرة|نوم|اكلة|أكلة|دور|بلاك|فيلم|مقلب|وصف|ثروة|وظيفة|دولة|مزاج|كلب|ملك)(\s+@\S+)*$/.test(raw.trim()) && String(m.chat || '').endsWith('@g.us') && (isOwnerMsg(m) || await isGroupAdminMsg(m))) { raw = '.' + raw.trim(); m.body = raw; if (m.text) m.text = raw; }
     if (/^لينك$/.test(raw.trim()) && String(m.chat || '').endsWith('@g.us') && (isOwnerMsg(m) || await isGroupAdminMsg(m))) { raw = '.لينك'; m.body = raw; if (m.text) m.text = raw; }
     const mt = raw.match(/^([./!])\s*(\S+)([\s\S]*)$/);
     if (!mt) { if (raw && /^[^./!A-Za-z0-9ء-ي\s]/.test(raw[0]) && raw.codePointAt(0) < 0x2000) console.log('[ERIN-NOPREFIX]', origHex + '|' + hexs(raw, 4), JSON.stringify(raw.slice(0, 30))); return false; }
