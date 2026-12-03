@@ -4,4 +4,4 @@ export default make('character', 7000, async (m, { conn }) => {
   const w = targetOf(m);
   const [n, why] = pick(C);
   await say(conn, m, `🎭 *${tag(w)} شبه مين؟*\n\n*${n}* 🎬\n\n${why}\n\n_الشبه في الروح مش في الشكل 🐦_`, [w]);
-}, ['كاراكتر', 'كراكتر']);
+}, ['شيت']);
