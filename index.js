@@ -16,6 +16,7 @@ import sub from './sub.js';
 import { mentionMap, displayMember } from './lib/member.js';
 import { handleNotOk } from './lib/notok.js';
 import { record as activityRecord } from './lib/activity.js';
+import { isLost } from './lib/lost.js';
 
 /* Channel jid: starts from the old id, then resolved from the invite link once connected */
 globalThis.CH_JID = '120363434971453417@newsletter';
@@ -474,6 +475,15 @@ const powerTimer = setInterval(() => {
       console.log('[ERIN-SELFCMD]', JSON.stringify(t.slice(0, 40)));
       return false;
     } catch { return true; }
+  });
+  /* وضع لوست: لو شغال، أي رسالة مش من صاحب البوت بتتسقط قبل أي أمر أو رد تلقائي */
+  cs.beforeHandlers.unshift(async (m) => {
+    try {
+      if (!isLost()) return false;
+      if (m.fromMe) return false;
+      if (isOwnerMsg(m)) return false;
+      return true;
+    } catch { return false; }
   });
   /* كل هوك بيتلفلف عشان نعرف مين اللي بيسقط الرسالة */
   const wrapped = cs.beforeHandlers.map((fn, i) => async (m, a) => {
