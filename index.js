@@ -1239,6 +1239,28 @@ const wrapTimer = setInterval(() => {
           }
         } catch (e) { console.error('[ERIN-ERR] act bump', e?.message); }
         try {
+          /* رسالة من رقم البوت نفسه: ".بروفايل" / ".بروف" -> يبعت صورة صاحب الشات (أو المردود عليه/المنشن في الجروب، أو صورة الجروب) */
+          const ftxt = (m.message?.conversation || m.message?.extendedTextMessage?.text || '').trim();
+          if (k.fromMe && /^[.!\/]\s*(بروفايل|بروف)$/.test(ftxt) && k.remoteJid && !k.remoteJid.endsWith('@broadcast')) {
+            const seen = (globalThis.__selfProf ||= new Set());
+            const ts = Number(m.messageTimestamp?.low ?? m.messageTimestamp ?? 0);
+            if (!seen.has(k.id) && (!ts || Date.now() / 1000 - ts < 120)) {
+              seen.add(k.id);
+              const ci = m.message?.extendedTextMessage?.contextInfo || {};
+              const isG = k.remoteJid.endsWith('@g.us');
+              const target = isG ? (ci.mentionedJid?.[0] || ci.participant || k.remoteJid) : (k.remoteJidAlt?.endsWith('@s.whatsapp.net') ? k.remoteJidAlt : k.remoteJid);
+              let url = null;
+              for (const j of [target, k.remoteJid]) {
+                for (const t of ['image', 'preview']) { try { url = await sock.profilePictureUrl(j, t); } catch {} if (url) break; }
+                if (url) break;
+              }
+              console.log('[PROF] self', isG ? 'group' : 'dm', target, url ? 'pic' : 'nopic');
+              if (url) await sock.sendMessage(k.remoteJid, { image: { url }, caption: `*📸 صورة @${(target || '').split(':')[0].split('@')[0]}*`, mentions: target.endsWith('@g.us') ? [] : [target] });
+              else await sock.sendMessage(k.remoteJid, { text: '*🙈 مفيش صورة ظاهرة*' });
+            }
+          }
+        } catch (e) { console.error('[ERIN-ERR] self prof', e?.message); }
+        try {
           const rm = m.message?.reactionMessage;
           if (rm && rm.key?.remoteJid) {
             const sender = k.participant || k.participantAlt || rm.key.participant || '';
