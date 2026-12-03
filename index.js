@@ -15,6 +15,7 @@ import UltraDB from "./system/UltraDB.js";
 import sub from './sub.js';
 import { mentionMap, displayMember } from './lib/member.js';
 import { handleNotOk } from './lib/notok.js';
+import { record as activityRecord } from './lib/activity.js';
 
 /* Channel jid: starts from the old id, then resolved from the invite link once connected */
 globalThis.CH_JID = '120363434971453417@newsletter';
@@ -452,6 +453,7 @@ const powerTimer = setInterval(() => {
   cs.beforeHandlers.push(qalbiHook);
   cs.beforeHandlers.push(mathalHook);
   cs.beforeHandlers.push(hurHook);
+  cs.beforeHandlers.push(async (m) => { try { activityRecord(m.chat || m.key?.remoteJid, m.sender); } catch {} return false; });
   cs.beforeHandlers.push(async (m) => (globalThis.erinOff ? false : (globalThis.erinSecretHook ? globalThis.erinSecretHook(m) : false)));
   cs.beforeHandlers.push(async (m) => (globalThis.erinOff ? false : (globalThis.erinStoryHook ? globalThis.erinStoryHook(m) : false)));
   cs.beforeHandlers.unshift(async (m) => (globalThis.erinOff ? false : protectHook(m)));
