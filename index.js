@@ -371,7 +371,7 @@ const linkHook = async (m) => {
 /* ===== command rescue: strip tatweel/diacritics/invisible chars from the command token ===== */
 const AR_JUNK = /[\u200B-\u200F\u202A-\u202E\u2060\uFEFF\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g;
 const stripAr = (x) => (x || '').normalize('NFKC').replace(AR_JUNK, '');
-const cmdFixHook = (m) => {
+const cmdFixHook = async (m) => {
   try {
     let raw = m.body || m.text || '';
     const leadFix = raw.replace(/^[​-‏‪-‮⁠﻿  ]+/, '');
@@ -389,6 +389,7 @@ const cmdFixHook = (m) => {
       }
     }
     if (/^بروفايل$/.test(raw.trim())) { raw = '.بروفايل'; m.body = raw; if (m.text) m.text = raw; }
+    if (/^لينك$/.test(raw.trim()) && String(m.chat || '').endsWith('@g.us') && (isOwnerMsg(m) || await isGroupAdminMsg(m))) { raw = '.لينك'; m.body = raw; if (m.text) m.text = raw; }
     const mt = raw.match(/^([./!])\s*(\S+)([\s\S]*)$/);
     if (!mt) { if (raw && /^[^./!A-Za-z0-9ء-ي\s]/.test(raw[0]) && raw.codePointAt(0) < 0x2000) console.log('[ERIN-NOPREFIX]', origHex + '|' + hexs(raw, 4), JSON.stringify(raw.slice(0, 30))); return false; }
     const pfx = mt[1], tok = mt[2], rest = mt[3] || '';
@@ -468,7 +469,7 @@ const powerTimer = setInterval(() => {
       const id = String(m.key?.id || '');
       if (/^3EB0/.test(id)) return true;
       let t = String(m.body || m.text || '').trim();
-      if (/^(بروف|بروفايل)$/.test(t)) { t = '.' + t; m.body = t; if (m.text) m.text = t; }
+      if (/^(بروف|بروفايل|لينك)$/.test(t)) { t = '.' + t; m.body = t; if (m.text) m.text = t; }
       if (!/^[./!]/.test(t)) return true;
       m.isOwner = true; if (a) a.isOwner = true;
       console.log('[ERIN-SELFCMD]', JSON.stringify(t.slice(0, 40)));
