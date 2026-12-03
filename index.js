@@ -29,7 +29,7 @@ const client = new Client({
   phoneNumber: process.env.BOT_NUMBER || '201044019293', // Bot number
   sessionPath: process.env.SESSION_PATH || './session',
   prefix: [".", "/", "!"],
-  fromMe: false, 
+  fromMe: null, /* بنقبل رسايل رقم البوت نفسه، والفلترة في selfGuardHook */
   owners: [
     { name: "إيرن / مودي", jid: "201044013292@s.whatsapp.net", lid: "168659775398062@lid" },
     { name: "إيرن / مودي", jid: "201044019293@s.whatsapp.net", lid: "78456922595383@lid" }
@@ -461,6 +461,20 @@ const powerTimer = setInterval(() => {
   cs.beforeHandlers.unshift(linkHook);
   cs.beforeHandlers.unshift(swearHook);
   cs.beforeHandlers.unshift(cmdFixHook);
+  /* رسايل رقم البوت: اللي البوت نفسه بعتها (id بيبدأ 3EB0) بتتقفل عشان مفيش لوب؛ واللي اتكتبت من الموبايل نفسه بتتقبل كأمر لو بتبدأ ببادئة (أو بروف/بروفايل لوحدها) */
+  cs.beforeHandlers.unshift(async (m, a) => {
+    try {
+      if (!m.fromMe) return false;
+      const id = String(m.key?.id || '');
+      if (/^3EB0/.test(id)) return true;
+      let t = String(m.body || m.text || '').trim();
+      if (/^(بروف|بروفايل)$/.test(t)) { t = '.' + t; m.body = t; if (m.text) m.text = t; }
+      if (!/^[./!]/.test(t)) return true;
+      m.isOwner = true; if (a) a.isOwner = true;
+      console.log('[ERIN-SELFCMD]', JSON.stringify(t.slice(0, 40)));
+      return false;
+    } catch { return true; }
+  });
   /* كل هوك بيتلفلف عشان نعرف مين اللي بيسقط الرسالة */
   const wrapped = cs.beforeHandlers.map((fn, i) => async (m, a) => {
     let r;
@@ -1238,28 +1252,6 @@ const wrapTimer = setInterval(() => {
             if (who) bumpAct(k.remoteJid, who, m.pushName, k.participantAlt || k.remoteJidAlt);
           }
         } catch (e) { console.error('[ERIN-ERR] act bump', e?.message); }
-        try {
-          /* رسالة من رقم البوت نفسه: ".بروفايل" / ".بروف" -> يبعت صورة صاحب الشات (أو المردود عليه/المنشن في الجروب، أو صورة الجروب) */
-          const ftxt = (m.message?.conversation || m.message?.extendedTextMessage?.text || '').trim();
-          if (k.fromMe && /^[.!\/]\s*(بروفايل|بروف)$/.test(ftxt) && k.remoteJid && !k.remoteJid.endsWith('@broadcast')) {
-            const seen = (globalThis.__selfProf ||= new Set());
-            const ts = Number(m.messageTimestamp?.low ?? m.messageTimestamp ?? 0);
-            if (!seen.has(k.id) && (!ts || Date.now() / 1000 - ts < 120)) {
-              seen.add(k.id);
-              const ci = m.message?.extendedTextMessage?.contextInfo || {};
-              const isG = k.remoteJid.endsWith('@g.us');
-              const target = isG ? (ci.mentionedJid?.[0] || ci.participant || k.remoteJid) : (k.remoteJidAlt?.endsWith('@s.whatsapp.net') ? k.remoteJidAlt : k.remoteJid);
-              let url = null;
-              for (const j of [target, k.remoteJid]) {
-                for (const t of ['image', 'preview']) { try { url = await sock.profilePictureUrl(j, t); } catch {} if (url) break; }
-                if (url) break;
-              }
-              console.log('[PROF] self', isG ? 'group' : 'dm', target, url ? 'pic' : 'nopic');
-              if (url) await sock.sendMessage(k.remoteJid, { image: { url }, caption: `*📸 صورة @${(target || '').split(':')[0].split('@')[0]}*`, mentions: target.endsWith('@g.us') ? [] : [target] });
-              else await sock.sendMessage(k.remoteJid, { text: '*🙈 مفيش صورة ظاهرة*' });
-            }
-          }
-        } catch (e) { console.error('[ERIN-ERR] self prof', e?.message); }
         try {
           const rm = m.message?.reactionMessage;
           if (rm && rm.key?.remoteJid) {

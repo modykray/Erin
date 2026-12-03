@@ -1,7 +1,10 @@
 import { getUser, numOf, displayPhone, knownPn, findUserByAnyId } from '../../lib/member.js';
 import { rankFor, nextLevelXp, FIRST_RANK } from '../../lib/levels.js';
 
+import profpic from '../admins/profpic.js';
+
 async function handler(m, { conn, bot }) {
+    if (m.fromMe) return profpic(m, { conn, bot });
     let { key, user } = await getUser(m, conn);
     /* لو مفيش بيانات على المفتاح الحالي، دوّر على سجل مسجل بأي معرّف تاني لنفس الشخص */
     if (!user.name && !user.age && !user.xp) {
