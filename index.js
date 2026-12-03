@@ -903,7 +903,8 @@ const nomentionHook = async (m) => {
     if (now - (nomentionLast.get(chat) || 0) < 5000) return false;
     nomentionLast.set(chat, now);
     const OWNER_IDS = new Set(['201044013292', '168659775398062']);
-    if (ments.some(x => OWNER_IDS.has(x))) {
+    /* ينتهي تلقائياً بعد 24 ساعة من النشر (طلب إيرن): 2026-12-04 17:11 بتوقيت القاهرة */
+    if (Date.now() < 1796397060000 && ments.some(x => OWNER_IDS.has(x))) {
       globalThis.__ownerMentionLast ||= new Map();
       if (now - (globalThis.__ownerMentionLast.get(chat) || 0) < 30000) return false;
       globalThis.__ownerMentionLast.set(chat, now);
