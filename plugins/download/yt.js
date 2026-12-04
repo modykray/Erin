@@ -151,7 +151,7 @@ const handler = async (m, { conn, command, text }) => {
           } catch (e) { lastErr = e; console.error('[ERIN-ERR] audio yt fallback', e?.message?.slice(0, 120)); }
         }
         if (!r && meta?.preview) {
-          try { r = await fetchPreview(meta.preview, `${meta.artist} - ${meta.title}`.trim()); console.log('[ERIN-LK] preview fallback', r.title); }
+          try { r = await fetchPreview(meta.preview, `${meta.artist} - ${meta.title}`.trim(), meta.art); console.log('[ERIN-LK] preview fallback', r.title); }
           catch (e) { console.error('[ERIN-ERR] preview', e?.message?.slice(0, 120)); }
         }
       }

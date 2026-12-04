@@ -37,7 +37,7 @@ export const audioFor = async (song) => {
     try {
       const list = await itunesSearch(q);
       const hit = list.find((x) => x.preview && (same(x.title, song.t) || same(x.title, q)));
-      if (hit) return await fetchPreview(hit.preview, `${song.t}.mp3`);
+      if (hit) return await fetchPreview(hit.preview, `${song.t}.mp3`, hit.art);
     } catch (e) { console.error('[ERIN-ERR] ramadan itunes', e?.message); }
     if (Date.now() > deadline) break;
     try {

@@ -132,7 +132,7 @@ export const fetchMedia = async (url, kind) => {
     : '18/best[ext=mp4][height<=480]/best[ext=mp4]/best';
   const args = ['--no-playlist', '--no-warnings', '--js-runtimes', 'node', '--max-filesize', '90M',
     '--socket-timeout', '20', '--retries', '2', '--fragment-retries', '2',
-    '-f', fmt, '-o', out, '--print', 'after_move:%(title)s\t%(filepath)s', url];
+    '-f', fmt, '-o', out, '--print', 'after_move:%(title)s\t%(filepath)s\t%(thumbnail)s', url];
   const tries = /youtu/i.test(url) ? [[], ['--extractor-args', 'youtube:player_client=tv,web_safari'], ['--extractor-args', 'youtube:player_client=android_vr,mweb']] : [[]];
   const perTry = kind === 'audio' ? 45000 : 75000;
   const deadline = Date.now() + 150000;
@@ -150,9 +150,9 @@ export const fetchMedia = async (url, kind) => {
   }
   if (lastErr) throw lastErr;
   const line = stdout.trim().split('\n').pop();
-  const [title, file] = line.split('\t');
+  const [title, file, art] = line.split('\t');
   if (!file || !fs.existsSync(file)) throw new Error('download failed');
-  return { file, title: title || 'media', ext: path.extname(file).slice(1) };
+  return { file, title: title || 'media', ext: path.extname(file).slice(1), art: /^https?:\/\//.test(art || '') ? art.trim() : '' };
 };
 
 export const ytTitle = async (url) => {
@@ -174,6 +174,10 @@ export const sendFile = async (conn, chat, m, r, kind) => {
       let file = r.file, dur = 0;
       try { const enc = await toSeekableMp3(r.file, r.title); extra = enc.file; file = enc.file; dur = enc.dur; }
       catch (e) { console.error('[ERIN-ERR] mp3 encode', e?.message); }
+      if (r.art) {
+        try { await conn.sendMessage(chat, { image: { url: r.art } }, { quoted: m }); }
+        catch (e) { console.error('[ERIN-ERR] cover art', e?.message); }
+      }
       const buf = fs.readFileSync(file);
       await conn.sendMessage(chat, {
         audio: buf,
