@@ -1,6 +1,8 @@
-/* برج: برج اليوم للهزار عن طريق Gemini، بلهجة مصرية خفيفة ومن غير أي ادعاء حقيقي */
+/* برج: برج اليوم — من مصدر مجاني (ohmanda) وبعدها يتكتب بالمصري، ولو المصدر وقع Gemini بيكتبه.
+   كله هزار وترفيه، ومكتوب في الرد إنه مش حقيقي */
 const COOLDOWN = 12000;
 const last = new Map();
+const cache = new Map(); /* sign|day -> { t, text } */
 
 const SIGNS = [
   ['الحمل', 'الحمل', ['حمل', 'الجمل', 'aries']],
@@ -37,6 +39,35 @@ const findSign = (raw) => {
   return null;
 };
 
+const SYS_REWRITE = `أنت عرّاف مصري دمه خفيف. هيجيلك توقعات برج النهاردة بالإنجليزي من مصدر معروف.
+حوّلها للمصري في 3 أو 4 سطور قصيرة بنفس المعنى بالظبط: ممنوع تزوّد أي توقع من عندك وممنوع تشيل حاجة مهمة.
+هزار خفيف في الآخر سطر واحد بس.
+قواعد صارمة: ده ترفيه بس مش تنبؤ حقيقي. متهددش حد ومتتكلمش في الموت أو المرض أو الدين أو السياسة أو الفلوس الجدية (قروض، خسارة، استقالة). متقولش نصايح طبية أو قانونية. مفيش هاشتاجات، وأقل من 500 حرف.`;
+
+/* مصدر مجاني من غير مفتاح: ohmanda، ولو وقع نجرب اللي بعده */
+const SOURCES = [
+  (en) => `https://ohmanda.com/api/horoscope/${en}/`,
+  (en) => `https://horoscope-app-api.vercel.app/api/v1/get-horoscope/daily?sign=${en}&day=TODAY`,
+];
+
+const fetchReal = async (sign) => {
+  const row = SIGNS.find((x) => x[0] === sign);
+  const en = (row?.[2] || []).find((k) => /^[a-z]+$/.test(k)) || '';
+  if (!en) return null;
+  for (const make of SOURCES) {
+    const url = make(en);
+    try {
+      const r = await fetch(url, { signal: AbortSignal.timeout(12000), headers: { 'User-Agent': 'ErinBot/1.0 (WhatsApp bot)' } });
+      if (!r.ok) continue;
+      const d = await r.json();
+      const txt = String(d?.horoscope || d?.data?.horoscope || '').trim();
+      const date = String(d?.date || d?.data?.date || '').trim();
+      if (txt) return { txt, date, src: new URL(url).hostname.replace(/^www\./, '') };
+    } catch (e) { console.log('[ERIN-HORO]', url.slice(8, 40), e?.message?.slice(0, 80)); }
+  }
+  return null;
+};
+
 const SYS = `أنت عرّاف مصري دمه خفيف بيكتب برج اليوم بالعامية المصرية، هزار وضحك مش جد.
 اكتب في 4 سطور قصيرة:
 - توقع اليوم في سطر (حب / شغل / فلوس / مزاج)
@@ -47,11 +78,11 @@ const SYS = `أنت عرّاف مصري دمه خفيف بيكتب برج الي
 const MODEL = process.env.GEMINI_MODEL || 'gemini-3-flash-preview';
 const FALLBACK = 'gemini-flash-lite-latest';
 
-const call = async (text) => {
+const call = async (text, system) => {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error('no gemini key');
   const body = JSON.stringify({
-    systemInstruction: { parts: [{ text: SYS }] },
+    systemInstruction: { parts: [{ text: system || SYS }] },
     contents: [{ role: 'user', parts: [{ text }] }],
     generationConfig: { temperature: 1.0, maxOutputTokens: 400 },
   });
@@ -86,7 +117,7 @@ const handler = async (m, { text }) => {
   if (now - (last.get(m.sender) || 0) < COOLDOWN) return;
   const arg = (text || '').trim();
   if (!arg) {
-    return m.reply('*🔮 اكتب برجك*\nمثال: .برج السرطان\n\nالابراج: الحمل، الثور، الجوزاء، السرطان، الأسد، العذراء، الميزان، العقرب، القوس، الجدي، الدلو، الحوت');
+    return m.reply('*🔮 اكتب برجك*\nمثال: .ابراج السرطان أو .برج السرطان\n\nالابراج: الحمل، الثور، الجوزاء، السرطان، الأسد، العذراء، الميزان، العقرب، القوس، الجدي، الدلو، الحوت');
   }
   const sign = findSign(arg);
   if (!sign) {
@@ -94,18 +125,35 @@ const handler = async (m, { text }) => {
   }
   last.set(m.sender, now);
   const hint = setTimeout(() => { Promise.resolve(m.reply('⏳ ثانية بجيب برجك...')).catch(() => {}); }, 3500);
+  const day = new Date().toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Africa/Cairo' });
+  let real = null;
   try {
-    const day = new Date().toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Africa/Cairo' });
-    const out = await call(`اكتب برج ${sign} النهاردة (${day}).`);
-    return m.reply(`*🔮 برج ${sign} النهاردة*\n\n${out}\n\n_ده هزار وترفيه بس، متاخدهوش جد ومبني على أي حاجة حقيقية._`);
+    const dayKey = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
+    const ck = `${sign}|${dayKey}`;
+    const hit = cache.get(ck);
+    let out = hit && Date.now() - hit.t < 20 * 3600e3 ? hit.text : '';
+    if (!out) {
+      real = await fetchReal(sign);
+      if (real) {
+        try { out = await call(`برج ${sign} النهاردة (${day}):\n\n${real.txt}`, SYS_REWRITE); }
+        catch (e) { console.error('[ERIN-ERR] borg rewrite', e?.message); }
+      }
+      if (!out) out = await call(`اكتب برج ${sign} النهاردة (${day}).`);
+      if (out) cache.set(ck, { t: Date.now(), text: out });
+    }
+    const src = real ? `\n\n_مصدر التوقعات: ${real.src}_` : '';
+    return m.reply(`*🔮 برج ${sign} النهاردة — ${day}*\n\n${out}${src}\n\n_ده هزار وترفيه بس، متاخدهوش جد ومبني على أي حاجة حقيقية._`);
   } catch (e) {
     console.error('[ERIN-ERR] borg', e?.message);
+    if (real) return m.reply(`*🔮 برج ${sign} النهاردة — ${day}*\n\n${real.txt}\n\n_التوقعات دي بالإنجليزي من ${real.src} — الترجمة للمصري مش متاحة دلوقتي_\n\n_ده هزار وترفيه بس، متاخدهوش جد._`);
     if (String(e?.message).includes('no gemini key')) return m.reply('*⚙️ أمر البرج مش متظبط لسه (مفتاح Gemini ناقص)*');
     if (/quota|429|RESOURCE_EXHAUSTED|high demand/i.test(String(e?.message))) return m.reply('*⏳ خدمة البرج مزنوقة دلوقتي، جرب بعد شوية*');
     return m.reply('*❌ معرفتش أطلّع برجك دلوقتي، جرب تاني*');
   } finally { clearTimeout(hint); }
 };
-handler.usage = ['برج', 'برجي'];
+handler.usage = ['برج', 'برجي', 'ابراج'];
 handler.category = 'games';
-handler.command = ['برج', 'البرج', 'برجي'];
+handler.command = ['برج', 'البرج', 'برجي', 'ابراج', 'الابراج', 'حظ_برج'];
 export default handler;
+
+export const __test = { fetchReal, findSign };
