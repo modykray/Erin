@@ -721,6 +721,45 @@ try {
   });
 } catch (e) { console.error('[ERIN-ERR] ip route', e?.message); }
 
+/* ===== /ibtest: تجربة بحث IntelBase من جوه السيرفر (تشخيص مؤقت) ===== */
+try {
+  global.webRoutes.push({
+    prefix: '/ibtest',
+    handler: async (req, res) => {
+      const u = new URL(req.url, 'http://x');
+      const q = String(u.searchParams.get('q') || '').trim();
+      const key = String(process.env.INTELBASE_API_KEY || '').trim();
+      const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(q);
+      const out = { hasKey: !!key, q, kind: isEmail ? 'email' : 'username', status: null, ms: null, error: null, summary: null };
+      if (!q || !key) { res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' }); return res.end(JSON.stringify(out)); }
+      const t0 = Date.now();
+      try {
+        const r = await fetch('https://api.intelbase.is/lookup/' + out.kind, {
+          method: 'POST',
+          headers: { 'x-api-key': key, 'content-type': 'application/json' },
+          body: JSON.stringify(isEmail ? { email: q, timeout_ms: 12000 } : { username: q, timeout_ms: 15000 }),
+          signal: AbortSignal.timeout(45000),
+        });
+        out.status = r.status;
+        out.ms = Date.now() - t0;
+        const d = await r.json().catch(() => null);
+        if (!r.ok) out.error = String((d && (d.error || d.message)) || '(empty body)').slice(0, 200);
+        else out.summary = {
+          accounts: ((d && d.identifier && d.identifier.accounts) || []).length,
+          registered: ((d && d.validator && d.validator.registered) || []).length,
+          breachAmount: d && d.data_breaches ? d.data_breaches.amount : null,
+          breachSources: d && d.data_breaches ? d.data_breaches.sources : null,
+          stealerCount: d && d.stealer_logs ? d.stealer_logs.count : null,
+          exposure: d && d.insights && d.insights.score && d.insights.score.exposure ? d.insights.score.exposure.score : null,
+          sites: ((d && d.validator && d.validator.registered) || []).slice(0, 10).map((x) => x.name_formatted || x.name),
+        };
+      } catch (e) { out.error = 'fetch: ' + String(e && e.name || '') + ': ' + String(e && e.message || '').slice(0, 120); }
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify(out));
+    }
+  });
+} catch (e) { console.error('[ERIN-ERR] ibtest route', e && e.message); }
+
 /* ===== /bans: who is currently blocked from talking to the bot ===== */
 try {
   global.webRoutes.push({
