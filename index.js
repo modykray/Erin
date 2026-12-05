@@ -506,7 +506,8 @@ const powerTimer = setInterval(() => {
       let src = '';
       try { src = String(fn).replace(/\s+/g, ' ').slice(0, 160); } catch (x) { src = 'src?' + (x?.message || ''); }
       console.error('[ERIN-ERR] hook#' + i, e?.message, src);
-      throw e;
+      /* هوك بيرمي خطأ مش المفروض يودّي الرسالة في داهية — بنسجل ونكمّل */
+      return false;
     }
     if (r === true) { noteDrop(fn.name || 'anon'); console.log('[ERIN-HOOK] dropped by hook#' + i, fn.name || 'anon', m.sender, JSON.stringify((m.body || '').slice(0, 30))); }
     return r;
