@@ -19,7 +19,7 @@ import { mentionMap, displayMember } from './lib/member.js';
 import { handleNotOk } from './lib/notok.js';
 import { record as activityRecord } from './lib/activity.js';
 import { isLost } from './lib/lost.js';
-import { downloadContentFromMessage } from '@whiskeysockets/baileys';
+import { downloadContentFromMessage, downloadMediaMessage } from '@whiskeysockets/baileys';
 import { installDecoder, webpReport, SOUND_INFO, logChunks, webpCompact, digestB64 } from './lib/soundsticker.js';
 
 installDecoder();
@@ -262,6 +262,13 @@ const normAr = (x) => (x || '').normalize('NFKC').replace(/[\u200B-\u200F\u202A-
   .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/[\u06A9-\u06B4\u0762-\u0764\u08B4]/g, 'ك').replace(/ی/g, 'ي')
   .toLowerCase().replace(/(.)\1+/gu, '$1');
 const SWEAR_WORDS = new Set('كس بز طيز زب تيز تيظك تيظ تيزك كسمك علق خول متناك متناكه شرموطه'.split(' ').map(normAr));
+/* كلمات زيادة بتتضاف بأمر .سب_اضافه وبتتحفظ في ملف جنب ملف التشغيل */
+const SWEAR_EXTRA_FILE = SWEAR_FILE.replace('erin_swear.json', 'erin_swear_extra.json');
+const EXTRA_WORDS = new Set();
+try { for (const w of (JSON.parse(fs.readFileSync(SWEAR_EXTRA_FILE, 'utf8')) || [])) { const n = normAr(w); if (n && n.length > 1) EXTRA_WORDS.add(n); } } catch {}
+const saveExtraWords = () => { try { fs.writeFileSync(SWEAR_EXTRA_FILE, JSON.stringify([...EXTRA_WORDS])); } catch (e) { console.error('[ERIN-ERR] swear extra save', e?.message); } };
+console.log('[ERIN-SWEAR] extra words', EXTRA_WORDS.size);
+
 const SWEAR_RES = [
   /^(?:و|ف)?(?:احا|احه)$/,
   /^[وف]?(?:يا|ال|[يبولكف])?خول(?:ك|كم|ي|نا|ات|ين)?$/,
@@ -278,10 +285,21 @@ const COUSCOUS_RE = /^[وف]?(?:ال|[بل])?كسكس[يه]?$/;
 const hasSwear = (text) => {
   if (SWEAR_PHRASE.test(normAr(text))) return true;
   const toks = normAr(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-  return toks.some(t => !COUSCOUS_RE.test(t) && (SWEAR_WORDS.has(t) || (t.length > 2 && t[0] === 'و' && SWEAR_WORDS.has(t.slice(1))) || SWEAR_RES.some(r => r.test(t))));
+  return toks.some(t => !COUSCOUS_RE.test(t) && (SWEAR_WORDS.has(t) || EXTRA_WORDS.has(t)
+    || (t.length > 2 && t[0] === 'و' && (SWEAR_WORDS.has(t.slice(1)) || EXTRA_WORDS.has(t.slice(1))))
+    || SWEAR_RES.some(r => r.test(t))));
 };
 globalThis.erinHasSwear = hasSwear;
 globalThis.erinSwear = {
+  addWord: (w) => {
+    const n = normAr(String(w || '')).replace(/[^\p{L}\p{N}]+/gu, '');
+    if (!n || n.length < 2) return null;
+    EXTRA_WORDS.add(n);
+    saveExtraWords();
+    console.log('[ERIN-SWEAR] word added', n, 'total', EXTRA_WORDS.size);
+    return n;
+  },
+  words: () => [...EXTRA_WORDS],
   isOn: (chat) => !!swearGroups[chat],
   set: (chat, on) => { if (on) swearGroups[chat] = 1; else delete swearGroups[chat]; saveSwear(); },
   isGroupAdmin: isGroupAdminMsg,
@@ -349,6 +367,75 @@ const swearHook = async (m) => {
     return true;
   } catch (e) { console.error('[ERIN-ERR] swearHook', e?.message); return false; }
 };
+
+/* ===== كشف المسح: كاش للرسائل + إعلان اللي مسح ===== */
+const KASHF_FILE = SWEAR_FILE.replace('erin_swear.json', 'erin_kashf.json');
+let kashfGroups = {};
+try { kashfGroups = JSON.parse(fs.readFileSync(KASHF_FILE, 'utf8')) || {}; } catch {}
+const saveKashf = () => { try { fs.writeFileSync(KASHF_FILE, JSON.stringify(kashfGroups)); } catch (e) { console.error('[ERIN-ERR] kashf save', e?.message); } };
+globalThis.erinKashf = {
+  isOn: (chat) => !!kashfGroups[chat],
+  set: (chat, on) => { if (on) kashfGroups[chat] = 1; else delete kashfGroups[chat]; saveKashf(); },
+};
+const KASHF_CACHE = new Map();
+const KASHF_MAX = 400;
+const kashfCache = (chat) => { let m = KASHF_CACHE.get(chat); if (!m) { m = new Map(); KASHF_CACHE.set(chat, m); } return m; };
+const kashfStore = (chat, id, wm) => { const m = kashfCache(chat); m.set(id, wm); if (m.size > KASHF_MAX) m.delete(m.keys().next().value); };
+const MEDIA_KEYS = ['imageMessage', 'videoMessage', 'audioMessage', 'stickerMessage', 'documentMessage'];
+const textOfWAMessage = (wm) => {
+  const msg = wm?.message || {};
+  return String(msg.extendedTextMessage?.text || msg.conversation || msg.imageMessage?.caption || msg.videoMessage?.caption || msg.documentMessage?.caption || '').trim();
+};
+const mediaOfWAMessage = (wm) => MEDIA_KEYS.find((k) => wm?.message?.[k]) || '';
+const handleKashf = async (sock, wm) => {
+  const chat = wm?.key?.remoteJid || '';
+  if (!chat) return;
+  const on = !!kashfGroups[chat];
+  const pm = wm?.message?.protocolMessage;
+  const isRevoke = pm && (pm.type === 0 || pm.type === 'REVOKE') && pm.key?.id;
+  if (!isRevoke) {
+    if (on && wm?.key?.id && wm.message && !wm.message.protocolMessage) kashfStore(chat, wm.key.id, wm);
+    return;
+  }
+  if (!on) return;
+  const revoker = wm.key.participant || wm.key.remoteJid || '';
+  const orig = kashfCache(chat).get(pm.key.id);
+  const num = numOf(revoker);
+  const who = displayMember({ chat, raw: revoker });
+  if (!orig) {
+    await sock.sendMessage(chat, { text: `🗑️ ${who.text} مسح رسالة (مش عندي محتواها)`, mentions: who.mentions });
+    console.log('[ERIN-KASHF] revoke without cache', chat.slice(-8), num);
+    return;
+  }
+  const text = textOfWAMessage(orig);
+  const mediaKey = mediaOfWAMessage(orig);
+  if (mediaKey) {
+    try {
+      const buf = await downloadMediaMessage(orig, 'buffer', {}, { logger: console, reuploadRequest: sock.updateMediaMessage });
+      if (buf) {
+        const kind = mediaKey.replace('Message', '');
+        const payload = { [kind]: buf, mentions: who.mentions };
+        if (kind !== 'audio' && kind !== 'sticker') payload.caption = `🗑️ ${who.text} مسح الرسالة دي${text ? ':' : ''}${text ? '\n' + text : ''}`;
+        await sock.sendMessage(chat, payload);
+        if (kind === 'audio' || kind === 'sticker') await sock.sendMessage(chat, { text: `🗑️ ${who.text} مسح الرسالة دي`, mentions: who.mentions });
+        console.log('[ERIN-KASHF] revoke media', chat.slice(-8), num, kind, buf.length);
+        return;
+      }
+    } catch (e) { console.error('[ERIN-ERR] kashf media', e?.message); }
+  }
+  await sock.sendMessage(chat, { text: `🗑️ ${who.text} مسح الرسالة دي${text ? ':' : ''}${text ? '\n> ' + text.slice(0, 800) : ' (ميديا)'}`, mentions: who.mentions });
+  console.log('[ERIN-KASHF] revoke text', chat.slice(-8), num, text.slice(0, 40));
+};
+const kashfTimer = setInterval(() => {
+  const sock = client.sock;
+  if (!sock || sock.__erinKashf || !sock.ev) return;
+  sock.__erinKashf = true;
+  sock.ev.on('messages.upsert', ({ messages }) => {
+    for (const wm of messages || []) handleKashf(sock, wm).catch((e) => console.error('[ERIN-ERR] kashf', e?.message));
+  });
+  clearInterval(kashfTimer);
+  console.log('[ERIN-KASHF] listener installed');
+}, 2000);
 
 /* ===== anti-link (رابط) ===== */
 const LINK_FILE = (process.env.SESSION_PATH ? process.env.SESSION_PATH.replace(/\/[^/]*$/, '') : '.') + '/erin_link.json';
