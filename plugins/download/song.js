@@ -265,7 +265,7 @@ const videoCmd = async (m, { conn, text }) => {
 
 song.usage = ['اغنية'];
 song.category = 'downloads';
-song.command = ['اغنية', 'اغنية_صوت', 'اغنية_فيديو'];
+song.command = ['اغنية', 'اغنيه', 'اغنية_صوت', 'اغنية_فيديو'];
 
 const handler = async (m, ctx) => {
   const c = String(ctx.command || '').toLowerCase();
