@@ -78,7 +78,7 @@ export default make('s7', 20000, async (m, { conn }) => {
     const makeOgg = async (br) => {
       try { fs.unlinkSync(ogg); } catch {}
       const r = await run(bin, ['-hide_banner', '-y', '-t', String(dur), '-i', src, '-vn', '-map', '0:a:0',
-        '-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', br, '-vbr', 'off', ogg]);
+        '-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', br, '-vbr', 'on', ogg]);
       return r.code === 0 && fs.existsSync(ogg) && fs.statSync(ogg).size > 512;
     };
     let okOgg = false;
