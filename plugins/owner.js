@@ -35,6 +35,8 @@ let handler = async (m, { conn }) => {
   catch (e) { console.error('[OWNER] vcard send failed:', e?.message); }
 };
 
+handler.usage = ["المطور"];
+handler.category = "owner";
 handler.command = /^(owner|مطور|المطور)$/i;
 
 export default handler;

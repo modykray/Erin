@@ -15,6 +15,7 @@ const test = async (m, { conn, bot }) => {
   }, 1000); 
 };
 
+test.usage = ["ايقاف"];
 test.category = "owner";
 test.command = ["ايقاف", "stop"];
 test.owner = true;

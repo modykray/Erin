@@ -111,7 +111,7 @@ menu.before = async (m, { conn, bot }) => {
         return true;
     }
     
-    const cmdsList = cmds.map(c => `┃${cat[3]} /${c.usage.join(`\n┃${cat[3]} /`)}`).join('\n');
+    const cmdsList = cmds.map(c => { const u = (Array.isArray(c.usage) ? c.usage : []).filter(x => typeof x === 'string' && x.trim()); return u.length ? `┃${cat[3]} /${u.join(`\n┃${cat[3]} /`)}` : ''; }).filter(Boolean).join('\n');
     
     await sendBoth(conn, target, `
 ╭─┈─┈─┈─⟞${cat[3]}⟝─┈─┈─┈─╮

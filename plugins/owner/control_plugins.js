@@ -111,6 +111,7 @@ const handler = async (m, { conn, bot, command }) => {
     }
 };
 
+handler.usage = ['اضافه_ملف', 'حذف_ملف'];
 handler.category = 'owner';
 handler.command = ['اضافه_ملف', 'حذف_ملف'];
 handler.owner = true;

@@ -109,7 +109,17 @@ const uptimeFormatted = `${String(hours).padStart(2, '0')}:${String(minutes).pad
         return;
     }
 
-    const cmdsList = categoryCmds.map(c => `${cat[3]} /${c.usage?.join(`\n${cat[3]} /`)}`).join('\n');
+    /* لو أمر مالوش usage بنعرض أسماءه الحقيقية — مفيش /undefined في القايمة */
+    const namesOf = (c) => {
+      const u = Array.isArray(c.usage) ? c.usage.filter((x) => typeof x === 'string' && x.trim()) : [];
+      if (u.length) return u;
+      return (Array.isArray(c.command) ? c.command : []).filter((x) => typeof x === 'string' && x.trim());
+    };
+    const cmdsList = categoryCmds
+      .map(namesOf)
+      .filter((arr) => arr.length)
+      .map(arr => `${cat[3]} /${arr.join(`\n${cat[3]} /`)}`)
+      .join('\n');
 
     await conn.sendMessage(m.chat, { text: cmdsList }, { quoted: global.reply_status || m, keepLid: true });
 }
