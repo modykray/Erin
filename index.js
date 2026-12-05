@@ -491,10 +491,23 @@ const powerTimer = setInterval(() => {
       return true;
     } catch { return false; }
   });
+  /* بصمة كل هوك بالترتيب عشان لما واحد يرمي خطأ نعرف هو مين */
+  try {
+    cs.beforeHandlers.forEach((fn, i) => {
+      let src = '';
+      try { src = String(fn).replace(/\s+/g, ' ').slice(0, 150); } catch (e) { src = 'src?' + (e?.message || ''); }
+      console.log('[ERIN-HOOKSRC] #' + i, (fn && fn.name) || 'anon', src);
+    });
+  } catch (e) { console.log('[ERIN-HOOKSRC] failed', e?.message); }
   /* كل هوك بيتلفلف عشان نعرف مين اللي بيسقط الرسالة */
   const wrapped = cs.beforeHandlers.map((fn, i) => async (m, a) => {
     let r;
-    try { r = await fn(m, a); } catch (e) { console.error('[ERIN-ERR] hook#' + i, e?.message, String(fn).replace(/\s+/g, ' ').slice(0, 160)); throw e; }
+    try { r = await fn(m, a); } catch (e) {
+      let src = '';
+      try { src = String(fn).replace(/\s+/g, ' ').slice(0, 160); } catch (x) { src = 'src?' + (x?.message || ''); }
+      console.error('[ERIN-ERR] hook#' + i, e?.message, src);
+      throw e;
+    }
     if (r === true) { noteDrop(fn.name || 'anon'); console.log('[ERIN-HOOK] dropped by hook#' + i, fn.name || 'anon', m.sender, JSON.stringify((m.body || '').slice(0, 30))); }
     return r;
   });
