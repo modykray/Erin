@@ -21,6 +21,27 @@ const run = (bin, args) => new Promise((res) => {
   });
 });
 
+
+/* تشخيص مؤقت: تركيب ملف ogg/opus اللي بنبعته (صفحات، باكِتات، pre-skip، آخر granule) */
+const oggInfo = (buf) => {
+  let off = 0, pages = 0, packets = 0, preSkip = null, lastGranule = 0;
+  while (off + 27 <= buf.length) {
+    if (buf.toString('ascii', off, off + 4) !== 'OggS') break;
+    const segs = buf[off + 26];
+    if (off + 27 + segs > buf.length) break;
+    let bodyLen = 0;
+    for (let i = 0; i < segs; i++) bodyLen += buf[off + 27 + i];
+    const granule = Number(buf.readBigUInt64LE(off + 6));
+    if (granule > 0) lastGranule = granule;
+    pages++;
+    const body = off + 27 + segs;
+    for (let i = 0; i < segs; i++) { if (buf[off + 27 + i] < 255) packets++; }
+    if (preSkip === null && body + 8 <= buf.length && buf.toString('ascii', body, body + 8) === 'OpusHead') preSkip = buf.readUInt16LE(body + 10);
+    off = body + bodyLen;
+  }
+  return { pages, packets, preSkip, lastGranule, sec: lastGranule ? +(lastGranule / 48000).toFixed(3) : 0 };
+};
+
 const durOf = (txt) => {
   const m = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(txt || '');
   return m ? (+m[1] * 3600 + +m[2] * 60 + +m[3]) : 0;
@@ -113,6 +134,8 @@ export default make('s7', 60000, async (m, { conn }) => {
         return { mean: m ? +m[1] : null, max: x ? +x[1] : null };
       };
       const outVol = await vol(['-i', ogg]);
+      const srcVol = await vol(['-t', '1', '-i', src, '-vn', '-map', '0:a:0']);
+      const oi = oggInfo(audio);
       console.log('[S7-SRC] ' + JSON.stringify({
         group: /@g\.us$/.test(String(m.chat)), srcBytes: buf.length, realDur: real, dur,
         srcVideo: vc ? vc[1] : '', res: vr ? vr[1] + 'x' + vr[2] : '', srcAudio: hasAudio(vs),
@@ -120,7 +143,7 @@ export default make('s7', 60000, async (m, { conn }) => {
         oggBytes: audio.length, br: chosenBr,
         oggDur: om ? (+om[1] * 3600 + +om[2] * 60 + +om[3]) : 0,
         oggCodec: oc ? oc[1] : '', hz: oc ? oc[2] : '', ch: oc ? oc[3] : '',
-        outVol,
+        outVol, srcVol, ogg: oi,
       }));
     } catch (e) { console.error('[ERIN-ERR] s7 srclog', e?.message); }
     try {
