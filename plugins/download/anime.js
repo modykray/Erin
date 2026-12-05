@@ -80,10 +80,18 @@ let handler = async (m, { conn, text, command }) => {
     if (!text) return m.reply("البيانات المطلوبة: id|episode_number")
     
     const [id, epNum] = text.split("|")
-    const anime = await Scrapy.Witanime({ query: id, choose: "id" })
+    let anime
+    try { anime = await Scrapy.Witanime({ query: id, choose: "id" }) } catch (e) {
+      console.error('[ERIN-ERR] anime id', e?.message)
+      return m.reply('*مش قادر أجيب بيانات الأنمي دلوقتي* 😕 جرب تاني بعد شوية')
+    }
+    if (!anime?.data?.episodes?.length) return m.reply('*مفيش حلقات للأنمي ده* 😕')
     const episode = anime.data.episodes.find(ep => ep.episode_number == epNum)
     
     if (!episode) return m.reply("الحلقة غير موجودة")
+    if (!Array.isArray(episode.download_links) || !episode.download_links.length) {
+      return m.reply(`*مفيش روابط تحميل للحلقة ${epNum}* 😕\nجرب حلقة تانية`)
+    }
     
     const qualitySections = [{
       title: `🎬 ${anime.data.name} - الحلقة ${epNum}`,
