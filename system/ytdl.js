@@ -11,6 +11,16 @@ let binPromise = null;
    مسار ملف netscape من ERIN_YT_COOKIES_FILE، أو مسار افتراضي لو الملف موجود.
    مفيش ملف = نفس السلوك القديم بالظبط. */
 const COOKIE_PATHS = () => [process.env.ERIN_YT_COOKIES_FILE, '/data/erin_yt_cookies.txt', '/tmp/erin_yt_cookies.txt'].filter(Boolean);
+/* كتابة الملف مرة واحدة من ERIN_YT_COOKIES_B64 (صلاحية 600) لو الملف مش موجود */
+try {
+  const b64 = process.env.ERIN_YT_COOKIES_B64;
+  if (b64 && !fs.existsSync('/data/erin_yt_cookies.txt')) {
+    fs.mkdirSync('/data', { recursive: true });
+    fs.writeFileSync('/data/erin_yt_cookies.txt', Buffer.from(b64, 'base64'), { mode: 0o600 });
+    console.log('[ERIN-YT] cookies written from env');
+  }
+} catch (e) { console.log('[ERIN-YT] cookie write failed', e.message); }
+
 let ckMemo = { at: 0, p: '' };
 const cookieFile = () => {
   if (Date.now() - ckMemo.at < 60e3) return ckMemo.p;
