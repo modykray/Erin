@@ -145,7 +145,8 @@ const saveState = () => {
 };
 
 const pickQuestion = (chat) => {
-  const st = STATE[chat] || (STATE[chat] = { used: [], last: -1 });
+  const st = STATE[chat] && typeof STATE[chat] === 'object' ? STATE[chat] : (STATE[chat] = { used: [], last: -1 });
+  if (!Array.isArray(st.used)) st.used = [];
   const used = new Set(st.used || []);
   let pool = BANK.map((_, i) => i).filter((i) => !used.has(i) && i !== st.last);
   if (!pool.length) {
@@ -264,7 +265,7 @@ const shuffle = (arr) => {
   return a;
 };
 
-const handler = async (m, { conn }) => {
+const run = async (m, { conn }) => {
   const chat = m.chat;
   const running = BY_CHAT.get(chat);
   if (running && ACTIVE.has(running)) {
@@ -272,8 +273,10 @@ const handler = async (m, { conn }) => {
   }
   attach(conn);
 
+  console.log('[ERIN-QUIZ] pick start', String(chat).slice(-10));
   const qid = pickQuestion(chat);
   const item = BANK[qid];
+  console.log('[ERIN-QUIZ] pick ok', qid);
   const order = shuffle(item.o);
   const values = order.map((x) => x.v);
   const correctIdx = order.findIndex((x) => x.i === item.a);
@@ -281,6 +284,7 @@ const handler = async (m, { conn }) => {
 
   let sent = null;
   try {
+    console.log('[ERIN-QUIZ] sending poll', values.length);
     sent = await conn.sendMessage(chat, {
       poll: {
         name: `❓ ${item.q}`,
@@ -343,6 +347,16 @@ const handler = async (m, { conn }) => {
 
 /* للاختبار المحلي فقط */
 export const __quizInternals = { pickQuestion, BANK, STATE, decryptVote };
+
+const handler = async (m, ctx) => {
+  try {
+    return await run(m, ctx);
+  } catch (e) {
+    const stack = String(e?.stack || '').split('\n').slice(1, 4).join(' <- ');
+    console.error('[ERIN-QUIZ-ERR]', String(e?.message || e).slice(0, 180), '|', stack.slice(0, 400));
+    try { await m.reply('❌ حصلت مشكلة وأنا بجهز السؤال، جرب تاني كمان شوية.'); } catch {}
+  }
+};
 
 handler.usage = ['اختيار'];
 handler.category = 'games';
