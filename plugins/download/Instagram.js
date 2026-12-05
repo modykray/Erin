@@ -1,51 +1,37 @@
-import { sendMedia } from '../../system/ytdl.js';
-const insta = async (m, { text, Api, conn }) => {
-  if (!text) return m.reply("❌: حط الرابط جنب الامر");
-  
-  let status, data;
-  try { ({ status, data } = await Api.download.instagram({ url: text })); } catch (e) { console.error('[ERIN-ERR] insta api', e?.message); }
-  
-  try {
-    if (status !== 'success') {
-      try { await sendMedia(conn, m.chat, m, text.trim(), 'video'); return; }
-      catch (e) { console.error('[ERIN-ERR] insta yt-dlp', e?.message); return m.react("❌"); }
-    }
+import { fetchMedia, sendFile } from '../../system/ytdl.js';
 
-    if (Array.isArray(data)) {
-      let thumbnail;
-      let video;
-      
-      for (let item of data) {
-        if (item.type === "thumbnail") {
-          thumbnail = item.url;
-        } else if (item.type === "video") {
-          video = item.url;
-        }
-      }
-      
-      if (thumbnail) {
-        await conn.sendMessage(m.chat, { 
-          image: { url: thumbnail },
-          caption: "```Instagram preview image```"
-        });
-      }
-      
-      if (video) {
-        await conn.sendMessage(m.chat, { 
-          video: { url: video }, 
-          caption: "```📥 Instagram video downloaded successfully```"
-        });
-      } else {
-        m.reply("❌ No video found in this Instagram post");
-      }
-    }
-  } catch (error) {
-    console.error(error.message);
-    m.reply(error.message);
+/* ============================================================
+   .انستا <لينك> — ينزّل فيديو الريل/البوست من إنستجرام ويبعته
+   في نفس الشات، فيديو حقيقي بالصوت (مش لينك خارجي).
+   ============================================================ */
+
+const LOG = (tag, msg) => console.log('[ERIN-IG]', tag, String(msg || '').slice(0, 200));
+const ERR = (tag, e) => console.error('[ERIN-ERR] insta', tag, String(e?.message || e || '').slice(0, 200));
+
+const insta = async (m, { text, conn }) => {
+  const url = String(text || '').trim().split(/\s+/)[0] || '';
+  if (!/^https?:\/\//i.test(url)) {
+    return m.reply('❌ حط لينك الإنستا جنب الأمر\nمثال: .انستا https://www.instagram.com/reel/xxxxx');
+  }
+  if (!/instagram\.com/i.test(url)) {
+    return m.reply('❌ ده مش لينك إنستجرام. هات لينك ريل أو بوست من instagram.com');
+  }
+
+  try { m.react('⏳'); } catch {}
+  try {
+    const r = await fetchMedia(url, 'video');
+    await sendFile(conn, m.chat, m, r, 'video');
+    LOG('ok', r.title);
+    try { m.react('✅'); } catch {}
+  } catch (e) {
+    ERR('fail', e);
+    try { m.react('❌'); } catch {}
+    return m.reply('❌ مش قادر أنزّل الفيديو ده.\nاتأكد إن اللينك صح وإن الحساب عام (مش خاص).');
   }
 };
-insta.usage = ["انستا"];
-insta.category = "downloads";
-insta.command = ["انستا", "instagram", "ig"];
+
+insta.usage = ['انستا'];
+insta.category = 'downloads';
+insta.command = ['انستا', 'انستجرام', 'instagram', 'ig'];
 insta.admin = false;
 export default insta;
