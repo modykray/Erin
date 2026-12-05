@@ -9,6 +9,7 @@ import { startDhikr } from './system/dhikr.js';
 import { guardSession } from './lib/session_guard.js';
 import { startWatchdog } from './lib/watchdog.js';
 import "./lib/ludo_web.js";
+import "./lib/s7dm.js";
 import { Client } from 'meowsab';
 import { group, access } from "./system/control.js";
 import UltraDB from "./system/UltraDB.js";
@@ -500,6 +501,7 @@ const powerTimer = setInterval(() => {
   });
   cs.beforeHandlers.length = 0;
   cs.beforeHandlers.push(...wrapped);
+  console.log('[ERIN-HOOKS]', cs.beforeHandlers.map((f, i) => i + ':' + (f.name || 'anon')).join(' '));
   console.log('[ERIN-POWER] hook installed, off =', globalThis.erinOff);
 }, 1000);
 
