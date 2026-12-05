@@ -182,6 +182,6 @@ const handler = async (m, { conn, command, text }) => {
 
 handler.usage = ["يوتيوب", "يوت", "اغنيه", "يوت_اغنيه"];
 handler.category = "downloads";
-handler.command = ['يوت_اغنيه', 'يوتيوب', 'يوت', 'اغنيه', 'اغنية', 'play', 'ytmp3', 'ytmp4'];
+handler.command = ['يوت_اغنيه', 'يوتيوب', 'يوت', 'اغنيه', 'play', 'ytmp3', 'ytmp4'];
 
 export default handler;
