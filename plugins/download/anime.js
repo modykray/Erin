@@ -9,11 +9,23 @@ let handler = async (m, { conn, text, command }) => {
       return m.reply("⚠️ سوري: يرجى كتابة اسم الأنمي بالأحرف الإنجليزية فقط!\nExample: .انمي Naruto");
     }
 
-    const se = await Scrapy.Witanime({ query: text, choose: "search" })
-    const results = se.data
+    /* المصدر بيرجع فاضي أحيانًا مع إن الاسم صح، فبنعيد المحاولة قبل ما نقول مفيش نتائج */
+    let results = []
+    let answered = false
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const se = await Scrapy.Witanime({ query: text, choose: "search" })
+        results = se?.data || []
+        answered = true
+        if (results.length) break
+      } catch (e) { console.error('[ERIN-ERR] anime search', e?.message) }
+      if (attempt < 2) await new Promise((r) => setTimeout(r, 700))
+    }
 
-    // Safety check if no results are found to prevent crashes
-    if (!results || results.length === 0) return m.reply("❌ لم يتم العثور على نتائج، تأكد من كتابة الاسم الصحيح.");
+    if (!results.length) {
+      if (!answered) return m.reply('*مش قادر أوصل لمصدر الأنمي دلوقتي* 😕 جرب تاني بعد شوية')
+      return m.reply("❌ لم يتم العثور على نتائج، تأكد من كتابة الاسم الصحيح.")
+    }
     
 
     const sections = [{
