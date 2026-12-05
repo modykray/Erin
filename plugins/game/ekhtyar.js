@@ -166,23 +166,7 @@ const pickQuestion = (chat) => {
 const sha256 = (b) => crypto.createHash('sha256').update(b).digest();
 const hmac = (data, key) => crypto.createHmac('sha256', key).update(data).digest();
 
-const decryptVote = (vote, { pollId, creatorJid, voterJid, secret }) => {
-  const sign = Buffer.concat([
-    Buffer.from(pollId), Buffer.from(creatorJid), Buffer.from(voterJid),
-    Buffer.from('Poll Vote'), Buffer.from([1]),
-  ]);
-  const key0 = hmac(secret, Buffer.alloc(32));
-  const decKey = hmac(sign, key0);
-  const aad = Buffer.from(`${pollId}\u0000${voterJid}`);
-  const ct = Buffer.from(vote.encPayload || []);
-  const iv = Buffer.from(vote.encIv || []);
-  if (!ct.length || !iv.length) throw new Error('empty vote payload');
-  const enc = ct.subarray(0, ct.length - 16);
-  const tag = ct.subarray(ct.length - 16);
-  const d = crypto.createDecipheriv('aes-256-gcm', decKey, iv);
-  d.setAAD(aad);
-  d.setAuthTag(tag);
-  const plain = Buffer.concat([d.update(enc), d.final()]);
+const parseOptions = (plain) => {
   /* PollVoteMessage: field 1 = repeated bytes (هاش كل اختيار) */
   const hashes = [];
   let i = 0;
@@ -201,6 +185,36 @@ const decryptVote = (vote, { pollId, creatorJid, voterJid, secret }) => {
   return hashes;
 };
 
+/* بنجرب كل أشكال الهوية (رقم/LID) لأن واتساب بيستخدم شكل مختلف حسب نوع الجروب،
+   والتشفير نفسه هو اللي بيأكد الشكل الصح: لو المفتاح غلط الفك بيرفض. */
+const decryptVote = (vote, { pollId, creators, voters, secret }) => {
+  const ct = Buffer.from(vote.encPayload || []);
+  const iv = Buffer.from(vote.encIv || []);
+  if (!ct.length || !iv.length) throw new Error('empty vote payload');
+  const enc = ct.subarray(0, ct.length - 16);
+  const tag = ct.subarray(ct.length - 16);
+  const key0 = hmac(secret, Buffer.alloc(32));
+  let lastErr = null;
+  for (const creatorJid of creators) {
+    for (const voterJid of voters) {
+      try {
+        const sign = Buffer.concat([
+          Buffer.from(pollId), Buffer.from(creatorJid), Buffer.from(voterJid),
+          Buffer.from('Poll Vote'), Buffer.from([1]),
+        ]);
+        const decKey = hmac(sign, key0);
+        const aad = Buffer.from(`${pollId}\u0000${voterJid}`);
+        const d = crypto.createDecipheriv('aes-256-gcm', decKey, iv);
+        d.setAAD(aad);
+        d.setAuthTag(tag);
+        const plain = Buffer.concat([d.update(enc), d.final()]);
+        return { hashes: parseOptions(plain), creatorJid, voterJid };
+      } catch (e) { lastErr = e; }
+    }
+  }
+  throw lastErr || new Error('no jid form worked');
+};
+
 /* ===== حالة الاستطلاعات الشغالة ===== */
 const ACTIVE = new Map();     /* pollId -> quiz */
 const BY_CHAT = new Map();    /* chat -> pollId */
@@ -208,30 +222,37 @@ const HOOKED = new WeakSet(); /* conns اللي ركبنا عليها المست
 
 const norm = (j) => String(j || '').replace(/:\d+@/, '@');
 
-const handleVote = (conn, msg) => {
+const nameOf = async (conn, chat, jid, pushName) => {
+  if (pushName && String(pushName).trim()) return String(pushName).trim();
+  try {
+    const md = await conn.groupMetadata(chat);
+    const p = (md?.participants || []).find((x) => [x.id, x.lid, x.phoneNumber, x.participantAlt, x.jid]
+      .filter(Boolean).some((y) => norm(y) === norm(jid)));
+    if (p) return p.notify || p.name || p.verifiedName || '';
+  } catch (e) { /* مش جروب أو النداء فشل */ }
+  return '';
+};
+
+const handleVote = async (conn, msg) => {
   const pu = msg?.message?.pollUpdateMessage;
   if (!pu) return;
   const pollId = pu.pollCreationMessageKey?.id;
   const quiz = pollId && ACTIVE.get(pollId);
   if (!quiz) { console.log('[ERIN-QUIZ] vote for unknown/finished poll', String(pollId).slice(0, 18)); return; }
   quiz.seen++;
+  const key = msg.key || {};
+  const voters = [...new Set([key.participant, key.participantAlt, key.participantPn, key.remoteJid].filter(Boolean).map(norm))];
   try {
-    const voterJid = norm(msg.key?.participant || msg.key?.remoteJid || '');
-    const hashes = decryptVote(pu.vote || {}, {
-      pollId,
-      creatorJid: quiz.creatorJid,
-      voterJid,
-      secret: quiz.secret,
-    });
-    const idx = hashes.map((h) => quiz.hashIdx.get(h)).filter((x) => x !== undefined);
-    if (!idx.length) { console.log('[ERIN-QUIZ] vote with no matching option', hashes.length); return; }
-    const name = msg.pushName || voterJid.split('@')[0];
-    quiz.votes.set(voterJid, { name, idx: idx[0], at: Date.now() });
+    const res = decryptVote(pu.vote || {}, { pollId, creators: quiz.creatorJids, voters, secret: quiz.secret });
+    const idx = res.hashes.map((h) => quiz.hashIdx.get(h)).filter((x) => x !== undefined);
+    if (!idx.length) { console.log('[ERIN-QUIZ] vote with no matching option', res.hashes.length); return; }
+    const name = (await nameOf(conn, quiz.chat, res.voterJid, msg.pushName)) || res.voterJid.split('@')[0];
+    quiz.votes.set(res.voterJid, { name, idx: idx[0], at: Date.now() });
     quiz.decoded++;
-    console.log('[ERIN-QUIZ] vote', name, '->', idx[0], 'total', quiz.votes.size);
+    console.log('[ERIN-QUIZ] vote ok', name, '->', idx[0], '| combo', res.creatorJid, res.voterJid, '| total', quiz.votes.size);
   } catch (e) {
     quiz.failed++;
-    console.error('[ERIN-ERR] quiz vote decrypt', String(e?.message || e).slice(0, 160));
+    console.error('[ERIN-ERR] quiz vote decrypt', String(e?.message || e).slice(0, 120), '| voters', voters.join(','));
   }
 };
 
@@ -240,7 +261,7 @@ const attach = (conn) => {
     if (!conn?.ev || HOOKED.has(conn)) return;
     HOOKED.add(conn);
     conn.ev.on('messages.upsert', ({ messages }) => {
-      for (const msg of messages || []) handleVote(conn, msg);
+      for (const msg of messages || []) handleVote(conn, msg).catch((e) => console.error('[ERIN-ERR] quiz vote handler', e?.message));
     });
     /* لو المكتبة بعتت تحديث مفكوك بنفسها (نسخة تانية) نستفيد منه كمان */
     conn.ev.on('messages.update', (ups) => {
@@ -301,9 +322,21 @@ const run = async (m, { conn }) => {
   const pollId = sent?.key?.id;
   if (!pollId) return m.reply('❌ الاستطلاع مبعتش صح. جرب تاني.');
 
-  const creatorJid = norm(conn.user?.id || conn.user?.jid || '');
+  const mePns = [conn.user?.id, conn.user?.jid, conn.user?.phoneNumber].filter(Boolean).map(norm);
+  const meLids = [conn.user?.lid, conn.user?.lidJid].filter(Boolean).map(norm);
+  const creatorJids = [...new Set([...mePns, ...meLids])];
+  /* لو السوكيت مش معرّف LID بتاعنا، بنجيبه من أعضاء الجروب (واتساب بقى بيشفّر بالـLID) */
+  if (!creatorJids.some((j) => j.endsWith('@lid'))) {
+    try {
+      const md = await conn.groupMetadata(chat);
+      const me = (md?.participants || []).find((p) => [p.id, p.phoneNumber, p.participantAlt, p.jid]
+        .filter(Boolean).some((y) => mePns.includes(norm(y))));
+      for (const y of [me?.id, me?.lid, me?.phoneNumber]) if (y && String(y).endsWith('@lid')) creatorJids.push(norm(y));
+    } catch (e) { console.error('[ERIN-ERR] quiz lid lookup', e?.message); }
+  }
+  console.log('[ERIN-QUIZ] creators', creatorJids.join(','));
   const quiz = {
-    pollId, chat, secret, creatorJid,
+    pollId, chat, secret, creatorJids,
     correctIdx, values, question: item.q,
     hashIdx: new Map(values.map((v, i) => [sha256(Buffer.from(v)).toString('hex'), i])),
     votes: new Map(), seen: 0, decoded: 0, failed: 0,
