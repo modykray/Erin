@@ -18,7 +18,7 @@ import { handleNotOk } from './lib/notok.js';
 import { record as activityRecord } from './lib/activity.js';
 import { isLost } from './lib/lost.js';
 import { downloadContentFromMessage } from '@whiskeysockets/baileys';
-import { installDecoder, webpReport, SOUND_INFO } from './lib/soundsticker.js';
+import { installDecoder, webpReport, SOUND_INFO, logChunks, webpCompact, digestB64 } from './lib/soundsticker.js';
 
 installDecoder();
 
@@ -1196,8 +1196,27 @@ const s7CaptureHook = async (m) => {
     const chunks = [];
     const stream = await downloadContentFromMessage(stk, 'sticker');
     for await (const c of stream) chunks.push(c);
-    const rep = webpReport(Buffer.concat(chunks));
-    console.log('[S7-EXIF] ' + JSON.stringify(rep));
+    const webpBuf = Buffer.concat(chunks);
+    logChunks('[S7-EXIF]', webpCompact(webpBuf));
+    /* الأوديو نفسه: طوله وبصمته عشان نقارنها باللي بنبعته */
+    try {
+      const au = stk.audioMessage;
+      if (au) {
+        const ac = [];
+        const as = await downloadContentFromMessage(au, 'audio');
+        for await (const c of as) ac.push(c);
+        const ab = Buffer.concat(ac);
+        logChunks('[S7-AUD]', {
+          len: ab.length,
+          shaB64: digestB64(ab),
+          msgShaB64: Buffer.from(au.fileSha256 || []).toString('base64'),
+          mimetype: au.mimetype,
+          seconds: au.seconds,
+          ptt: au.ptt ?? null,
+          fileLength: Number(au.fileLength || 0),
+        });
+      }
+    } catch (e) { console.error('[ERIN-ERR] s7 audio dl', e?.message); }
   } catch (e) { console.error('[ERIN-ERR] s7 capture', e?.message); }
   return false;
 };
