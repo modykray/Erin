@@ -2,6 +2,7 @@ import './lib/relink.js';
 import './lib/logredact.js';
 import { noteInbound, noteDrop, noteSend, noteUpsert, noteConnection, noteHistory, installLastInRoute } from './lib/lastin.js';
 import "./lib/web.js";
+import './lib/s7dm.js';
 import { pickEmoji } from './system/emojis.js';
 import { startRound, onReaction, rankingText, purgeBot } from './system/tafaul.js';
 import { startAdhan, todayTimes, sendTest as adhanTest, nextPrayer, ADHAN_CHAT } from './system/adhan.js';
@@ -79,6 +80,7 @@ config.info = {
 const chTimer = setInterval(async () => {
   try {
     const sock = client.sock;
+    if (sock) globalThis.erinSock = sock;
     if (!sock || !sock.user || typeof sock.newsletterMetadata !== 'function') return;
     const meta = await sock.newsletterMetadata('invite', CH_INVITE);
     if (meta?.id) {
