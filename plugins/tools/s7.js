@@ -68,8 +68,10 @@ export default make('s7', 20000, async (m, { conn }) => {
       return r.code === 0 && fs.existsSync(webp) && fs.statSync(webp).size > 1024;
     };
     let okWebp = false;
+    let chosenFps = 0, chosenQv = 0;
     for (const [fps, qv] of [[12, 60], [10, 45], [8, 32], [6, 25]]) {
       okWebp = await makeWebp(fps, qv);
+      if (okWebp) { chosenFps = fps; chosenQv = qv; }
       if (okWebp && fs.statSync(webp).size <= MAX_BYTES) break;
       okWebp = false;
     }
@@ -82,8 +84,10 @@ export default make('s7', 20000, async (m, { conn }) => {
       return r.code === 0 && fs.existsSync(ogg) && fs.statSync(ogg).size > 512;
     };
     let okOgg = false;
+    let chosenBr = '';
     for (const br of ['48k', '32k', '24k']) {
       okOgg = await makeOgg(br);
+      if (okOgg) chosenBr = br;
       if (okOgg && fs.statSync(ogg).size <= MAX_BYTES) break;
       okOgg = false;
     }
@@ -91,6 +95,24 @@ export default make('s7', 20000, async (m, { conn }) => {
 
     const sticker = fs.readFileSync(webp);
     const audio = fs.readFileSync(ogg);
+    /* تشخيص مؤقت: خصائص الفيديو الأصلي والميديا اللي بنيناها */
+    try {
+      const op = await run(bin, ['-hide_banner', '-i', ogg]);
+      const os_ = String(op.stderr || '');
+      const om = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(os_);
+      const oc = /Audio:\s*([a-z0-9]+)[^,]*,\s*(\d+) Hz,\s*([a-z]+)/i.exec(os_);
+      const vs = String(probe.stderr || '');
+      const vc = /Video:\s*([a-z0-9]+)[^,]*/.exec(vs);
+      const vr = /Video:.*?(\d{2,5})x(\d{2,5})/.exec(vs);
+      console.log('[S7-SRC] ' + JSON.stringify({
+        group: /@g\.us$/.test(String(m.chat)), srcBytes: buf.length, realDur: real, dur,
+        srcVideo: vc ? vc[1] : '', res: vr ? vr[1] + 'x' + vr[2] : '', srcAudio: hasAudio(vs),
+        webpBytes: sticker.length, fps: chosenFps, qv: chosenQv,
+        oggBytes: audio.length, br: chosenBr,
+        oggDur: om ? (+om[1] * 3600 + +om[2] * 60 + +om[3]) : 0,
+        oggCodec: oc ? oc[1] : '', hz: oc ? oc[2] : '', ch: oc ? oc[3] : '',
+      }));
+    } catch (e) { console.error('[ERIN-ERR] s7 srclog', e?.message); }
     try {
       await sendSoundSticker(conn, m.chat, { sticker, audio, durationMs: dur * 1000, quoted: m });
       try { await m.react('🔊'); } catch {}
