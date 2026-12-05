@@ -68,45 +68,24 @@ const uptimeFormatted = `${String(hours).padStart(2, '0')}:${String(minutes).pad
 ╰─┈─┈─┈─⟞🎪⟝─┈─┈─┈─╯
 > *_اختار قسم من القائمة عشان يبعتلك اوامر القسم_*`;
         
-        /* القائمة النصية الأول: مضمونة تظهر مهما حصل */
+        /* القائمة زي ما كانت بالظبط: صورة + كابشن، من غير أي تغيير في الشكل */
         await conn.sendMessage(m.chat, {
-            text: `${menuText}\n\n${CATEGORIES.map(c => `${c[0]} ~ ${c[1]} ${c[3]}`).join('\n')}`,
+            image: { url: 'https://i.pinimg.com/originals/e2/21/20/e221203f319df949ee65585a657501a2.jpg' },
+            caption: menuText,
             mentions: [m.sender],
         }, { quoted: global.reply_status || m });
 
-        /* وبعدها الأزرار التفاعلية: single_select (١٠ صفوف للقسم كحد أقصى) + ٢ quick_reply (الحد ٣ أزرار) */
-        const rows = CATEGORIES.map(c => ({
-            title: `${c[1]} ${c[3]}`,
-            description: `أوامر قسم ${c[1]}`,
-            id: `.${command} ${c[0]}`,
-        }));
-        const splitSections = [];
-        for (let i = 0; i < rows.length; i += 10) {
-            splitSections.push({
-                title: splitSections.length === 0 ? '🌳 ~ الاقـسـام ~ 🪾' : '~ بـاقـي الاقـسـام ~',
-                rows: rows.slice(i, i + 10),
-            });
-        }
+        /* تجربة الأزرار: زرار واحد بس بأقل نودز، كرسالة منفصلة عشان متغيّرش شكل القائمة */
         try {
             const { sendInteractive } = await import('../lib/interactive.js');
-            const btnArgs = {
-                text: 'اختار قسم من الأزرار 👇',
-                footer: 'إيرن ييغر 🎪',
-                buttons: [
-                    { name: 'single_select', params: { title: '🍂✨ الأقسام', sections: splitSections } },
-                    { name: 'quick_reply', params: { display_text: '🚀 الأدوات', id: `.${command} 6` } },
-                    { name: 'quick_reply', params: { display_text: '🌄 الملصقات', id: `.${command} 3` } },
-                ],
+            await sendInteractive(conn, m.chat, {
+                text: 'اختار قسم 👇',
+                buttons: [{ name: 'quick_reply', params: { display_text: '🍂✨ الأقسام', id: `.${command}` } }],
                 quoted: global.reply_status || m,
-            };
-            for (const variant of ['docwrap', 'plain']) {
-                try {
-                    await sendInteractive(conn, m.chat, { ...btnArgs, variant });
-                    console.log('[ERIN-MENU] buttons sent', variant);
-                    break;
-                } catch (e) { console.error('[ERIN-ERR] menu buttons', variant, e?.message); }
-            }
-        } catch (e) { console.error('[ERIN-ERR] menu buttons', e?.message); }
+                variant: 'docwrap',
+            });
+            console.log('[ERIN-MENU] minimal button sent');
+        } catch (e) { console.error('[ERIN-ERR] menu button', e?.message); }
         return;
     }
 
