@@ -68,7 +68,13 @@ const uptimeFormatted = `${String(hours).padStart(2, '0')}:${String(minutes).pad
 ╰─┈─┈─┈─⟞🎪⟝─┈─┈─┈─╯
 > *_اختار قسم من القائمة عشان يبعتلك اوامر القسم_*`;
         
-        /* أزرار تفاعلية: single_select بأقسام (١٠ صفوف كحد أقصى للقسم) + ٢ quick_reply (الحد ٣ أزرار) */
+        /* القائمة النصية الأول: مضمونة تظهر مهما حصل */
+        await conn.sendMessage(m.chat, {
+            text: `${menuText}\n\n${CATEGORIES.map(c => `${c[0]} ~ ${c[1]} ${c[3]}`).join('\n')}`,
+            mentions: [m.sender],
+        }, { quoted: global.reply_status || m });
+
+        /* وبعدها الأزرار التفاعلية: single_select (١٠ صفوف للقسم كحد أقصى) + ٢ quick_reply (الحد ٣ أزرار) */
         const rows = CATEGORIES.map(c => ({
             title: `${c[1]} ${c[3]}`,
             description: `أوامر قسم ${c[1]}`,
@@ -83,8 +89,8 @@ const uptimeFormatted = `${String(hours).padStart(2, '0')}:${String(minutes).pad
         }
         try {
             const { sendInteractive } = await import('../lib/interactive.js');
-            await sendInteractive(conn, m.chat, {
-                text: menuText,
+            const btnArgs = {
+                text: 'اختار قسم من الأزرار 👇',
                 footer: 'إيرن ييغر 🎪',
                 buttons: [
                     { name: 'single_select', params: { title: '🍂✨ الأقسام', sections: splitSections } },
@@ -92,16 +98,15 @@ const uptimeFormatted = `${String(hours).padStart(2, '0')}:${String(minutes).pad
                     { name: 'quick_reply', params: { display_text: '🌄 الملصقات', id: `.${command} 3` } },
                 ],
                 quoted: global.reply_status || m,
-            });
-            return;
-        } catch (e) {
-            console.error('[ERIN-ERR] menu buttons', e?.message);
-        }
-        /* fallback: لو الأزرار ما اشتغلتش، منبعتش قائمة نصية عادية */
-        await conn.sendMessage(m.chat, {
-            text: `${menuText}\n\n${CATEGORIES.map(c => `${c[0]} ~ ${c[1]} ${c[3]}`).join('\n')}`,
-            mentions: [m.sender],
-        }, { quoted: global.reply_status || m });
+            };
+            for (const variant of ['plain', 'viewonce']) {
+                try {
+                    await sendInteractive(conn, m.chat, { ...btnArgs, variant });
+                    console.log('[ERIN-MENU] buttons sent', variant);
+                    break;
+                } catch (e) { console.error('[ERIN-ERR] menu buttons', variant, e?.message); }
+            }
+        } catch (e) { console.error('[ERIN-ERR] menu buttons', e?.message); }
         return;
     }
 
@@ -134,5 +139,5 @@ ${cmdsList}
 > *رَبَّنَا اغْفِرْ لَنَا وَلِإِخْوَانِنَا*`.trim(), contextInfo: context(m.sender, getImg(bot)) }, { quoted: global.reply_status || m });
 }
 
-handler.command = ['المهام'];
+handler.command = ['اوامر'];
 export default handler;
