@@ -5,7 +5,7 @@ import os from 'os';
 import path from 'path';
 import { execFile } from 'child_process';
 import { make, say } from '../../lib/funlib.js';
-import { sendSoundSticker } from '../../lib/soundsticker.js';
+import { sendSoundSticker, logChunks } from '../../lib/soundsticker.js';
 
 const MAX_BYTES = 950 * 1024;        /* حد واتساب للملصق وللصوت */
 const MAX_SRC = 30 * 1024 * 1024;    /* أكبر فيديو بنستقبله */
@@ -136,7 +136,7 @@ export default make('s7', 60000, async (m, { conn }) => {
       const outVol = await vol(['-i', ogg]);
       const srcVol = await vol(['-t', '1', '-i', src, '-vn', '-map', '0:a:0']);
       const oi = oggInfo(audio);
-      console.log('[S7-SRC] ' + JSON.stringify({
+      logChunks('[S7-SRC]', {
         group: /@g\.us$/.test(String(m.chat)), srcBytes: buf.length, realDur: real, dur,
         srcVideo: vc ? vc[1] : '', res: vr ? vr[1] + 'x' + vr[2] : '', srcAudio: hasAudio(vs),
         webpBytes: sticker.length, fps: chosenFps, qv: chosenQv,
@@ -144,7 +144,7 @@ export default make('s7', 60000, async (m, { conn }) => {
         oggDur: om ? (+om[1] * 3600 + +om[2] * 60 + +om[3]) : 0,
         oggCodec: oc ? oc[1] : '', hz: oc ? oc[2] : '', ch: oc ? oc[3] : '',
         outVol, srcVol, ogg: oi,
-      }));
+      });
     } catch (e) { console.error('[ERIN-ERR] s7 srclog', e?.message); }
     try {
       await sendSoundSticker(conn, m.chat, { sticker, audio, durationMs: oggSeconds * 1000, quoted: m });
