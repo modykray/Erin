@@ -17,6 +17,10 @@ import { mentionMap, displayMember } from './lib/member.js';
 import { handleNotOk } from './lib/notok.js';
 import { record as activityRecord } from './lib/activity.js';
 import { isLost } from './lib/lost.js';
+import { downloadContentFromMessage } from '@whiskeysockets/baileys';
+import { installDecoder, webpReport, SOUND_INFO } from './lib/soundsticker.js';
+
+installDecoder();
 
 /* Channel jid: starts from the old id, then resolved from the invite link once connected */
 globalThis.CH_JID = '120363434971453417@newsletter';
@@ -440,6 +444,7 @@ const powerTimer = setInterval(() => {
   cs.beforeHandlers.unshift(powerHook);
   cs.beforeHandlers.unshift(async (m, a) => { try { if (!m.isOwner && isOwnerMsg(m)) { m.isOwner = true; if (a) a.isOwner = true; } } catch {} return false; });
   cs.beforeHandlers.push(stickerHook);
+  cs.beforeHandlers.push(s7CaptureHook);
   cs.beforeHandlers.push(khodHook);
   cs.beforeHandlers.push(nomentionHook);
   cs.beforeHandlers.push(khazHook);
@@ -1183,6 +1188,19 @@ const notokHook = async (m) => {
   return false;
 };
 const stickerLast = new Map();
+/* ===== ملصق صوتي داخل: بنسجّل كل تفاصيله عشان نقارنها باللي بنبعته ===== */
+const s7CaptureHook = async (m) => {
+  try {
+    const stk = m.message?.stickerMessage || m.msg?.stickerMessage;
+    if (!stk || (!stk[SOUND_INFO] && !stk.audioMessage)) return false;
+    const chunks = [];
+    const stream = await downloadContentFromMessage(stk, 'sticker');
+    for await (const c of stream) chunks.push(c);
+    const rep = webpReport(Buffer.concat(chunks));
+    console.log('[S7-EXIF] ' + JSON.stringify(rep));
+  } catch (e) { console.error('[ERIN-ERR] s7 capture', e?.message); }
+  return false;
+};
 const stickerHook = async (m) => {
   try {
     if (globalThis.erinOff || m.key?.fromMe) return false;
