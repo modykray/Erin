@@ -16,10 +16,11 @@ import { group, access } from "./system/control.js";
 import UltraDB from "./system/UltraDB.js";
 import sub from './sub.js';
 import { mentionMap, displayMember, mentionTag } from './lib/member.js';
+import { recordOf, noticeFor } from './lib/kashf.js';
 import { handleNotOk } from './lib/notok.js';
 import { record as activityRecord } from './lib/activity.js';
 import { isLost } from './lib/lost.js';
-import { downloadContentFromMessage, downloadMediaMessage } from '@whiskeysockets/baileys';
+import { downloadContentFromMessage } from '@whiskeysockets/baileys';
 import { installDecoder, webpReport, SOUND_INFO, logChunks, webpCompact, digestB64 } from './lib/soundsticker.js';
 
 installDecoder();
@@ -380,13 +381,8 @@ globalThis.erinKashf = {
 const KASHF_CACHE = new Map();
 const KASHF_MAX = 400;
 const kashfCache = (chat) => { let m = KASHF_CACHE.get(chat); if (!m) { m = new Map(); KASHF_CACHE.set(chat, m); } return m; };
-const kashfStore = (chat, id, wm) => { const m = kashfCache(chat); m.set(id, wm); if (m.size > KASHF_MAX) m.delete(m.keys().next().value); };
-const MEDIA_KEYS = ['imageMessage', 'videoMessage', 'audioMessage', 'stickerMessage', 'documentMessage'];
-const textOfWAMessage = (wm) => {
-  const msg = wm?.message || {};
-  return String(msg.extendedTextMessage?.text || msg.conversation || msg.imageMessage?.caption || msg.videoMessage?.caption || msg.documentMessage?.caption || '').trim();
-};
-const mediaOfWAMessage = (wm) => MEDIA_KEYS.find((k) => wm?.message?.[k]) || '';
+/* بنحتفظ بالنص ونوع الرسالة بس — مفيش رسالة كاملة ولا بيانات ميديا في الكاش */
+const kashfStore = (chat, id, wm) => { const m = kashfCache(chat); m.set(id, recordOf(wm)); if (m.size > KASHF_MAX) m.delete(m.keys().next().value); };
 const handleKashf = async (sock, wm) => {
   const chat = wm?.key?.remoteJid || '';
   if (!chat) return;
@@ -399,32 +395,12 @@ const handleKashf = async (sock, wm) => {
   }
   if (!on) return;
   const revoker = wm.key.participant || wm.key.remoteJid || '';
-  const orig = kashfCache(chat).get(pm.key.id);
   const num = numOf(revoker);
   const who = await mentionTag(sock, { chat }, { raw: revoker });
-  if (!orig) {
-    await sock.sendMessage(chat, { text: `🗑️ ${who.text} مسح رسالة (مش عندي محتواها)`, mentions: who.mentions });
-    console.log('[ERIN-KASHF] revoke without cache', chat.slice(-8), num);
-    return;
-  }
-  const text = textOfWAMessage(orig);
-  const mediaKey = mediaOfWAMessage(orig);
-  if (mediaKey) {
-    try {
-      const buf = await downloadMediaMessage(orig, 'buffer', {}, { logger: console, reuploadRequest: sock.updateMediaMessage });
-      if (buf) {
-        const kind = mediaKey.replace('Message', '');
-        const payload = { [kind]: buf, mentions: who.mentions };
-        if (kind !== 'audio' && kind !== 'sticker') payload.caption = `🗑️ ${who.text} مسح الرسالة دي${text ? ':' : ''}${text ? '\n' + text : ''}`;
-        await sock.sendMessage(chat, payload);
-        if (kind === 'audio' || kind === 'sticker') await sock.sendMessage(chat, { text: `🗑️ ${who.text} مسح الرسالة دي`, mentions: who.mentions });
-        console.log('[ERIN-KASHF] revoke media', chat.slice(-8), num, kind, buf.length);
-        return;
-      }
-    } catch (e) { console.error('[ERIN-ERR] kashf media', e?.message); }
-  }
-  await sock.sendMessage(chat, { text: `🗑️ ${who.text} مسح الرسالة دي${text ? ':' : ''}${text ? '\n> ' + text.slice(0, 800) : ' (ميديا)'}`, mentions: who.mentions });
-  console.log('[ERIN-KASHF] revoke text', chat.slice(-8), num, text.slice(0, 40));
+  const rec = kashfCache(chat).get(pm.key.id);
+  /* إشعار + نص بس: مفيش تنزيل ولا إعادة إرسال ميديا */
+  await sock.sendMessage(chat, { text: noticeFor(who, rec), mentions: who.mentions });
+  console.log('[ERIN-KASHF] revoke', chat.slice(-8), num, rec ? (rec.k || 'text') : 'miss', (rec?.t || '').slice(0, 40));
 };
 const kashfTimer = setInterval(() => {
   const sock = client.sock;
