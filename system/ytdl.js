@@ -174,10 +174,6 @@ export const sendFile = async (conn, chat, m, r, kind) => {
       let file = r.file, dur = 0;
       try { const enc = await toSeekableMp3(r.file, r.title); extra = enc.file; file = enc.file; dur = enc.dur; }
       catch (e) { console.error('[ERIN-ERR] mp3 encode', e?.message); }
-      if (r.art) {
-        try { await conn.sendMessage(chat, { image: { url: r.art } }, { quoted: m }); }
-        catch (e) { console.error('[ERIN-ERR] cover art', e?.message); }
-      }
       const buf = fs.readFileSync(file);
       await conn.sendMessage(chat, {
         audio: buf,
