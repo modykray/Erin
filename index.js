@@ -2,7 +2,6 @@ import './lib/relink.js';
 import './lib/logredact.js';
 import { noteInbound, noteDrop, noteSend, noteUpsert, noteConnection, noteHistory, installLastInRoute } from './lib/lastin.js';
 import "./lib/web.js";
-import './lib/s7dm.js';
 import { pickEmoji } from './system/emojis.js';
 import { startRound, onReaction, rankingText, purgeBot } from './system/tafaul.js';
 import { startAdhan, todayTimes, sendTest as adhanTest, nextPrayer, ADHAN_CHAT } from './system/adhan.js';
