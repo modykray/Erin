@@ -60,6 +60,41 @@ const execCap = (bin, args, timeout = 120000) => new Promise((res) => {
 
 const tmp = (ext) => `/tmp/erin_song_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
 
+/* ===== كود قصير للزرار =====
+   الزرار في الجروب بيتبعت كنص فيه لينك، وهوك مضاد الروابط بيرمي أي رسالة فيها لينك.
+   عشان كده الزرار بيشيل كود قصير بس، والكود بيرجع للينك من عندنا. */
+const TOKEN_DIRS = ['/data', '/tmp'];
+const TOKEN_TTL = 12 * 60 * 60 * 1000;
+let TOKENS = (() => {
+  for (const d of TOKEN_DIRS) {
+    try { return JSON.parse(fs.readFileSync(`${d}/erin_song_tokens.json`, 'utf8')) || {}; } catch {}
+  }
+  return {};
+})();
+const saveTokens = () => {
+  const now = Date.now();
+  for (const [k, v] of Object.entries(TOKENS)) if (!v || now - (v.at || 0) > TOKEN_TTL) delete TOKENS[k];
+  const keys = Object.keys(TOKENS);
+  if (keys.length > 800) for (const k of keys.slice(0, keys.length - 800)) delete TOKENS[k];
+  for (const d of TOKEN_DIRS) {
+    try { fs.writeFileSync(`${d}/erin_song_tokens.json`, JSON.stringify(TOKENS)); return; } catch {}
+  }
+};
+const newToken = (data) => {
+  const t = Math.random().toString(36).slice(2, 8) + Math.random().toString(36).slice(2, 6);
+  TOKENS[t] = { ...data, at: Date.now() };
+  saveTokens();
+  return t;
+};
+const readToken = (arg) => {
+  const t = String(arg || '').trim();
+  if (!t) return null;
+  const hit = TOKENS[t];
+  if (hit && Date.now() - (hit.at || 0) < TOKEN_TTL) return hit;
+  return null;
+};
+const isUrlArg = (x) => /^https?:\/\//i.test(String(x || ''));
+
 /* اسم الأغنية وغلافها من صفحة ساوندكلود نفسها (أدق من الكتالوجات) */
 const scMeta = async (url) => {
   try {
@@ -185,8 +220,9 @@ const song = async (m, { conn, command, text }) => {
 
     const title = hit.title;
     const media = await coverBuffer(hit.art);
-    const audioId = `.اغنية_صوت ${hit.url}`;
-    const videoId = `.اغنية_فيديو ${ytUrl || '-'} ${hit.url}`;
+    const token = newToken({ sc: hit.url, yt: ytUrl || '', title: hit.title });
+    const audioId = `.اغنية_صوت ${token}`;
+    const videoId = `.اغنية_فيديو ${token}`;
     LOG('card', `${title} | ${hit.url} | yt=${ytUrl ? 'yes' : 'no'} | idlen=${audioId.length}/${videoId.length}`);
 
     const payload = {
@@ -210,8 +246,10 @@ const song = async (m, { conn, command, text }) => {
 
 /* ============ 2) زرار الصوت ============ */
 const audioCmd = async (m, { conn, text }) => {
-  const url = (text || '').trim().split(/\s+/)[0];
-  if (!url) return m.reply('❌ مفيش أغنية محددة، اكتب .اغنية اسم الأغنية الأول.');
+  const arg = (text || '').trim().split(/\s+/)[0];
+  const rec = isUrlArg(arg) ? { sc: arg } : readToken(arg);
+  const url = rec?.sc || '';
+  if (!url) return m.reply('❌ الكارت ده قديم، اكتب .اغنية اسم الأغنية تاني.');
   try { m.react('⏳'); } catch {}
   try {
     const r = await fetchMedia(url, 'audio');
@@ -227,9 +265,16 @@ const audioCmd = async (m, { conn, text }) => {
 /* ============ 3) زرار الفيديو ============ */
 const videoCmd = async (m, { conn, text }) => {
   const parts = (text || '').trim().split(/\s+/).filter(Boolean);
-  const ytUrl = parts[0] && parts[0] !== '-' ? parts[0] : '';
-  const scUrl = parts[1] || (isUrl(ytUrl) && /soundcloud/i.test(ytUrl) ? ytUrl : '');
-  if (!ytUrl && !scUrl) return m.reply('❌ مفيش أغنية محددة، اكتب .اغنية اسم الأغنية الأول.');
+  let ytUrl = '', scUrl = '';
+  if (parts.length === 1 && !isUrlArg(parts[0])) {
+    const rec = readToken(parts[0]);
+    if (rec) { ytUrl = rec.yt || ''; scUrl = rec.sc || ''; }
+  } else {
+    /* توافق قديم: لينكات مباشرة */
+    ytUrl = parts[0] && parts[0] !== '-' && isUrlArg(parts[0]) ? parts[0] : '';
+    scUrl = parts[1] && isUrlArg(parts[1]) ? parts[1] : (isUrlArg(ytUrl) && /soundcloud/i.test(ytUrl) ? ytUrl : '');
+  }
+  if (!ytUrl && !scUrl) return m.reply('❌ الكارت ده قديم، اكتب .اغنية اسم الأغنية تاني.');
   try { m.react('⏳'); } catch {}
 
   /* (أ) النسخة الأصلية من يوتيوب — بتشتغل لما يوتيوب يسمح بالتحميل من السيرفر */
