@@ -1400,7 +1400,10 @@ const wrapTimer = setInterval(() => {
     if (!orig) continue;
     sock[fn] = async (jid, ...rest) => {
       if (globalThis.erinOff) { console.log('[ERIN-POWER] send blocked while off'); return { key: { id: 'ERIN-OFF', remoteJid: jid, fromMe: true } }; }
-      const to = await resolve(jid);
+      /* keepLid: الرد يروح لنفس الشات اللي جاله (شات الـLID) بدل ما يتحول لرقم الموبايل */
+      const keepLid = !!(rest[1] && rest[1].keepLid);
+      if (keepLid && rest[1] && typeof rest[1] === 'object') { try { delete rest[1].keepLid; } catch {} }
+      const to = keepLid ? jid : await resolve(jid);
       if (fn === 'sendMessage' && rest[0] && typeof rest[0] === 'object') {
         try {
           const ci = rest[0].contextInfo;
@@ -1414,7 +1417,21 @@ const wrapTimer = setInterval(() => {
         noteSend();
         console.log('[ERIN-SEND]', fn, jid === to ? 'to' : 'lid->pn', jid, '=>', to, r?.key?.id || '');
         return r;
-      } catch (e) { console.error('[ERIN-SEND] FAIL', fn, to, e?.message); throw e; }
+      } catch (e) {
+        /* لو الإرسال لشات الـLID فشل، بنرجع للرقم العادي بدل ما الرسالة تضيع */
+        if (keepLid) {
+          const alt = await resolve(jid);
+          if (alt && alt !== to) {
+            try {
+              const r2 = await orig(alt, ...rest);
+              noteSend();
+              console.log('[ERIN-SEND] keepLid fallback', fn, jid, '=>', alt, r2?.key?.id || '');
+              return r2;
+            } catch (e2) { console.error('[ERIN-SEND] FAIL', fn, alt, e2?.message); throw e2; }
+          }
+        }
+        console.error('[ERIN-SEND] FAIL', fn, to, e?.message); throw e;
+      }
     };
   }
 }, 3000);

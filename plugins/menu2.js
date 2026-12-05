@@ -90,7 +90,7 @@ const uptimeFormatted = `${String(hours).padStart(2, '0')}:${String(minutes).pad
 
     const cat = getCat(selected);
     if (!cat) {
-        await conn.sendMessage(m.chat, { text: '*❌ اختار رقم صحيح من 1 لـ 15*', contextInfo: context(m.sender, getImg(bot)) }, { quoted: global.reply_status || m });
+        await conn.sendMessage(m.chat, { text: '*❌ اختار رقم صحيح من 1 لـ 15*' }, { quoted: global.reply_status || m, keepLid: true });
         return;
     }
 
@@ -98,7 +98,7 @@ const uptimeFormatted = `${String(hours).padStart(2, '0')}:${String(minutes).pad
     const categoryCmds = cmds.filter(c => c.category === cat[2]);
     
     if (!categoryCmds.length) {
-        await conn.sendMessage(m.chat, { text: '*❌ القسم فاضي*', contextInfo: context(m.sender, getImg(bot)) }, { quoted: global.reply_status || m });
+        await conn.sendMessage(m.chat, { text: '*❌ القسم فاضي*' }, { quoted: global.reply_status || m, keepLid: true });
         return;
     }
 
@@ -114,7 +114,7 @@ ${cmdsList}
 ╭─┈─┈─┈─⟞${cat[3]}⟝─┈─┈─┈─╮
 ┃ *⌯︙Erin ~ ${bot?.config?.info?.nameBot || 'إيرن ييغر'}*
 ╰─┈─┈─┈─⟞${cat[3]}⟝─┈─┈─┈─╯
-> *رَبَّنَا اغْفِرْ لَنَا وَلِإِخْوَانِنَا*`.trim(), contextInfo: context(m.sender, getImg(bot)) }, { quoted: global.reply_status || m });
+> *رَبَّنَا اغْفِرْ لَنَا وَلِإِخْوَانِنَا*`.trim() }, { quoted: global.reply_status || m, keepLid: true });
 }
 
 handler.command = ['اوامر'];
