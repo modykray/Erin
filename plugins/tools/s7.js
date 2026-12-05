@@ -80,7 +80,7 @@ export default make('s7', 20000, async (m, { conn }) => {
     const makeOgg = async (br) => {
       try { fs.unlinkSync(ogg); } catch {}
       const r = await run(bin, ['-hide_banner', '-y', '-t', String(dur), '-i', src, '-vn', '-map', '0:a:0',
-        '-ac', '1', '-ar', '48000', '-af', 'apad', '-c:a', 'libopus', '-b:a', br, '-vbr', 'on', ogg]);
+        '-ac', '1', '-ar', '48000', '-af', `apad=whole_dur=${dur}`, '-c:a', 'libopus', '-b:a', br, '-vbr', 'on', ogg]);
       return r.code === 0 && fs.existsSync(ogg) && fs.statSync(ogg).size > 512;
     };
     let okOgg = false;
@@ -106,6 +106,14 @@ export default make('s7', 20000, async (m, { conn }) => {
       const vs = String(probe.stderr || '');
       const vc = /Video:\s*([a-z0-9]+)[^,]*/.exec(vs);
       const vr = /Video:.*?(\d{2,5})x(\d{2,5})/.exec(vs);
+      const vol = async (args) => {
+        const r = await run(bin, ['-hide_banner', ...args, '-af', 'volumedetect', '-f', 'null', '-']);
+        const m = /mean_volume:\s*(-?[\d.]+) dB/.exec(String(r.stderr || ''));
+        const x = /max_volume:\s*(-?[\d.]+) dB/.exec(String(r.stderr || ''));
+        return { mean: m ? +m[1] : null, max: x ? +x[1] : null };
+      };
+      const srcVol = await vol(['-t', String(dur), '-i', src, '-vn', '-map', '0:a:0']);
+      const outVol = await vol(['-i', ogg]);
       console.log('[S7-SRC] ' + JSON.stringify({
         group: /@g\.us$/.test(String(m.chat)), srcBytes: buf.length, realDur: real, dur,
         srcVideo: vc ? vc[1] : '', res: vr ? vr[1] + 'x' + vr[2] : '', srcAudio: hasAudio(vs),
@@ -113,6 +121,7 @@ export default make('s7', 20000, async (m, { conn }) => {
         oggBytes: audio.length, br: chosenBr,
         oggDur: om ? (+om[1] * 3600 + +om[2] * 60 + +om[3]) : 0,
         oggCodec: oc ? oc[1] : '', hz: oc ? oc[2] : '', ch: oc ? oc[3] : '',
+        srcVol, outVol,
       }));
     } catch (e) { console.error('[ERIN-ERR] s7 srclog', e?.message); }
     try {
