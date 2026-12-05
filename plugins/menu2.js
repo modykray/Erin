@@ -27,6 +27,7 @@ const getCat = n => CATEGORIES.find(c => c[0] === n);
 const MENU_IMAGE = new URL('../assets/menu-start.jpg', import.meta.url);
 let menuImageCache = null;
 const menuImage = () => (menuImageCache ??= fs.readFileSync(MENU_IMAGE));
+try { const st = fs.statSync(MENU_IMAGE); console.log('[ERIN-MENU-IMG] ok', st.size); } catch (e) { console.error('[ERIN-MENU-IMG] missing', e?.message); }
 
 const getImg = (bot) => {
     const { images } = bot.config.info;
