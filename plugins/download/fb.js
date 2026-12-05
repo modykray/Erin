@@ -1,83 +1,37 @@
-import axios from 'axios';
-import qs from 'qs';
-import cheerio from 'cheerio';
-import { sendMedia } from '../../system/ytdl.js';
+import { fetchMedia, sendFile } from '../../system/ytdl.js';
 
-const handler = async (m, { conn, text, usedPrefix, command }) => {
-  if (!text) throw `*❲ ❤️ ❳ ~ ضع رابط الفيديو بعد الأمر ~ ❲ 💙 ❳ *\n\nمثال:\n/${command} https://www.facebook.com/reel/xxxxxx`;
+/* ============================================================
+   .فيس <لينك> — ينزّل ريل أو فيديو فيسبوك ويبعته في نفس الشات
+   (فيديو حقيقي بالصوت، من غير أي لينك خارجي).
+   ============================================================ */
 
-  m.react('🌾');
+const LOG = (tag, msg) => console.log('[ERIN-FB]', tag, String(msg || '').slice(0, 200));
+const ERR = (tag, e) => console.error('[ERIN-ERR] fb', tag, String(e?.message || e || '').slice(0, 200));
 
+const fb = async (m, { text, conn }) => {
+  const url = String(text || '').trim().split(/\s+/)[0] || '';
+  if (!/^https?:\/\//i.test(url)) {
+    return m.reply('❌ حط لينك الفيسبوك جنب الأمر\nمثال: .فيس https://www.facebook.com/reel/123456');
+  }
+  if (!/(facebook\.com|fb\.watch|fb\.me)/i.test(url)) {
+    return m.reply('❌ ده مش لينك فيسبوك. هات لينك ريل أو فيديو من facebook.com');
+  }
+
+  try { m.react('⏳'); } catch {}
   try {
-    try { await sendMedia(conn, m.chat, m, text.trim(), 'video'); m.react('✅'); return; } catch (e0) { console.error('[ERIN-ERR] fb yt-dlp', e0?.message); }
-    const tokenRes = await userVerify(text);
-    const htmlRes = await ajaxSearch(text, tokenRes.k_token, tokenRes.k_exp, tokenRes.token);
-    const $ = cheerio.load(htmlRes.data);
-
-    const title = $('.detail h3').text().trim() || 'Facebook Video';
-    const duration = $('.detail p').first().text().trim() || '';
-    const thumb = $('.detail .thumbnail img').attr('src') || '';
-    const downloads = [];
-
-    $('table.table tbody tr').each((_, el) => {
-      const quality = $(el).find('.video-quality').text().trim();
-      const url = $(el).find('a.download-link-fb').attr('href');
-      if (quality && url) downloads.push({ quality, url });
-    });
-
-    if (!downloads.length) throw '❌ لا يوجد فيديو متاح للتحميل';
-
-    const caption = `> *تم بواسطة ~ ${m.pushName}*`;
-
-    await conn.sendMessage(m.chat, {
-      video: { url: downloads[0].url },
-      caption
-    }, { quoted: m });
-
+    const r = await fetchMedia(url, 'video');
+    await sendFile(conn, m.chat, m, r, 'video');
+    LOG('ok', r.title);
+    try { m.react('✅'); } catch {}
   } catch (e) {
-    console.log(e.message);
-    m.react('❌');
+    ERR('fail', e);
+    try { m.react('❌'); } catch {}
+    return m.reply('❌ مش قادر أنزّل الفيديو ده.\nاتأكد إن اللينك صح وإن الريل عام (مش خاص أو محذوف).');
   }
 };
 
-handler.usage = ["فيس"]
-handler.category = "downloads";
-handler.command = /^(فيس|فيسبوك|fb|fbdl|facebook)$/i;
-
-export default handler;
-
-async function userVerify(url) {
-  const data = qs.stringify({ url });
-  const headers = {
-    'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-    'Accept': '*/*',
-    'X-Requested-With': 'XMLHttpRequest',
-    'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64)',
-    'Referer': 'https://fdownloader.net/id'
-  };
-  const res = await axios.post('https://fdownloader.net/api/userverify', data, { headers });
-  return res.data;
-}
-
-async function ajaxSearch(query, token, exp, cftoken) {
-  const data = qs.stringify({
-    k_exp: exp,
-    k_token: token,
-    q: query,
-    lang: 'id',
-    web: 'fdownloader.net',
-    v: 'v2',
-    w: '',
-    cftoken
-  });
-
-  const headers = {
-    'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-    'Accept': '*/*',
-    'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64)',
-    'Referer': 'https://fdownloader.net/id'
-  };
-
-  const res = await axios.post('https://v3.fdownloader.net/api/ajaxSearch', data, { headers });
-  return res.data;
-}
+fb.usage = ['فيس'];
+fb.category = 'downloads';
+fb.command = ['فيس', 'فيسبوك', 'facebook', 'fb', 'fbdl'];
+fb.admin = false;
+export default fb;
