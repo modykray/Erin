@@ -133,7 +133,9 @@ const notVideo = (q) => {
   return /^(image|audio|application)\//i.test(mime);
 };
 
-export default make('s7', 60000, async (m, { conn }) => {
+export default make('s7', 60000, async (m, { conn, text }) => {
+  /* وضع تجريبي: .S7 2 يبني الملصق زي اللي واتساب نفسه بيبعته (حقل 24 + صوت mp4 + مدة أطول) */
+  const NATIVE = /^(2|b|native)$/i.test(String(text || '').trim());
   const q = m.quoted;
   if (!q) return m.reply('*رد على فيديو قصير واكتب .S7*\n_البوت يحوّله ملصق متحرك بصوته 🐦_');
   if (notVideo(q)) return m.reply('*ده مش فيديو 🐦*\nرد على فيديو قصير (لحد ٥ ثواني) واكتب .S7');
@@ -163,10 +165,11 @@ export default make('s7', 60000, async (m, { conn }) => {
     console.log('[S7-STEP] probe done', Date.now() - dlAt, 'ms');
     if (!hasAudio(probe.stderr)) return say(conn, m, 'الفيديو ده مفيهوش صوت 🙉\nالملصق الصوتي محتاج فيديو فيه صوت');
     const real = durOf(probe.stderr);
-    const dur = Math.max(1, Math.min(MAX_SEC, Math.round(real || MAX_SEC)));
+    const cap = NATIVE ? 14 : MAX_SEC;
+    const dur = Math.max(1, Math.min(cap, Math.round(real || cap)));
 
     const webp = path.join(dir, 'out.webp');
-    const ogg = path.join(dir, 'out.ogg');
+    const audPath = path.join(dir, NATIVE ? 'out.m4a' : 'out.ogg');
 
     const makeWebp = async (fps, qv) => {
       try { fs.unlinkSync(webp); } catch {}
@@ -177,7 +180,8 @@ export default make('s7', 60000, async (m, { conn }) => {
     };
     let okWebp = false;
     let chosenFps = 0, chosenQv = 0;
-    for (const [fps, qv] of [[12, 60], [10, 45], [8, 32], [6, 25]]) {
+    const profiles = NATIVE ? [[10, 50], [8, 40], [6, 28], [4, 20]] : [[12, 60], [10, 45], [8, 32], [6, 25]];
+    for (const [fps, qv] of profiles) {
       okWebp = await makeWebp(fps, qv);
       if (okWebp) { chosenFps = fps; chosenQv = qv; }
       if (okWebp && fs.statSync(webp).size <= MAX_BYTES) break;
@@ -185,29 +189,34 @@ export default make('s7', 60000, async (m, { conn }) => {
     }
     if (!okWebp) return say(conn, m, 'مش قادر أحوّل الفيديو ده لملصق 😕 جرب فيديو تاني أقصر');
 
-    const makeOgg = async (br) => {
-      try { fs.unlinkSync(ogg); } catch {}
-      const r = await run(bin, ['-hide_banner', '-y', '-t', String(dur), '-i', src, '-vn', '-map', '0:a:0',
-        '-ac', '1', '-ar', '48000', '-af', `apad=whole_dur=${dur}`, '-c:a', 'libopus', '-b:a', br, '-vbr', 'on', ogg]);
-      return r.code === 0 && fs.existsSync(ogg) && fs.statSync(ogg).size > 512;
+    const makeAudio = async (br) => {
+      try { fs.unlinkSync(audPath); } catch {}
+      const args = NATIVE
+        ? ['-hide_banner', '-y', '-t', String(dur), '-i', src, '-vn', '-map', '0:a:0',
+          '-ac', '1', '-ar', '44100', '-af', `apad=whole_dur=${dur}`, '-c:a', 'aac', '-b:a', br,
+          '-movflags', '+faststart', audPath]
+        : ['-hide_banner', '-y', '-t', String(dur), '-i', src, '-vn', '-map', '0:a:0',
+          '-ac', '1', '-ar', '48000', '-af', `apad=whole_dur=${dur}`, '-c:a', 'libopus', '-b:a', br, '-vbr', 'on', audPath];
+      const r = await run(bin, args);
+      return r.code === 0 && fs.existsSync(audPath) && fs.statSync(audPath).size > 512;
     };
     let okOgg = false;
     let chosenBr = '';
-    for (const br of ['48k', '32k', '24k']) {
-      okOgg = await makeOgg(br);
+    for (const br of (NATIVE ? ['64k', '48k', '32k'] : ['48k', '32k', '24k'])) {
+      okOgg = await makeAudio(br);
       if (okOgg) chosenBr = br;
-      if (okOgg && fs.statSync(ogg).size <= MAX_BYTES) break;
+      if (okOgg && fs.statSync(audPath).size <= MAX_BYTES) break;
       okOgg = false;
     }
     if (!okOgg) return say(conn, m, 'مش قادر أطلع الصوت من الفيديو ده 😕 جرب فيديو تاني');
     console.log('[S7-STEP] media ready', Date.now() - dlAt, 'ms');
 
     const sticker = fs.readFileSync(webp);
-    const audio = fs.readFileSync(ogg);
+    const audio = fs.readFileSync(audPath);
     let oggSeconds = dur;
     /* تشخيص مؤقت: خصائص الفيديو الأصلي والميديا اللي بنيناها */
     try {
-      const op = await run(bin, ['-hide_banner', '-i', ogg]);
+      const op = await run(bin, ['-hide_banner', '-i', audPath]);
       const os_ = String(op.stderr || '');
       const om = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(os_);
       if (om) { const _d = +om[1] * 3600 + +om[2] * 60 + +om[3]; if (_d > 0.2) oggSeconds = Math.max(1, Math.round(_d)); }
@@ -221,11 +230,11 @@ export default make('s7', 60000, async (m, { conn }) => {
         const x = /max_volume:\s*(-?[\d.]+) dB/.exec(String(r.stderr || ''));
         return { mean: m ? +m[1] : null, max: x ? +x[1] : null };
       };
-      const outVol = await vol(['-i', ogg]);
+      const outVol = await vol(['-i', audPath]);
       const srcVol = await vol(['-t', '1', '-i', src, '-vn', '-map', '0:a:0']);
       const oi = oggInfo(audio);
       logChunks('[S7-SRC]', {
-        group: /@g\.us$/.test(String(m.chat)), srcBytes: buf.length, realDur: real, dur,
+        native: NATIVE, group: /@g\.us$/.test(String(m.chat)), srcBytes: buf.length, realDur: real, dur,
         srcVideo: vc ? vc[1] : '', res: vr ? vr[1] + 'x' + vr[2] : '', srcAudio: hasAudio(vs),
         webpBytes: sticker.length, fps: chosenFps, qv: chosenQv,
         oggBytes: audio.length, br: chosenBr,
@@ -238,7 +247,7 @@ export default make('s7', 60000, async (m, { conn }) => {
     try {
       const wi = webpInfo(sticker);
       const op2 = oggPages(audio);
-      const dec = await decodeCheck(bin, ogg);
+      const dec = await decodeCheck(bin, audPath);
       const sa = /Audio:\s*([a-z0-9]+)[^,]*,\s*(\d+) Hz,\s*([a-z]+)/i.exec(String(probe.stderr || ''));
       logChunks('[S7-DEC]', {
         srcAudio: sa ? `${sa[1]}/${sa[2]}/${sa[3]}` : '',
@@ -248,7 +257,10 @@ export default make('s7', 60000, async (m, { conn }) => {
       });
     } catch (e) { console.error('[ERIN-ERR] s7 dec', e?.message); }
     try {
-      await sendSoundSticker(conn, m.chat, { sticker, audio, durationMs: oggSeconds * 1000, quoted: m });
+      await sendSoundSticker(conn, m.chat, {
+        sticker, audio, durationMs: oggSeconds * 1000, quoted: m,
+        native: NATIVE, audioMime: NATIVE ? 'audio/mp4' : 'audio/ogg; codecs=opus',
+      });
       try { await m.react('🔊'); } catch {}
     } catch (e) {
       console.error('[ERIN-ERR] s7 send', e?.message);
