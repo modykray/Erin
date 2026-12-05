@@ -34,7 +34,7 @@ const notVideo = (q) => {
   return /^(image|audio|application)\//i.test(mime);
 };
 
-export default make('s7', 20000, async (m, { conn }) => {
+export default make('s7', 60000, async (m, { conn }) => {
   const q = m.quoted;
   if (!q) return m.reply('*رد على فيديو قصير واكتب .S7*\n_البوت يحوّله ملصق متحرك بصوته 🐦_');
   if (notVideo(q)) return m.reply('*ده مش فيديو 🐦*\nرد على فيديو قصير (لحد ٥ ثواني) واكتب .S7');
@@ -112,7 +112,6 @@ export default make('s7', 20000, async (m, { conn }) => {
         const x = /max_volume:\s*(-?[\d.]+) dB/.exec(String(r.stderr || ''));
         return { mean: m ? +m[1] : null, max: x ? +x[1] : null };
       };
-      const srcVol = await vol(['-t', String(dur), '-i', src, '-vn', '-map', '0:a:0']);
       const outVol = await vol(['-i', ogg]);
       console.log('[S7-SRC] ' + JSON.stringify({
         group: /@g\.us$/.test(String(m.chat)), srcBytes: buf.length, realDur: real, dur,
@@ -121,7 +120,7 @@ export default make('s7', 20000, async (m, { conn }) => {
         oggBytes: audio.length, br: chosenBr,
         oggDur: om ? (+om[1] * 3600 + +om[2] * 60 + +om[3]) : 0,
         oggCodec: oc ? oc[1] : '', hz: oc ? oc[2] : '', ch: oc ? oc[3] : '',
-        srcVol, outVol,
+        outVol,
       }));
     } catch (e) { console.error('[ERIN-ERR] s7 srclog', e?.message); }
     try {
