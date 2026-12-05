@@ -495,7 +495,7 @@ const powerTimer = setInterval(() => {
   /* كل هوك بيتلفلف عشان نعرف مين اللي بيسقط الرسالة */
   const wrapped = cs.beforeHandlers.map((fn, i) => async (m, a) => {
     let r;
-    try { r = await fn(m, a); } catch (e) { console.error('[ERIN-ERR] hook#' + i, e?.message); throw e; }
+    try { r = await fn(m, a); } catch (e) { console.error('[ERIN-ERR] hook#' + i, e?.message, String(fn).replace(/\s+/g, ' ').slice(0, 160)); throw e; }
     if (r === true) { noteDrop(fn.name || 'anon'); console.log('[ERIN-HOOK] dropped by hook#' + i, fn.name || 'anon', m.sender, JSON.stringify((m.body || '').slice(0, 30))); }
     return r;
   });
