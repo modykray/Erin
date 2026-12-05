@@ -1,10 +1,14 @@
+import { publicBase } from '../../lib/web.js';
+
+/* صورة الشخصية من السيرفر بتاعنا بدل لينك خارجي بيموت */
+const IMG = publicBase() + '/media/eren/2.jpg';
 import { Scrapy } from "meowsab";
 
 const handler = async (m, { conn, text, bot }) => {
   if (!text) return m.reply("⚔️ ~ حط نص جنب الأمر ~ 🎀");
 
   const loadingMsg = await conn.sendMessage(m.chat, {
-    contextInfo: context(m.sender, "https://qu.ax/x/heoyu.jpg"),
+    contextInfo: context(m.sender, IMG),
     text: "```⏳ جـاري تـجـهـيـز الـرد يـا إيـريـن,...```"
   }, { quoted: m});
 
@@ -21,7 +25,7 @@ ${text}
   await conn.sendMessage(m.chat, {
     text: res.answer,
     edit: loadingMsg.key,
-    contextInfo: context(m.sender, "https://qu.ax/x/heoyu.jpg")
+    contextInfo: context(m.sender, IMG)
   });
 };
 
