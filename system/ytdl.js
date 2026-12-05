@@ -18,11 +18,13 @@ const cookieFile = () => {
   for (const c of COOKIE_PATHS()) {
     try { const st = fs.statSync(c); if (st.isFile() && st.size > 32) { p = c; break; } } catch {}
   }
-  if (p !== ckMemo.p) console.log('[ERIN-YT] cookies', p ? 'on ' + p : 'off');
+  if (p !== ckMemo.p || !ckMemo.at) console.log('[ERIN-YT] cookies', p ? 'on ' + p : 'off');
   ckMemo = { at: Date.now(), p };
   return p;
 };
 export const cookieArgs = () => { const p = cookieFile(); return p ? ['--cookies', p] : []; };
+/* سطر واحد وقت التشغيل يوضح الحالة: on <المسار> أو off */
+try { cookieFile(); } catch {}
 
 const run = (bin, args, opts = {}) => new Promise((res, rej) => {
   execFile(bin, args, { maxBuffer: 20 * 1024 * 1024, timeout: 180000, ...opts }, (err, stdout, stderr) => {
