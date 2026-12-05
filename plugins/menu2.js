@@ -1,3 +1,4 @@
+import fs from 'fs';
 const CATEGORIES = [
     [1, 'التـحـمـيـل', 'downloads', '📂'],
     [2, 'الـمـجـمـوعـات', 'group', '🐞'],
@@ -21,6 +22,11 @@ const CATEGORIES = [
 ];
 
 const getCat = n => CATEGORIES.find(c => c[0] === n);
+
+/* صورة رسالة البداية — من assets/menu-start.jpg */
+const MENU_IMAGE = new URL('../assets/menu-start.jpg', import.meta.url);
+let menuImageCache = null;
+const menuImage = () => (menuImageCache ??= fs.readFileSync(MENU_IMAGE));
 
 const getImg = (bot) => {
     const { images } = bot.config.info;
@@ -69,7 +75,7 @@ const uptimeFormatted = `${String(hours).padStart(2, '0')}:${String(minutes).pad
 > *_اختار قسم من القائمة عشان يبعتلك اوامر القسم_*`;
         
         await conn.sendButtonNormal(m.chat, {
-            media: { url: "https://i.pinimg.com/originals/e2/21/20/e221203f319df949ee65585a657501a2.jpg" },
+            media: menuImage(),
             mediaType: 'image',
             caption: menuText,
             buttons: [{
