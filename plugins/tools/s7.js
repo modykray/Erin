@@ -42,6 +42,77 @@ const oggInfo = (buf) => {
   return { pages, packets, preSkip, lastGranule, sec: lastGranule ? +(lastGranule / 48000).toFixed(3) : 0 };
 };
 
+/* تشخيص أعمق: جدول صفحات الـogg (EOS/تسلسل/جرانول) + فك ترميز الصوت للتحقق منه */
+const readU24 = (buf, off) => buf[off] | (buf[off + 1] << 8) | (buf[off + 2] << 16);
+
+const oggPages = (buf) => {
+  const pages = [];
+  let off = 0;
+  while (off + 27 <= buf.length && buf.toString('ascii', off, off + 4) === 'OggS') {
+    const flags = buf[off + 5];
+    const segs = buf[off + 26];
+    if (off + 27 + segs > buf.length) break;
+    let bodyLen = 0;
+    for (let i = 0; i < segs; i++) bodyLen += buf[off + 27 + i];
+    pages.push({
+      flags, eos: !!(flags & 4), bos: !!(flags & 2), cont: !!(flags & 1),
+      seq: buf.readUInt32LE(off + 18), granule: Number(buf.readBigUInt64LE(off + 6)), bodyLen,
+    });
+    off += 27 + segs + bodyLen;
+  }
+  const last = pages[pages.length - 1] || null;
+  return {
+    count: pages.length,
+    eos: !!(last && last.eos),
+    seqOk: pages.every((pg, i) => pg.seq === i),
+    lastGranule: last ? last.granule : 0,
+    lastBody: last ? last.bodyLen : 0,
+    tail: pages.slice(-2).map((pg) => `${pg.seq}:${pg.flags}:${pg.granule}:${pg.bodyLen}`),
+  };
+};
+
+/* خصائص الملصق نفسه: عدد الفريمات ومدة الأنيميشن من الـANMF */
+const webpInfo = (buf) => {
+  const out = { bytes: buf.length, frames: 0, animMs: 0, canvas: '', flags: 0, chunks: {} };
+  let off = 12;
+  while (off + 8 <= buf.length) {
+    const fourcc = buf.toString('ascii', off, off + 4);
+    const size = buf.readUInt32LE(off + 4);
+    if (off + 8 + size > buf.length) break;
+    out.chunks[fourcc] = (out.chunks[fourcc] || 0) + 1;
+    if (fourcc === 'VP8X' && size >= 10) {
+      out.flags = buf[off + 8];
+      out.canvas = `${readU24(buf, off + 8 + 4) + 1}x${readU24(buf, off + 8 + 7) + 1}`;
+    }
+    if (fourcc === 'ANMF' && size >= 16) { out.frames++; out.animMs += readU24(buf, off + 8 + 12); }
+    off += 8 + size + (size & 1);
+  }
+  out.animated = !!(out.flags & 0x02);
+  return out;
+};
+
+/* فك ترميز الصوت اللي هنبعته فعلاً: لازم يطلع صوت، مش أخطاء */
+const decodeCheck = (bin, file) => new Promise((res) => {
+  execFile(bin, ['-v', 'error', '-i', file, '-f', 's16le', '-ac', '1', '-ar', '48000', '-'],
+    { maxBuffer: 64 * 1024 * 1024, timeout: 60000, encoding: 'buffer' }, (err, so, se) => {
+      const pcm = Buffer.isBuffer(so) ? so : Buffer.alloc(0);
+      let peak = 0, nonzero = 0;
+      for (let i = 0; i + 1 < pcm.length; i += 2) {
+        const v = Math.abs(pcm.readInt16LE(i));
+        if (v > peak) peak = v;
+        if (v > 32) nonzero++;
+      }
+      const samples = Math.floor(pcm.length / 2);
+      res({
+        ok: !err && samples > 0,
+        err: String(se || '').replace(/\s+/g, ' ').trim().slice(0, 180),
+        samples, sec: +(samples / 48000).toFixed(3),
+        peakDb: peak ? +(20 * Math.log10(peak / 32768)).toFixed(1) : null,
+        nonzeroPct: samples ? +((nonzero / samples) * 100).toFixed(1) : 0,
+      });
+    });
+});
+
 const durOf = (txt) => {
   const m = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(txt || '');
   return m ? (+m[1] * 3600 + +m[2] * 60 + +m[3]) : 0;
@@ -146,6 +217,19 @@ export default make('s7', 60000, async (m, { conn }) => {
         outVol, srcVol, ogg: oi,
       });
     } catch (e) { console.error('[ERIN-ERR] s7 srclog', e?.message); }
+    /* تشخيص: نتحقق من الصوت والملصق اللي هنبعته بالظبط قبل الإرسال */
+    try {
+      const wi = webpInfo(sticker);
+      const op2 = oggPages(audio);
+      const dec = await decodeCheck(bin, ogg);
+      const sa = /Audio:\s*([a-z0-9]+)[^,]*,\s*(\d+) Hz,\s*([a-z]+)/i.exec(String(probe.stderr || ''));
+      logChunks('[S7-DEC]', {
+        srcAudio: sa ? `${sa[1]}/${sa[2]}/${sa[3]}` : '',
+        webp: { frames: wi.frames, animated: wi.animated, flags: wi.flags, canvas: wi.canvas, animMs: wi.animMs },
+        oggPages: op2, dec,
+        msgSeconds: oggSeconds,
+      });
+    } catch (e) { console.error('[ERIN-ERR] s7 dec', e?.message); }
     try {
       await sendSoundSticker(conn, m.chat, { sticker, audio, durationMs: oggSeconds * 1000, quoted: m });
       try { await m.react('🔊'); } catch {}
