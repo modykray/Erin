@@ -7,6 +7,23 @@ const DIRS = ['/data', '/tmp'];
 const BIN_URL = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux';
 let binPromise = null;
 
+/* ===== كوكيز يوتيوب (اختياري) =====
+   مسار ملف netscape من ERIN_YT_COOKIES_FILE، أو مسار افتراضي لو الملف موجود.
+   مفيش ملف = نفس السلوك القديم بالظبط. */
+const COOKIE_PATHS = () => [process.env.ERIN_YT_COOKIES_FILE, '/data/erin_yt_cookies.txt', '/tmp/erin_yt_cookies.txt'].filter(Boolean);
+let ckMemo = { at: 0, p: '' };
+const cookieFile = () => {
+  if (Date.now() - ckMemo.at < 60e3) return ckMemo.p;
+  let p = '';
+  for (const c of COOKIE_PATHS()) {
+    try { const st = fs.statSync(c); if (st.isFile() && st.size > 32) { p = c; break; } } catch {}
+  }
+  if (p !== ckMemo.p) console.log('[ERIN-YT] cookies', p ? 'on ' + p : 'off');
+  ckMemo = { at: Date.now(), p };
+  return p;
+};
+export const cookieArgs = () => { const p = cookieFile(); return p ? ['--cookies', p] : []; };
+
 const run = (bin, args, opts = {}) => new Promise((res, rej) => {
   execFile(bin, args, { maxBuffer: 20 * 1024 * 1024, timeout: 180000, ...opts }, (err, stdout, stderr) => {
     if (err) { const e = new Error((stderr || err.message || '').toString().split('\n').filter(Boolean).slice(-2).join(' ').slice(0, 300)); return rej(e); }
@@ -134,6 +151,8 @@ export const fetchMedia = async (url, kind) => {
     '--socket-timeout', '20', '--retries', '2', '--fragment-retries', '2',
     '-f', fmt, '-o', out, '--print', 'after_move:%(title)s\t%(filepath)s\t%(thumbnail)s', url];
   const tries = /youtu/i.test(url) ? [[], ['--extractor-args', 'youtube:player_client=tv,web_safari'], ['--extractor-args', 'youtube:player_client=android_vr,mweb']] : [[]];
+  /* لو فيه ملف كوكيز بنستخدمه في كل المحاولات، ولو يوتيوب رفض الملف بنكمل من غيره */
+  let ck = cookieArgs();
   const perTry = kind === 'audio' ? 45000 : 75000;
   const deadline = Date.now() + 150000;
   const hardStop = /DRM protected|Video unavailable|Private video|HTTP Error 404|is not available/i;
@@ -141,10 +160,11 @@ export const fetchMedia = async (url, kind) => {
   for (const extra of tries) {
     const left = deadline - Date.now();
     if (left < 5000) { lastErr = lastErr || new Error('timeout'); break; }
-    try { stdout = await run(bin, [...extra, ...args], { timeout: Math.min(perTry, left) }); lastErr = null; break; }
+    try { stdout = await run(bin, [...ck, ...extra, ...args], { timeout: Math.min(perTry, left) }); lastErr = null; break; }
     catch (e) {
       lastErr = e;
       console.error('[ERIN-ERR] yt-dlp try', e.message.slice(0, 160));
+      if (ck.length && /cookie/i.test(e.message)) { ck = []; console.log('[ERIN-YT] cookies rejected, retrying without'); continue; }
       if (!/youtu/i.test(url) && hardStop.test(e.message)) break;
     }
   }
