@@ -1,5 +1,5 @@
 import { resolveTarget, sameId } from "../../lib/target.js";
-import { displayMember } from "../../lib/member.js";
+import { displayMember, mentionTag } from "../../lib/member.js";
 
 let control = async (m, { command, text, conn, bot }) => {
     try {
@@ -8,8 +8,8 @@ let control = async (m, { command, text, conn, bot }) => {
         const target = t ? (t.pn || t.raw) : (text ? String(text).replace(/\D/g, "") + "@s.whatsapp.net" : null);
         /* العرض: رقم حقيقي لو معروف، وإلا اسم الشخص بدل رقم الـ LID */
         const who = t
-            ? displayMember({ chat: m.chat, raw: t.raw, pn: t.pn, lid: t.lid })
-            : displayMember({ chat: m.chat, raw: target || "" });
+            ? await mentionTag(conn, m, { raw: t.raw, pn: t.pn })
+            : await mentionTag(conn, m, { raw: target || "" });
 
         if (command === "ضيف") {
             if (!target) return m.reply("❌ فين الرقم؟");

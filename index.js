@@ -15,7 +15,7 @@ import { Client } from 'meowsab';
 import { group, access } from "./system/control.js";
 import UltraDB from "./system/UltraDB.js";
 import sub from './sub.js';
-import { mentionMap, displayMember } from './lib/member.js';
+import { mentionMap, displayMember, mentionTag } from './lib/member.js';
 import { handleNotOk } from './lib/notok.js';
 import { record as activityRecord } from './lib/activity.js';
 import { isLost } from './lib/lost.js';
@@ -401,7 +401,7 @@ const handleKashf = async (sock, wm) => {
   const revoker = wm.key.participant || wm.key.remoteJid || '';
   const orig = kashfCache(chat).get(pm.key.id);
   const num = numOf(revoker);
-  const who = displayMember({ chat, raw: revoker });
+  const who = await mentionTag(sock, { chat }, { raw: revoker });
   if (!orig) {
     await sock.sendMessage(chat, { text: `🗑️ ${who.text} مسح رسالة (مش عندي محتواها)`, mentions: who.mentions });
     console.log('[ERIN-KASHF] revoke without cache', chat.slice(-8), num);
@@ -944,8 +944,8 @@ const greetTimer = setInterval(() => {
       greetLast.set(chat, { t: now, v: prev.v });
       const first = people[0];
       const tagNum = numOf(first.phoneNumber || first.id);
-      const mentions = people.map(p => p.id);
-      const firstWho = displayMember({ chat, raw: first.id, pn: first.phoneNumber });
+      const firstWho = await mentionTag(sock, { chat }, { raw: first.id, pn: first.phoneNumber });
+      const mentions = [...new Set([...(firstWho.mentions || []), ...people.map(p => p.id)])];
       const tag = people.length > 1 ? `${firstWho.text} وباقي الشلة` : firstWho.text;
       if (ev.action === 'add') {
         const txt = WELCOME_TEXTS[Math.floor(Math.random() * WELCOME_TEXTS.length)];

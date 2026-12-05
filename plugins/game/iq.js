@@ -129,7 +129,8 @@ const ai = async (system, user, json, maxTokens) => {
     if (g?.text) return g.text;
   } catch (e) { console.log('[ERIN-IQ] gemini failed:', e?.message); }
   const key = process.env.OPENAI_API_KEY;
-  if (key && Date.now() >= openaiBadUntil) {
+  /* OpenAI بفلوس: مش بنستخدمه غير لو صاحب البوت فعّله بكلمة منه */
+  if (key && process.env.ERIN_ALLOW_PAID_AI === '1' && Date.now() >= openaiBadUntil) {
     try {
       const r = await fetch('https://api.openai.com/v1/chat/completions', {
         method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
