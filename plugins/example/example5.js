@@ -1,7 +1,18 @@
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+/* الفيديو بقى جوّه الريبو وبيتبعت مع الرسالة نفسها — مفيش لينك ممكن ينتهي */
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+export const TEST5_VIDEO = path.join(HERE, '..', '..', 'assets', 'test5.mp4');
+
 const example = async (m, { conn }) => {
+  let media = null;
+  try { media = fs.readFileSync(TEST5_VIDEO); } catch (e) { console.error('[ERIN-ERR] test5 media', e?.message); }
+  if (!media) return m.reply('فيديو تست5 مش موجود في السيرفر');
 
 return await conn.sendButtonNormal(m.chat, {
-  media: { url: 'https://qu.ax/x/6GwxA.mp4' },
+  media,
   mediaType: 'video', // or image
   caption: `hi, @${m.sender.split("@")[0]}`,
   buttons: [
@@ -49,3 +60,7 @@ example.usage = ["تست5"]
 example.category = "example";
 example.command = ["تست5"]
 export default example;
+
+/* تأكيد عند الإقلاع إن الفيديو موجود فعلاً في الصورة اللي شغالة */
+try { console.log('[ERIN-TEST5] media', fs.statSync(TEST5_VIDEO).size, 'bytes'); }
+catch (e) { console.log('[ERIN-TEST5] MISSING', e?.message); }
