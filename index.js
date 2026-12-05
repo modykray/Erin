@@ -813,13 +813,11 @@ const WELCOME_TEXTS = [
   'منور يا نجم ⭐ الجروب كان ناقصه وشك',
   'يا هلا بيك 🐦 ادخل قول رأيك، إحنا بنهزر وبس',
 ];
+/* لو العضو مش عنده صورة بروفايل، الترحيب بيستخدم الصورة دي بس */
 const WELCOME_IMGS = [];
 try {
-  const wdir = new URL('./assets/eren/', import.meta.url);
-  for (const f of fs.readdirSync(wdir).filter((x) => /\.(jpe?g|png|webp)$/i.test(x)).sort()) {
-    try { WELCOME_IMGS.push(fs.readFileSync(new URL('./assets/eren/' + f, import.meta.url))); } catch (e) {}
-  }
-} catch (e) { console.error('[ERIN-ERR] welcome images', e?.message); }
+  WELCOME_IMGS.push(fs.readFileSync(new URL('./assets/erin-bot.jpg', import.meta.url)));
+} catch (e) { console.error('[ERIN-ERR] welcome image', e?.message); }
 const WSTATE_PATH = '/data/eren_welcome.json';
 const WSTATE = (() => { try { return JSON.parse(fs.readFileSync(WSTATE_PATH, 'utf8')); } catch { return { lastImg: -1 }; } })();
 const pickWelcomeImg = () => {

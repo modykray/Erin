@@ -23,8 +23,8 @@ const CATEGORIES = [
 
 const getCat = n => CATEGORIES.find(c => c[0] === n);
 
-/* صورة رسالة البداية — من assets/menu-start.jpg */
-const MENU_IMAGE = new URL('../assets/menu-start.jpg', import.meta.url);
+/* صورة رسالة البداية — من assets/erin-bot.jpg (نفس الصورة اللي بيستخدمها الترحيب) */
+const MENU_IMAGE = new URL('../assets/erin-bot.jpg', import.meta.url);
 let menuImageCache = null;
 const menuImage = () => (menuImageCache ??= fs.readFileSync(MENU_IMAGE));
 try { const st = fs.statSync(MENU_IMAGE); console.log('[ERIN-MENU-IMG] ok', st.size); } catch (e) { console.error('[ERIN-MENU-IMG] missing', e?.message); }
