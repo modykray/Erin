@@ -80,7 +80,7 @@ export default make('s7', 20000, async (m, { conn }) => {
     const makeOgg = async (br) => {
       try { fs.unlinkSync(ogg); } catch {}
       const r = await run(bin, ['-hide_banner', '-y', '-t', String(dur), '-i', src, '-vn', '-map', '0:a:0',
-        '-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', br, '-vbr', 'on', ogg]);
+        '-ac', '1', '-ar', '48000', '-af', 'apad', '-c:a', 'libopus', '-b:a', br, '-vbr', 'on', ogg]);
       return r.code === 0 && fs.existsSync(ogg) && fs.statSync(ogg).size > 512;
     };
     let okOgg = false;
@@ -95,11 +95,13 @@ export default make('s7', 20000, async (m, { conn }) => {
 
     const sticker = fs.readFileSync(webp);
     const audio = fs.readFileSync(ogg);
+    let oggSeconds = dur;
     /* تشخيص مؤقت: خصائص الفيديو الأصلي والميديا اللي بنيناها */
     try {
       const op = await run(bin, ['-hide_banner', '-i', ogg]);
       const os_ = String(op.stderr || '');
       const om = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(os_);
+      if (om) { const _d = +om[1] * 3600 + +om[2] * 60 + +om[3]; if (_d > 0.2) oggSeconds = Math.max(1, Math.round(_d)); }
       const oc = /Audio:\s*([a-z0-9]+)[^,]*,\s*(\d+) Hz,\s*([a-z]+)/i.exec(os_);
       const vs = String(probe.stderr || '');
       const vc = /Video:\s*([a-z0-9]+)[^,]*/.exec(vs);
@@ -114,7 +116,7 @@ export default make('s7', 20000, async (m, { conn }) => {
       }));
     } catch (e) { console.error('[ERIN-ERR] s7 srclog', e?.message); }
     try {
-      await sendSoundSticker(conn, m.chat, { sticker, audio, durationMs: dur * 1000, quoted: m });
+      await sendSoundSticker(conn, m.chat, { sticker, audio, durationMs: oggSeconds * 1000, quoted: m });
       try { await m.react('🔊'); } catch {}
     } catch (e) {
       console.error('[ERIN-ERR] s7 send', e?.message);
