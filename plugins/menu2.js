@@ -104,17 +104,7 @@ const uptimeFormatted = `${String(hours).padStart(2, '0')}:${String(minutes).pad
 
     const cmdsList = categoryCmds.map(c => `${cat[3]} /${c.usage?.join(`\n${cat[3]} /`)}`).join('\n');
 
-    await conn.sendMessage(m.chat, { text: `
-╭─┈─┈─┈─⟞${cat[3]}⟝─┈─┈─┈─╮
-┃ *⌯︙ قـسـم ${cat[1]} ${cat[3]}*
-╰─┈─┈─┈─⟞${cat[3]}⟝─┈─┈─┈─╯
-
-${cmdsList}
-
-╭─┈─┈─┈─⟞${cat[3]}⟝─┈─┈─┈─╮
-┃ *⌯︙Erin ~ ${bot?.config?.info?.nameBot || 'إيرن ييغر'}*
-╰─┈─┈─┈─⟞${cat[3]}⟝─┈─┈─┈─╯
-> *رَبَّنَا اغْفِرْ لَنَا وَلِإِخْوَانِنَا*`.trim() }, { quoted: global.reply_status || m, keepLid: true });
+    await conn.sendMessage(m.chat, { text: cmdsList }, { quoted: global.reply_status || m, keepLid: true });
 }
 
 handler.command = ['اوامر'];
