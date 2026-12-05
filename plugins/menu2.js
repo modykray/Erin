@@ -99,7 +99,7 @@ const uptimeFormatted = `${String(hours).padStart(2, '0')}:${String(minutes).pad
                 ],
                 quoted: global.reply_status || m,
             };
-            for (const variant of ['plain', 'viewonce']) {
+            for (const variant of ['docwrap', 'plain']) {
                 try {
                     await sendInteractive(conn, m.chat, { ...btnArgs, variant });
                     console.log('[ERIN-MENU] buttons sent', variant);
