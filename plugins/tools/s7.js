@@ -135,10 +135,10 @@ const notVideo = (q) => {
 
 export default make('s7', 60000, async (m, { conn, text }) => {
   /* وضع تجريبي: .S7 2 يبني الملصق زي اللي واتساب نفسه بيبعته (حقل 24 + صوت mp4 + مدة أطول) */
-  const NATIVE = /^(2|b|native)$/i.test(String(text || '').trim());
+  const NATIVE = !/^(old|1)$/i.test(String(text || '').trim());
   const q = m.quoted;
   if (!q) return m.reply('*رد على فيديو قصير واكتب .S7*\n_البوت يحوّله ملصق متحرك بصوته 🐦_');
-  if (notVideo(q)) return m.reply('*ده مش فيديو 🐦*\nرد على فيديو قصير (لحد ٥ ثواني) واكتب .S7');
+  if (notVideo(q)) return m.reply('*ده مش فيديو 🐦*\nرد على فيديو واكتب .S7');
 
   let src = '';
   let dir = '';
