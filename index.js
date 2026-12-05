@@ -9,7 +9,6 @@ import { startDhikr } from './system/dhikr.js';
 import { guardSession } from './lib/session_guard.js';
 import { startWatchdog } from './lib/watchdog.js';
 import "./lib/ludo_web.js";
-import "./lib/s7dm.js";
 import { Client } from 'meowsab';
 import { group, access } from "./system/control.js";
 import UltraDB from "./system/UltraDB.js";
