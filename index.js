@@ -694,6 +694,33 @@ try {
   });
 } catch (e) { console.error('[ERIN-ERR] aitest route', e?.message); }
 
+/* ===== /ip: IP الخروج بتاع السيرفر زي ما IntelBase شايفه (تشخيص) ===== */
+try {
+  global.webRoutes.push({
+    prefix: '/ip',
+    handler: async (req, res) => {
+      const out = { seen: [], ipify: null };
+      for (let i = 0; i < 3; i++) {
+        const t0 = Date.now();
+        try {
+          const r = await fetch('https://api.intelbase.is/account/ip', { signal: AbortSignal.timeout(12000) });
+          const d = await r.json().catch(() => null);
+          out.seen.push({ status: r.status, ip: (d && d.ip) || null, ms: Date.now() - t0 });
+        } catch (e) {
+          out.seen.push({ error: String(e?.name || '') + ': ' + String(e?.message || '').slice(0, 80), ms: Date.now() - t0 });
+        }
+      }
+      try {
+        const r = await fetch('https://api64.ipify.org?format=json', { signal: AbortSignal.timeout(12000) });
+        const d = await r.json().catch(() => null);
+        out.ipify = (d && d.ip) || null;
+      } catch (e) { out.ipify = 'error: ' + String(e?.message || '').slice(0, 80); }
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify(out));
+    }
+  });
+} catch (e) { console.error('[ERIN-ERR] ip route', e?.message); }
+
 /* ===== /bans: who is currently blocked from talking to the bot ===== */
 try {
   global.webRoutes.push({
