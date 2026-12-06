@@ -138,8 +138,8 @@ const sendNumbers = async (conn, m, chat) => {
     if (e && e.code === adapter.NOT_READY) {
       return conn.sendMessage(m.chat, { text: NOT_READY_TEXT }, { quoted: m });
     }
-    ERR('fetch', e);
-    return conn.sendMessage(m.chat, { text: '❌ مش قادر أجيب أرقام دلوقتي. جرّب تاني بعد شوية.' }, { quoted: m });
+    LOG('fetch-fail', (e && (e.detail || e.message)) || e);
+    return conn.sendMessage(m.chat, { text: '⏳ المصدر مردش في الوقت. جرّب تاني بعد لحظة.' }, { quoted: m });
   }
   if (!res || !res.numbers || !res.numbers.length) {
     return conn.sendMessage(m.chat, { text: '⚠️ مفيش أرقام متاحة للدولة دي دلوقتي. جرّب دولة تانية.' }, { quoted: m });
