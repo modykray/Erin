@@ -50,6 +50,23 @@ const ctyLabel = (id, st) => {
 
 const btn = (text, id) => ({ name: 'quick_reply', params: { display_text: text, id } });
 
+/* sendButtonNormal في المكتبة بيرفض أي كارت من غير media + mediaType
+   (zod بيرمي invalid_type: expected string, received undefined)، وده اللي
+   كان بيخلّي .رقم يقع فورًا في الخاص وفي الجروب. بنبعت صورة مع الكارت،
+   ولو الصورة وقعت بنبعت بكسل واحد مضمون عشان الأمر يفضل شغال. */
+const MENU_IMG = 'https://i.pinimg.com/originals/11/26/97/11269786cdb625c60213212aa66273a9.png';
+const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+const who = (m) => (m && typeof m.sender === 'string' && m.sender ? [m.sender] : []);
+const card = async (conn, m, payload) => {
+  const base = { ...payload, mentions: who(m) };
+  try {
+    return await conn.sendButtonNormal(m.chat, { ...base, media: MENU_IMG, mediaType: 'image' }, m);
+  } catch (e) {
+    ERR('card-media', e);
+    return conn.sendButtonNormal(m.chat, { ...base, media: PIXEL, mediaType: 'image' }, m);
+  }
+};
+
 /* ===== قائمة الخدمات ===== */
 const sendServices = async (conn, m, chat) => {
   const list = await adapter.listServices();
@@ -57,12 +74,11 @@ const sendServices = async (conn, m, chat) => {
   const lines = list.map((s, i) => `${i + 1}) ${s.label}`);
   const body = ['📱 *اختار الخدمة*', '', lines.join('\n'), '', '> دوس على الزرار تحت أو اكتب رقم الخدمة'].join('\n');
   const buttons = list.slice(0, 6).map((s, i) => btn(s.label, `.رقم_خ س ${i + 1}`));
-  return conn.sendButtonNormal(m.chat, {
+  return card(conn, m, {
     caption: body,
-    footerText: adapter.isReady() ? 'الأرقام بتيجي من المصدر المتوصل' : 'المصدر لسه مش متوصل',
+    footer: adapter.isReady() ? 'الأرقام بتيجي من المصدر المتوصل' : 'المصدر لسه مش متوصل',
     buttons,
-    mentions: [m.sender],
-  }, m);
+  });
 };
 
 /* ===== قائمة الدول ===== */
@@ -74,12 +90,11 @@ const sendCountries = async (conn, m, chat, serviceId) => {
   const body = [`📱 *${svcLabel(serviceId, st)}*`, '', '🌍 *اختار الدولة*', '', lines.join('\n'), '', '> دوس على الزرار أو اكتب رقم الدولة'].join('\n');
   const buttons = list.slice(0, 6).map((c, i) => btn(c.label.slice(0, 24), `.رقم_خ د ${i + 1}`));
   buttons.push(btn('⬅️ الخدمات', '.رقم_خ ر'));
-  return conn.sendButtonNormal(m.chat, {
+  return card(conn, m, {
     caption: body,
-    footerText: 'الدول اللي مش في القايمة مش متاحة دلوقتي',
+    footer: 'الدول اللي مش في القايمة مش متاحة دلوقتي',
     buttons,
-    mentions: [m.sender],
-  }, m);
+  });
 };
 
 /* ===== عرض الأرقام ===== */
@@ -112,17 +127,16 @@ const sendNumbers = async (conn, m, chat) => {
   }
   state.setNumbers(chat, res.numbers);
   const body = numbersText(state.get(chat) || st, res.numbers) + (res.note ? '\n\n_' + res.note + '_' : '');
-  return conn.sendButtonNormal(m.chat, {
+  return card(conn, m, {
     caption: body,
-    footerText: 'إيرن ييغر',
+    footer: 'إيرن ييغر',
     buttons: [
       btn('🔄 أرقام تانية', '.رقم_خ ت'),
       btn('🌍 تغيير الدولة', '.رقم_خ د'),
       btn('✅ تأكيد الكود', '.رقم_خ ك'),
       btn('⬅️ الخدمات', '.رقم_خ ر'),
     ],
-    mentions: [m.sender],
-  }, m);
+  });
 };
 
 const confirmCode = async (conn, m, chat) => {
