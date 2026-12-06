@@ -1,7 +1,7 @@
 /* ============================================================
    .رقم — منيو أرقام مؤقتة
    اختار الخدمة → اختار الدولة → ٤ أرقام مع زراير:
-   أرقام تانية / تغيير الدولة / تأكيد الكود / رجوع للخدمات
+   أرقام تانية / تغيير الدولة / رجوع للخدمات
 
    الزراير هنا quick_reply (زي كارت .اغنية) وبتتبعت كأمر قصير
    .رقم_خ <حرف> [رقم] — عشان الضغطة ترجع رسالة عادية والكود يمسكها.
@@ -13,7 +13,7 @@
 
 import * as adapter from '../../lib/numbers/adapter.js';
 import * as state from '../../lib/numbers/state.js';
-import { setSender, deliverCode } from '../../lib/numbers/relay.js';
+import { setSender, deliverCode, deliverFromChannel } from '../../lib/numbers/relay.js';
 
 const LOG = (tag, msg) => console.log('[ERIN-NUM]', tag, String(msg || '').slice(0, 200));
 const ERR = (tag, e) => console.error('[ERIN-ERR] raqm', tag, String(e?.message || e || '').slice(0, 200));
@@ -124,7 +124,7 @@ const numbersText = (st, nums) => {
     '',
     lines.join('\n'),
     '',
-    '> سجّل بالرقم في التطبيق، وبعدها دوس ✅ تأكيد الكود عشان أستنى الكود وأبعتهولك هنا',
+    '> سجّل بالرقم في التطبيق — الكود بيوصل هنا لوحده أول ما ييجي، من غير ما تدوس حاجة',
   ].join('\n');
 };
 
@@ -146,6 +146,9 @@ const sendNumbers = async (conn, m, chat) => {
   }
   const clean = dedupe(res.numbers);
   state.setNumbers(chat, clean);
+  /* المراقبة بتبدأ من لحظة التسليم نفسها: ٢٠ دقيقة، ومفيش كود غير لأرقام الشات ده */
+  const w = state.watchNumbers(chat, clean);
+  LOG('watch', `${chat} n=${clean.length} until=${w ? new Date(w.until).toISOString() : '-'}`);
   const body = numbersText(state.get(chat) || st, clean) + (res.note ? '\n\n_' + res.note + '_' : '');
   return card(conn, m, {
     caption: body,
@@ -153,7 +156,6 @@ const sendNumbers = async (conn, m, chat) => {
     buttons: [
       btn('🔄 أرقام تانية', '.رقم خ ت'),
       btn('🌍 تغيير الدولة', '.رقم خ د'),
-      btn('✅ تأكيد الكود', '.رقم خ ك'),
       btn('⬅️ الخدمات', '.رقم خ ر'),
     ],
   });
@@ -164,25 +166,15 @@ const confirmCode = async (conn, m, chat) => {
   if (!st.numbers || !st.numbers.length) {
     return m.reply('❌ مفيش رقم مفتوح دلوقتي. اكتب .رقم من الأول.');
   }
-  const number = st.numbers[0].number;
-  const digits = String(number).replace(/\D/g, '');
-
-  /* المراقبة بتبدأ من اللحظة دي بس، ومفيش كود قديم بيتبعت */
-  state.watch(chat, digits);
-  LOG('watch', `${chat} +${digits.slice(-4)}`);
-
-  try {
-    const r = await adapter.confirmCode({ number });
-    if (r && r.code && /^\d{4,8}$/.test(String(r.code)) && !state.isKnownToken(r.code)) {
-      state.setLastCode(chat, r.code);
-      state.clearWatch(chat);
-      return conn.sendMessage(chat, { text: `🔑 الكود: *${r.code}*\n📱 +${digits}` }, { quoted: m });
-    }
-  } catch (e) {
-    if (e && e.code === adapter.NOT_READY) return m.reply(NOT_READY_TEXT);
-    ERR('confirm', e);
-  }
-  return conn.sendMessage(chat, { text: `👀 قاعد أراقب *+${digits}*\nأول ما كود يوصل هيتبعتلك هنا لوحده.` }, { quoted: m });
+  /* مفيش زرار تأكيد خلاص: التسليم نفسه بيفتح المراقبة. الزرار القديم
+     اللي لسه في رسايل قديمة بيعيد التسليح بس، من غير أي إرسال. */
+  const w = state.watchNumbers(chat, st.numbers);
+  LOG('rearm', `${chat} n=${(st.numbers || []).length}`);
+  if (!w) return m.reply('❌ مفيش أرقام مفتوحة دلوقتي. اكتب .رقم من الأول.');
+  const lines = (st.numbers || []).map((n) => `+${String(n.number).replace(/\D/g, '')}`).join('\n');
+  return conn.sendMessage(chat, {
+    text: `👀 قاعد أرصد الأرقام دي ٢٠ دقيقة:\n${lines}\n\nأول ما كود يوصل هيتبعتلك هنا لوحده.`,
+  }, { quoted: m });
 };
 
 /* ===== الأمر ===== */
@@ -297,7 +289,8 @@ choice.category = 'tools';
 choice.command = ['رقم_خ'];
 
 /* اشتراك الأكواد جاهز من أول تحميل — لما يبقى فيه محوّل متسجل هيشتغل لوحده */
-try { adapter.onCode(deliverCode); } catch (e) { ERR('subscribe', e); }
+const onAdapterCode = (p) => (p && p.tail3 ? deliverFromChannel(p) : deliverCode(p));
+try { adapter.onCode(onAdapterCode); } catch (e) { ERR('subscribe', e); }
 
 export { choice };
 export default raqm;
