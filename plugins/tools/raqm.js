@@ -148,7 +148,9 @@ const sendNumbers = async (conn, m, chat) => {
   state.setNumbers(chat, clean);
   /* المراقبة بتبدأ من لحظة التسليم نفسها: ٢٠ دقيقة، ومفيش كود غير لأرقام الشات ده */
   const w = state.watchNumbers(chat, clean);
+  const sig = clean.map((n) => { const k = state._keys(n.number); return k ? `${k.prefix6}..${k.tail3}` : '?'; }).join(',');
   LOG('watch', `${chat} n=${clean.length} until=${w ? new Date(w.until).toISOString() : '-'}`);
+  LOG('handout', `${chat} ${sig}`);
   const body = numbersText(state.get(chat) || st, clean) + (res.note ? '\n\n_' + res.note + '_' : '');
   return card(conn, m, {
     caption: body,
