@@ -73,7 +73,7 @@ const sendServices = async (conn, m, chat) => {
   state.set(chat, { services: list, serviceId: null, countryId: null, numbers: [] });
   const lines = list.map((s, i) => `${i + 1}) ${s.label}`);
   const body = ['📱 *اختار الخدمة*', '', lines.join('\n'), '', '> دوس على الزرار تحت أو اكتب رقم الخدمة'].join('\n');
-  const buttons = list.slice(0, 6).map((s, i) => btn(s.label, `.رقم_خ س ${i + 1}`));
+  const buttons = list.slice(0, 6).map((s, i) => btn(s.label, `.رقم خ س ${i + 1}`));
   return card(conn, m, {
     caption: body,
     footer: adapter.isReady() ? 'الأرقام بتيجي من المصدر المتوصل' : 'المصدر لسه مش متوصل',
@@ -88,8 +88,8 @@ const sendCountries = async (conn, m, chat, serviceId) => {
   state.set(chat, { ...st, serviceId, countries: list, countryId: null, numbers: [] });
   const lines = list.slice(0, 10).map((c, i) => `${i + 1}) ${c.label}`);
   const body = [`📱 *${svcLabel(serviceId, st)}*`, '', '🌍 *اختار الدولة*', '', lines.join('\n'), '', '> دوس على الزرار أو اكتب رقم الدولة'].join('\n');
-  const buttons = list.slice(0, 6).map((c, i) => btn(c.label.slice(0, 24), `.رقم_خ د ${i + 1}`));
-  buttons.push(btn('⬅️ الخدمات', '.رقم_خ ر'));
+  const buttons = list.slice(0, 6).map((c, i) => btn(c.label.slice(0, 24), `.رقم خ د ${i + 1}`));
+  buttons.push(btn('⬅️ الخدمات', '.رقم خ ر'));
   return card(conn, m, {
     caption: body,
     footer: 'الدول اللي مش في القايمة مش متاحة دلوقتي',
@@ -131,10 +131,10 @@ const sendNumbers = async (conn, m, chat) => {
     caption: body,
     footer: 'إيرن ييغر',
     buttons: [
-      btn('🔄 أرقام تانية', '.رقم_خ ت'),
-      btn('🌍 تغيير الدولة', '.رقم_خ د'),
-      btn('✅ تأكيد الكود', '.رقم_خ ك'),
-      btn('⬅️ الخدمات', '.رقم_خ ر'),
+      btn('🔄 أرقام تانية', '.رقم خ ت'),
+      btn('🌍 تغيير الدولة', '.رقم خ د'),
+      btn('✅ تأكيد الكود', '.رقم خ ك'),
+      btn('⬅️ الخدمات', '.رقم خ ر'),
     ],
   });
 };
@@ -163,10 +163,18 @@ const confirmCode = async (conn, m, chat) => {
 const raqm = async (m, { conn, text }) => {
   const chat = m.chat;
   setSender(async (to, body) => conn.sendMessage(to, { text: body }));
+  const raw = String(text || '').trim();
+  const words = raw.split(/\s+/);
+
+  /* ضغطة زرار = نفس الأمر الأساسي + كلمة (خ = اختيار) —
+     عشان الزرار مايعتمدش على أمر تاني لازم يتسجل في المكتبة.
+     الزراير ملهاش cooldown: المنيو والاختيار ورا بعض في ثواني. */
+  if (words[0] === 'خ') return choice(m, { conn, text: words.slice(1).join(' ') });
+
   const wait = cool(chat);
   if (wait) return m.reply(`⏳ استنى ${wait} ثانية`);
 
-  const first = String(text || '').trim();
+  const first = raw;
   const st = state.get(chat);
 
   /* .رقم <دولة> بعد ما تكون مختار خدمة → نجيب الأرقام على طول */
