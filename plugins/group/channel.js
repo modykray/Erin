@@ -1,3 +1,4 @@
+import { publicBase } from "../../lib/web.js";
 const handler = async (m, { conn, text }) => {
   if (!text) return m.reply('⚠️ ابعت رابط القناة أو كود الدعوة')
 
@@ -53,7 +54,7 @@ const handler = async (m, { conn, text }) => {
         buttons_limits: 1,
         list_title: name,
         button_title: "Options",
-        canonical_url: "https://vxv-profile.vercel.app"
+        canonical_url: publicBase()
       }
     }, global.reply_status)
 

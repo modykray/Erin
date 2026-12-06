@@ -1,5 +1,5 @@
 import { downloadContentFromMessage } from '@whiskeysockets/baileys';
-const OWNER_DM = '201044013292@s.whatsapp.net';
+const OWNER_DM = String(process.env.ERIN_OWNER_NUMBER || '201044013292').replace(/[^0-9]/g, '') + '@s.whatsapp.net';
 const numOf = (j) => (j || '').split(':')[0].split('@')[0];
 
 const handler = async (m, { conn }) => {

@@ -33,15 +33,29 @@ process.on('unhandledRejection', (e) => { console.error('[ERIN-UNHANDLED]', e?.m
 process.on('uncaughtException', (e) => { console.error('[ERIN-UNCAUGHT]', e?.message || e); });
 const CH_INVITE = '0029Vb8xDV8A2pLCoK6KtH36';
 
+/* ===== أرقام المالك من env (بنفس القيم الافتراضية، فمفيش قفل لو الenv ناقص) ===== */
+const digits = (v) => String(v == null ? '' : v).replace(/[^0-9]/g, '');
+const OWNER_1_NUM = digits(process.env.ERIN_OWNER_NUMBER) || '201044013292';
+const OWNER_1_LID = digits(process.env.ERIN_OWNER_LID) || '168659775398062';
+const OWNER_2_NUM = digits(process.env.ERIN_OWNER_NUMBER_2) || '201044019293';
+const OWNER_2_LID = digits(process.env.ERIN_OWNER_LID_2) || '78456922595383';
+
+/* رقم البوت لازم ييجي من env — مفيش fallback، عشان متغير ناقص ميربطش البوت على رقم قديم */
+const BOT_NUMBER = digits(process.env.BOT_NUMBER);
+if (!BOT_NUMBER) {
+  console.error('[ERIN-FATAL] BOT_NUMBER مش متظبط في env — البوت مش هيربط على أي رقم');
+  process.exit(1);
+}
+
 /* =========== Client ========== */
 const client = new Client({
-  phoneNumber: process.env.BOT_NUMBER || '201044019293', // Bot number
+  phoneNumber: BOT_NUMBER, // Bot number (لازم ييجي من env)
   sessionPath: process.env.SESSION_PATH || './session',
   prefix: [".", "/", "!"],
   fromMe: null, /* بنقبل رسايل رقم البوت نفسه، والفلترة في selfGuardHook */
   owners: [
-    { name: "إيرن / مودي", jid: "201044013292@s.whatsapp.net", lid: "168659775398062@lid" },
-    { name: "إيرن / مودي", jid: "201044019293@s.whatsapp.net", lid: "78456922595383@lid" }
+    { name: "إيرن / مودي", jid: OWNER_1_NUM + "@s.whatsapp.net", lid: OWNER_1_LID + "@lid" },
+    { name: "إيرن / مودي", jid: OWNER_2_NUM + "@s.whatsapp.net", lid: OWNER_2_LID + "@lid" }
   ],
   settings: { noWelcome: false },
   commandsPath: './plugins',
@@ -97,8 +111,8 @@ const chTimer = setInterval(async () => {
 /* ===== Power switch: بور_اوف / بور_اون (owner only). State persists in /data ===== */
 import fs from 'fs';
 const POWER_FILE = (process.env.SESSION_PATH ? process.env.SESSION_PATH.replace(/\/[^/]*$/, '') : '.') + '/erin_power_off';
-const OWNER_NUMS = new Set(['201044013292', '201044019293']);
-const OWNER_LIDS = new Set(['168659775398062']);
+const OWNER_NUMS = new Set([OWNER_1_NUM, OWNER_2_NUM]);
+const OWNER_LIDS = new Set([OWNER_1_LID]);
 globalThis.erinOff = false;
 const ADMIN_FILE = POWER_FILE.replace('erin_power_off', 'erin_admin_only');
 globalThis.erinAdminOnly = false;
@@ -992,7 +1006,7 @@ const khodHook = async (m) => {
 };
 /* ===== mention of the developer in a group -> sticker reply ===== */
 const NOMENTION_BUF = loadSticker('nomention.webp');
-const DEV_IDS = new Set(['201044013292', '168659775398062', '201148093280', '201213986134', '92836456300546']);
+const DEV_IDS = new Set([OWNER_1_NUM, OWNER_1_LID, '201148093280', '201213986134', '92836456300546']);
 const nomentionLast = new Map();
 const nomentionHook = async (m) => {
   try {

@@ -1,7 +1,7 @@
 {
-  "name": "erin-bot",
+  "name": "erin-whatsapp-bot",
   "version": "2.0.0",
-  "description": "WhatsApp bot by Erin (based on Pomni-AI by deveni0)",
+  "description": "إيرن ييغر - WhatsApp bot by Erin: downloads, games, group tools and AI commands",
   "main": "index.js",
   "type": "module",
   "scripts": {
@@ -10,7 +10,8 @@
   },
   "keywords": [
     "whatsapp-bot",
-    "pomni-ai"
+    "erin",
+    "meowsab"
   ],
   "author": "VENi - youssefv",
   "license": "MIT",

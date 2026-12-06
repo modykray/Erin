@@ -1,4 +1,16 @@
+import fs from 'fs';
 import { getUser } from "../../lib/member.js";
+
+/* بيانات الأعلام من ملف محلي في الريبو — مفيش اعتماد على gist حد تاني */
+let COUNTRIES = null;
+const countries = () => {
+    if (!COUNTRIES) {
+        try { COUNTRIES = JSON.parse(fs.readFileSync(new URL('./data/countries.json', import.meta.url), 'utf8')); }
+        catch (e) { console.error('[ERIN-ERR] countries data', e?.message); COUNTRIES = []; }
+    }
+    return COUNTRIES;
+};
+
 async function handler(m, { conn }) {
     if (!global.gameActive) global.gameActive = {};
     
@@ -7,8 +19,8 @@ async function handler(m, { conn }) {
         delete global.gameActive[m.chat];
     }
     
-    const res = await fetch("https://gist.githubusercontent.com/Kyutaka101/799d5646ceed992bf862026847473852/raw/dcbecff259b1d94615d7c48079ed1396ed42ef67/gistfile1.txt");
-    const data = await res.json();
+    const data = countries();
+    if (!data.length) return m.reply('❌ بيانات اللعبة مش متاحة دلوقتي، جرب تاني بعد شوية');
     const country = data[Math.floor(Math.random() * data.length)];
     
     const msg = await conn.sendMessage(m.chat, {

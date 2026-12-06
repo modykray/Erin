@@ -1,4 +1,15 @@
+import fs from 'fs';
 import { getUserOf } from "../../lib/member.js";
+
+/* بيانات لعبة العين من ملف محلي في الريبو — مفيش اعتماد على ريبو حد تاني */
+let EYE = null;
+const eyeData = () => {
+  if (!EYE) {
+    try { EYE = JSON.parse(fs.readFileSync(new URL('./data/eye.json', import.meta.url), 'utf8')); }
+    catch (e) { console.error('[ERIN-ERR] eye data', e?.message); EYE = []; }
+  }
+  return EYE;
+};
 /*
 code: game eye anime
 by: 𝐓𝐨𝐣𝐢 
@@ -61,7 +72,8 @@ const handler = async (m, { conn }) => {
   const g2 = global.gameEye[chatId];
   g2.round++;
   
-  const data = await fetch("https://raw.githubusercontent.com/fjfilhfjjg-boop/Pomni-AI/refs/heads/main/%D8%B9%D9%8A%D9%86.md").then(r => r.json());
+  const data = eyeData();
+  if (!data.length) return m.reply('❌ بيانات اللعبة مش متاحة دلوقتي، جرب تاني بعد شوية');
   const char = data[Math.floor(Math.random() * data.length)];
   
   const wrong = shuffle([...NAMES]).filter(n => n !== char.name).slice(0, 3);

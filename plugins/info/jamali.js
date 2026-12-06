@@ -2,8 +2,9 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
-const OWNER_NUMS = new Set(['201044013292', '201044019293']);
-const OWNER_LIDS = new Set(['168659775398062']);
+const dig = (v, d) => String(v || d || '').replace(/[^0-9]/g, '');
+const OWNER_NUMS = new Set([dig(process.env.ERIN_OWNER_NUMBER, '201044013292'), dig(process.env.ERIN_OWNER_NUMBER_2, '201044019293')]);
+const OWNER_LIDS = new Set([dig(process.env.ERIN_OWNER_LID, '168659775398062')]);
 const numOf = (j) => (j || '').split(':')[0].split('@')[0];
 
 const handler = async (m, { conn }) => {

@@ -14,7 +14,8 @@ const handler = async (m, { conn }) => {
   if (!target) return m.reply("*🎭 منشن حد أو رد على رسالته، مثلا: .تحشيش @فلان*");
   last.set(m.sender, now);
   try {
-    let ids = new Set(['201044013292', '201044019293', '168659775398062']);
+    const dig = (v, d) => String(v || d || '').replace(/[^0-9]/g, '');
+    let ids = new Set([dig(process.env.ERIN_OWNER_NUMBER, '201044013292'), dig(process.env.ERIN_OWNER_NUMBER_2, '201044019293'), dig(process.env.ERIN_OWNER_LID, '168659775398062')]);
     try { if (globalThis.erinOwnerIdsIn) ids = await globalThis.erinOwnerIdsIn(m.chat); } catch {}
     const isOwnerTarget = ids.has(numOf(target)) || (m.quoted?.participant && ids.has(numOf(m.quoted.participant)));
     const line = (await writeText(isOwnerTarget ? COMPLIMENT : ROAST, isOwnerTarget ? "مجاملة للمطور" : "حشش عليه", "")).slice(0, 220);

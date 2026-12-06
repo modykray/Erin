@@ -2,6 +2,7 @@ import fs from 'fs';
 import axios from 'axios';
 import FormData from 'form-data';
 import { uploadToQuax } from "../../system/utils.js";
+import { publicBase } from "../../lib/web.js";
 
 const handler = async (m, { conn, command }) => {
   const q = m.quoted ? m.quoted : m;
@@ -28,7 +29,7 @@ const handler = async (m, { conn, command }) => {
       buttons_limits: 10,
       list_title: "إيرن ييغر",
       button_title: "Click Here",
-      canonical_url: "https://vxv-profile.vercel.app"
+      canonical_url: publicBase()
     }
   }, m);
 };
