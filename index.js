@@ -285,6 +285,12 @@ try { for (const w of (JSON.parse(fs.readFileSync(SWEAR_EXTRA_FILE, 'utf8')) || 
 const saveExtraWords = () => { try { fs.writeFileSync(SWEAR_EXTRA_FILE, JSON.stringify([...EXTRA_WORDS])); } catch (e) { console.error('[ERIN-ERR] swear extra save', e?.message); } };
 console.log('[ERIN-SWEAR] extra words', EXTRA_WORDS.size);
 
+/* كشف السباب المتخفّي (.سب_اكتشاف): تشغيل لكل جروب، ملف جنب باقي الملفات */
+const DETECT_FILE = SWEAR_FILE.replace('erin_swear.json', 'erin_swear_ai.json');
+let detectGroups = {};
+try { detectGroups = JSON.parse(fs.readFileSync(DETECT_FILE, 'utf8')) || {}; } catch {}
+const saveDetect = () => { try { fs.writeFileSync(DETECT_FILE, JSON.stringify(detectGroups)); } catch (e) { console.error('[ERIN-ERR] detect save', e?.message); } };
+
 const SWEAR_RES = [
   /^(?:و|ف)?(?:احا|احه)$/,
   /^[وف]?(?:يا|ال|[يبولكف])?خول(?:ك|كم|ي|نا|ات|ين)?$/,
@@ -312,6 +318,9 @@ const hasSwear = (text) => {
 };
 globalThis.erinHasSwear = hasSwear;
 globalThis.erinSwear = {
+  detectOn: (chat) => !!detectGroups[chat],
+  setDetect: (chat, on) => { if (on) detectGroups[chat] = 1; else delete detectGroups[chat]; saveDetect(); },
+  detectCount: () => Object.keys(detectGroups).length,
   addWord: (w) => {
     const n = normPhrase(w);
     if (!n || n.replace(/ /g, '').length < 2) return null;
@@ -380,10 +389,23 @@ const swearHook = async (m) => {
     const chat = m.chat || (m.key && m.key.remoteJid) || '';
     if (!chat.endsWith('@g.us') || !swearGroups[chat] || m.key?.fromMe) return false;
     const t = m.text || m.body || '';
-    if (!t || !hasSwear(t)) return false;
+    if (!t) return false;
+    let via = 'list';
+    if (!hasSwear(t)) {
+      if (!detectGroups[chat]) return false;
+      /* الأدمن والمطوّر مستثنين قبل أي نداء AI */
+      const quick = await import('./lib/swear_detect.js');
+      const a = quick.analyze(t, normAr);
+      if (!a.signals.length && !a.translit.length) return false;
+      if (isOwnerMsg(m) || await isGroupAdminMsg(m)) return false;
+      const r = await quick.detect(t, { normAr, hasSwear, phrases: () => [...EXTRA_WORDS] });
+      console.log('[ERIN-SWEAR] detect', r.via, (a.signals || []).join('+') || '-', r.conf != null ? 'conf=' + r.conf : '', r.hit ? 'DELETE' : 'keep');
+      if (!r.hit) return false;
+      via = r.via;
+    }
     if (isOwnerMsg(m) || await isGroupAdminMsg(m)) return false;
     await client.sock.sendMessage(chat, { delete: m.key });
-    console.log('[ERIN-SWEAR] deleted msg in', chat);
+    console.log('[ERIN-SWEAR] deleted msg in', chat, via);
     try { await swearStrike(chat, m.sender || m.key?.participant || ''); } catch (e) { console.error('[ERIN-ERR] swearStrike', e?.message); }
     return true;
   } catch (e) { console.error('[ERIN-ERR] swearHook', e?.message); return false; }
