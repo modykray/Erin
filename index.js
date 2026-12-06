@@ -280,7 +280,8 @@ const SWEAR_WORDS = new Set('كس بز طيز زب تيز تيظك تيظ تيز
 /* كلمات زيادة بتتضاف بأمر .سب_اضافه وبتتحفظ في ملف جنب ملف التشغيل */
 const SWEAR_EXTRA_FILE = SWEAR_FILE.replace('erin_swear.json', 'erin_swear_extra.json');
 const EXTRA_WORDS = new Set();
-try { for (const w of (JSON.parse(fs.readFileSync(SWEAR_EXTRA_FILE, 'utf8')) || [])) { const n = normAr(w); if (n && n.length > 1) EXTRA_WORDS.add(n); } } catch {}
+const normPhrase = (x) => normAr(String(x || '')).split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(' ');
+try { for (const w of (JSON.parse(fs.readFileSync(SWEAR_EXTRA_FILE, 'utf8')) || [])) { const n = normPhrase(w); if (n && n.length > 1) EXTRA_WORDS.add(n); } } catch {}
 const saveExtraWords = () => { try { fs.writeFileSync(SWEAR_EXTRA_FILE, JSON.stringify([...EXTRA_WORDS])); } catch (e) { console.error('[ERIN-ERR] swear extra save', e?.message); } };
 console.log('[ERIN-SWEAR] extra words', EXTRA_WORDS.size);
 
@@ -300,6 +301,11 @@ const COUSCOUS_RE = /^[وف]?(?:ال|[بل])?كسكس[يه]?$/;
 const hasSwear = (text) => {
   if (SWEAR_PHRASE.test(normAr(text))) return true;
   const toks = normAr(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  /* جمل مضافة (كلمتين أو أكتر): بتتطابق كما هي بحدود كلمات */
+  if (toks.length > 1) {
+    const flat = ' ' + toks.join(' ') + ' ';
+    for (const p of EXTRA_WORDS) if (p.includes(' ') && flat.includes(' ' + p + ' ')) return true;
+  }
   return toks.some(t => !COUSCOUS_RE.test(t) && (SWEAR_WORDS.has(t) || EXTRA_WORDS.has(t)
     || (t.length > 2 && t[0] === 'و' && (SWEAR_WORDS.has(t.slice(1)) || EXTRA_WORDS.has(t.slice(1))))
     || SWEAR_RES.some(r => r.test(t))));
@@ -307,8 +313,8 @@ const hasSwear = (text) => {
 globalThis.erinHasSwear = hasSwear;
 globalThis.erinSwear = {
   addWord: (w) => {
-    const n = normAr(String(w || '')).replace(/[^\p{L}\p{N}]+/gu, '');
-    if (!n || n.length < 2) return null;
+    const n = normPhrase(w);
+    if (!n || n.replace(/ /g, '').length < 2) return null;
     EXTRA_WORDS.add(n);
     saveExtraWords();
     console.log('[ERIN-SWEAR] word added', n, 'total', EXTRA_WORDS.size);
