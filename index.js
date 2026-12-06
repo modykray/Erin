@@ -1539,6 +1539,11 @@ process.on('uncaughtException', (e) => {
     if (e.message.includes('rate-overlimit')) {}
 });
 
+/* الأرقام: توصيل محوّل تليجرام بعد ما البوت يقوم (لو الـenv موجود) */
+import('./lib/numbers/telegram.js')
+    .then((m) => m.startTelegramNumbers())
+    .catch((e) => console.error('[ERIN-ERR] num-tg boot', String(e && e.message || e).slice(0, 200)));
+
 process.on('unhandledRejection', (err) => {
     console.error('Unhandled Rejection:', err)
 });
