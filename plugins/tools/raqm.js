@@ -3,6 +3,10 @@
    اختار الخدمة → اختار الدولة → ٤ أرقام مع زراير:
    أرقام تانية / تغيير الدولة / تأكيد الكود / رجوع للخدمات
 
+   الزراير هنا quick_reply (زي كارت .اغنية) وبتتبعت كأمر قصير
+   .رقم_خ <حرف> [رقم] — عشان الضغطة ترجع رسالة عادية والكود يمسكها.
+   (sendButton العادي بيطلع الرسالة كتصويت والتصويت مش بيوصل للكود)
+
    مصدر الأرقام نفسه مش هنا: كل النداءات بتروح لـ lib/numbers/adapter.js
    والكود اللي يوصل بيتبعت للشات اللي طلب الرقم من lib/numbers/relay.js
    ============================================================ */
@@ -25,59 +29,64 @@ const cool = (chat) => {
   return 0;
 };
 
-const svcLabel = (id) => (adapter.services().find((s) => s.id === id) || {}).label || id || '';
-const ctyLabel = (id) => (adapter.countries().find((c) => c.id === id) || {}).label || id || '';
-
 const NOT_READY_TEXT = '⚠️ مصدر الأرقام لسه مش متوصل على السيرفر.\nالمنيو شغال، بس مفيش أرقام تتنزّل دلوقتي.';
 
-const news = () => ({ name: 'إيرن ييغر', jid: globalThis.CH_JID });
+const cleanLabel = (raw, id) => {
+  const t = String(raw || '').replace(/^\S+\s*\|\s*/, '').trim();
+  return t || String(id || '');
+};
+const svcLabel = (id, st) => {
+  const fromState = ((st && st.services) || []).find((s) => s.id === id);
+  if (fromState) return cleanLabel(fromState.label, id);
+  const fb = adapter.services().find((s) => s.id === id);
+  return cleanLabel(fb && fb.label, id);
+};
+const ctyLabel = (id, st) => {
+  const fromState = ((st && st.countries) || []).find((c) => c.id === id);
+  if (fromState) return cleanLabel(fromState.label, id);
+  const fb = adapter.countries().find((c) => c.id === id);
+  return cleanLabel(fb && fb.label, id);
+};
+
+const btn = (text, id) => ({ name: 'quick_reply', params: { display_text: text, id } });
 
 /* ===== قائمة الخدمات ===== */
-const sendServices = async (conn, m) => {
-  const rows = adapter.services().map((s) => ({ title: s.label, id: 'rqm:svc:' + s.id }));
-  const body = [
-    '📱 *اختار الخدمة*',
-    '',
-    'هنجيبلك أرقام مؤقتة للخدمة اللي تختارها.',
-  ].join('\n');
-  return conn.sendButton(m.chat, {
-    bodyText: body,
+const sendServices = async (conn, m, chat) => {
+  const list = await adapter.listServices();
+  state.set(chat, { services: list, serviceId: null, countryId: null, numbers: [] });
+  const lines = list.map((s, i) => `${i + 1}) ${s.label}`);
+  const body = ['📱 *اختار الخدمة*', '', lines.join('\n'), '', '> دوس على الزرار تحت أو اكتب رقم الخدمة'].join('\n');
+  const buttons = list.slice(0, 6).map((s, i) => btn(s.label, `.رقم_خ س ${i + 1}`));
+  return conn.sendButtonNormal(m.chat, {
+    caption: body,
     footerText: adapter.isReady() ? 'الأرقام بتيجي من المصدر المتوصل' : 'المصدر لسه مش متوصل',
-    buttons: [{
-      name: 'single_select',
-      params: { title: '📋 اختار الخدمة', sections: [{ title: 'الخدمات', rows }] },
-    }],
+    buttons,
     mentions: [m.sender],
-    newsletter: news(),
   }, m);
 };
 
 /* ===== قائمة الدول ===== */
-const sendCountries = async (conn, m, serviceId) => {
+const sendCountries = async (conn, m, chat, serviceId) => {
   const list = await adapter.listCountries(serviceId);
-  const rows = list.slice(0, 10).map((c) => ({ title: c.label, id: 'rqm:cty:' + c.id }));
-  const body = [
-    `📱 *${svcLabel(serviceId)}*`,
-    '',
-    '🌍 *اختار الدولة*',
-  ].join('\n');
-  return conn.sendButton(m.chat, {
-    bodyText: body,
+  const st = state.get(chat) || {};
+  state.set(chat, { ...st, serviceId, countries: list, countryId: null, numbers: [] });
+  const lines = list.slice(0, 10).map((c, i) => `${i + 1}) ${c.label}`);
+  const body = [`📱 *${svcLabel(serviceId, st)}*`, '', '🌍 *اختار الدولة*', '', lines.join('\n'), '', '> دوس على الزرار أو اكتب رقم الدولة'].join('\n');
+  const buttons = list.slice(0, 6).map((c, i) => btn(c.label.slice(0, 24), `.رقم_خ د ${i + 1}`));
+  buttons.push(btn('⬅️ الخدمات', '.رقم_خ ر'));
+  return conn.sendButtonNormal(m.chat, {
+    caption: body,
     footerText: 'الدول اللي مش في القايمة مش متاحة دلوقتي',
-    buttons: [
-      { name: 'single_select', params: { title: '🌍 اختار الدولة', sections: [{ title: 'الدول', rows }] } },
-      { name: 'quick_reply', params: { display_text: '⬅️ رجوع', id: 'rqm:home' } },
-    ],
+    buttons,
     mentions: [m.sender],
-    newsletter: news(),
   }, m);
 };
 
 /* ===== عرض الأرقام ===== */
-const numbersText = (svc, cty, nums) => {
+const numbersText = (st, nums) => {
   const lines = nums.map((n, i) => `${i + 1}) +${String(n.number).replace(/^\+/, '')}${n.label ? ' — ' + n.label : ''}`);
   return [
-    `🧾 *${svcLabel(svc)}* — ${ctyLabel(cty)}`,
+    `🧾 *${svcLabel(st.serviceId, st)}* — ${ctyLabel(st.countryId, st)}`,
     '',
     lines.join('\n'),
     '',
@@ -85,16 +94,9 @@ const numbersText = (svc, cty, nums) => {
   ].join('\n');
 };
 
-const numbersButtons = () => ([
-  { name: 'quick_reply', params: { display_text: '🔄 أرقام تانية', id: 'rqm:more' } },
-  { name: 'quick_reply', params: { display_text: '🌍 تغيير الدولة', id: 'rqm:cty' } },
-  { name: 'quick_reply', params: { display_text: '✅ تأكيد الكود', id: 'rqm:ok' } },
-  { name: 'quick_reply', params: { display_text: '⬅️ الخدمات', id: 'rqm:home' } },
-]);
-
 const sendNumbers = async (conn, m, chat) => {
   const st = state.get(chat);
-  if (!st || !st.serviceId || !st.countryId) return sendServices(conn, m);
+  if (!st || !st.serviceId || !st.countryId) return sendServices(conn, m, chat);
   let res;
   try {
     res = await adapter.fetchNumbers({ serviceId: st.serviceId, countryId: st.countryId, count: 4 });
@@ -105,18 +107,42 @@ const sendNumbers = async (conn, m, chat) => {
     ERR('fetch', e);
     return conn.sendMessage(m.chat, { text: '❌ مش قادر أجيب أرقام دلوقتي. جرّب تاني بعد شوية.' }, { quoted: m });
   }
-  if (!res.numbers.length) {
+  if (!res || !res.numbers || !res.numbers.length) {
     return conn.sendMessage(m.chat, { text: '⚠️ مفيش أرقام متاحة للدولة دي دلوقتي. جرّب دولة تانية.' }, { quoted: m });
   }
   state.setNumbers(chat, res.numbers);
-  const body = numbersText(st.serviceId, st.countryId, res.numbers) + (res.note ? '\n\n_' + res.note + '_' : '');
-  return conn.sendButton(m.chat, {
-    bodyText: body,
+  const body = numbersText(state.get(chat) || st, res.numbers) + (res.note ? '\n\n_' + res.note + '_' : '');
+  return conn.sendButtonNormal(m.chat, {
+    caption: body,
     footerText: 'إيرن ييغر',
-    buttons: numbersButtons(),
+    buttons: [
+      btn('🔄 أرقام تانية', '.رقم_خ ت'),
+      btn('🌍 تغيير الدولة', '.رقم_خ د'),
+      btn('✅ تأكيد الكود', '.رقم_خ ك'),
+      btn('⬅️ الخدمات', '.رقم_خ ر'),
+    ],
     mentions: [m.sender],
-    newsletter: news(),
   }, m);
+};
+
+const confirmCode = async (conn, m, chat) => {
+  const st = state.get(chat) || {};
+  if (!st.numbers || !st.numbers.length) {
+    return m.reply('❌ مفيش رقم مفتوح دلوقتي. اكتب .رقم من الأول.');
+  }
+  const number = st.numbers[0].number;
+  try {
+    const r = await adapter.confirmCode({ number });
+    if (r && r.code) {
+      state.setLastCode(chat, r.code);
+      return conn.sendMessage(chat, { text: `🔑 الكود: *${r.code}*\n📱 +${String(number).replace(/^\+/, '')}` }, { quoted: m });
+    }
+    return m.reply('⏳ لسه مفيش كود وصل للرقم ده. أول ما يوصل هيتبعتلك هنا لوحده.');
+  } catch (e) {
+    if (e && e.code === adapter.NOT_READY) return m.reply(NOT_READY_TEXT);
+    ERR('confirm', e);
+    return m.reply('❌ مش قادر أجيب الكود دلوقتي. جرّب تاني.');
+  }
 };
 
 /* ===== الأمر ===== */
@@ -126,96 +152,104 @@ const raqm = async (m, { conn, text }) => {
   const wait = cool(chat);
   if (wait) return m.reply(`⏳ استنى ${wait} ثانية`);
 
-  const st = state.get(chat);
   const first = String(text || '').trim();
+  const st = state.get(chat);
 
-  /* لو كتب .رقم مع دولة، نقفز على طول للدولة */
+  /* .رقم <دولة> بعد ما تكون مختار خدمة → نجيب الأرقام على طول */
   if (first) {
+    const svc = (st && st.services ? st.services : await adapter.listServices())
+      .find((s) => s.label === first || s.id === first);
+    if (svc) return sendCountries(conn, m, chat, svc.id);
     const hit = adapter.countries().find((c) => c.label === first || c.id === first);
     if (hit && st && st.serviceId) {
-      state.set(chat, { countryId: hit.id });
+      state.set(chat, { countryId: hit.id, numbers: [] });
       return sendNumbers(conn, m, chat);
     }
   }
 
-  state.set(chat, {});
   LOG('menu', chat);
-  return sendServices(conn, m);
+  return sendServices(conn, m, chat);
 };
 
-/* ===== استقبال ضغطات الزراير ===== */
-const onButton = async (m, { conn }) => {
-  const id = String(m.buttonId || (m.isButtonResponse ? m.text : '') || '');
-  if (!id.startsWith('rqm:')) return false;
-
+/* ===== الأزرار والأرقام المكتوبة ===== */
+const choice = async (m, { conn, text }) => {
   const chat = m.chat;
   setSender(async (to, body) => conn.sendMessage(to, { text: body }));
-  const [, action, arg] = id.split(':');
+  const [action, argRaw] = String(text || '').trim().split(/\s+/);
+  const arg = Number(argRaw || 0);
   const st = state.get(chat) || {};
 
   try {
-    if (action === 'home') {
-      state.set(chat, {});
-      await sendServices(conn, m);
-      return true;
+    if (action === 'ر') return sendServices(conn, m, chat);
+
+    if (action === 'س') {
+      const list = st.services || (await adapter.listServices());
+      const svc = list[arg - 1];
+      if (!svc) return m.reply('❌ اختار رقم خدمة من الليستة. اكتب .رقم من الأول.');
+      return sendCountries(conn, m, chat, svc.id);
     }
 
-    if (action === 'svc') {
-      state.set(chat, { serviceId: arg, countryId: null, numbers: [] });
-      await sendCountries(conn, m, arg);
-      return true;
-    }
-
-    if (action === 'cty') {
-      /* لو جاي من زرار "تغيير الدولة" من غير دولة → نعرض القايمة */
+    if (action === 'د') {
       if (!arg) {
-        if (!st.serviceId) { await sendServices(conn, m); return true; }
-        await sendCountries(conn, m, st.serviceId);
-        return true;
+        if (!st.serviceId) return sendServices(conn, m, chat);
+        return sendCountries(conn, m, chat, st.serviceId);
       }
-      state.set(chat, { countryId: arg, numbers: [] });
-      await sendNumbers(conn, m, chat);
-      return true;
+      const list = st.countries || (st.serviceId ? await adapter.listCountries(st.serviceId) : []);
+      const cty = list[arg - 1];
+      if (!cty) return m.reply('❌ اختار رقم دولة من الليستة. اكتب .رقم من الأول.');
+      state.set(chat, { countryId: cty.id, numbers: [] });
+      return sendNumbers(conn, m, chat);
     }
 
-    if (action === 'more') {
+    if (action === 'ت') {
       const wait = cool(chat);
-      if (wait) { await m.reply(`⏳ استنى ${wait} ثانية`); return true; }
-      await sendNumbers(conn, m, chat);
-      return true;
+      if (wait) return m.reply(`⏳ استنى ${wait} ثانية`);
+      return sendNumbers(conn, m, chat);
     }
 
-    if (action === 'ok') {
-      if (!st.numbers || !st.numbers.length) { await m.reply('❌ مفيش رقم مفتوح دلوقتي. اكتب .رقم من الأول.'); return true; }
-      const number = st.numbers[0].number;
-      try {
-        const r = await adapter.confirmCode({ number });
-        if (r && r.code) {
-          state.setLastCode(chat, r.code);
-          await conn.sendMessage(chat, { text: `🔑 الكود: *${r.code}*\n📱 +${String(number).replace(/^\+/, '')}` }, { quoted: m });
-        } else {
-          await m.reply('⏳ لسه مفيش كود وصل للرقم ده. أول ما يوصل هيتبعتلك هنا لوحده.');
-        }
-      } catch (e) {
-        if (e && e.code === adapter.NOT_READY) await m.reply(NOT_READY_TEXT);
-        else { ERR('confirm', e); await m.reply('❌ مش قادر أجيب الكود دلوقتي. جرّب تاني.'); }
-      }
-      return true;
-    }
+    if (action === 'ك') return confirmCode(conn, m, chat);
   } catch (e) {
-    ERR('button', e);
-    return true;
+    ERR('choice', e);
+    return m.reply('❌ حصلت مشكلة. جرّب تاني.');
   }
-  return true;
+  return m.reply('❌ اختيار مش معروف. اكتب .رقم من الأول.');
 };
 
-raqm.before = onButton;
+/* لو حد كتب رقم لوحده بعد ما المنيو يبعت (رد عادي مش زرار) */
+const numeric = async (m, { conn, text }) => {
+  const chat = m.chat;
+  const t = String(text || '').trim();
+  if (!/^\d{1,2}$/.test(t)) return false;
+  const st = state.get(chat);
+  if (!st) return false;
+  const n = Number(t);
+  if (st.countries && st.countries.length && st.serviceId && !st.countryId) {
+    const cty = st.countries[n - 1];
+    if (!cty) return false;
+    state.set(chat, { countryId: cty.id, numbers: [] });
+    await sendNumbers(conn, m, chat);
+    return true;
+  }
+  if (st.services && st.services.length && !st.serviceId) {
+    const svc = st.services[n - 1];
+    if (!svc) return false;
+    await sendCountries(conn, m, chat, svc.id);
+    return true;
+  }
+  return false;
+};
+
+raqm.before = numeric;
 raqm.usage = ['رقم'];
 raqm.category = 'tools';
 raqm.command = ['رقم', 'numbers'];
 
+choice.usage = ['رقم_خ'];
+choice.category = 'tools';
+choice.command = ['رقم_خ'];
+
 /* اشتراك الأكواد جاهز من أول تحميل — لما يبقى فيه محوّل متسجل هيشتغل لوحده */
 try { adapter.onCode(deliverCode); } catch (e) { ERR('subscribe', e); }
 
+export { choice };
 export default raqm;
-export { sendServices, sendCountries, sendNumbers };

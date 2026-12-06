@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "start": "node index.js",
-    "postinstall": "node scripts/patch-meowsab.cjs && node scripts/patch-meowsab-remote-exit.cjs"
+    "postinstall": "node scripts/patch-meowsab.cjs && node scripts/patch-meowsab-remote-exit.cjs && node scripts/patch-meowsab-brand.cjs"
   },
   "keywords": [
     "whatsapp-bot",
