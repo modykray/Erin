@@ -16,6 +16,8 @@
   "author": "VENi - youssefv",
   "license": "MIT",
   "dependencies": {
+    "@mtcute/core": "^0.32.9",
+    "@mtcute/node": "^0.32.9",
     "cheerio": "1.0.0-rc.12",
     "chokidar": "^5.0.0",
     "ffmpeg-static": "^5.3.0",
