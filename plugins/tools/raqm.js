@@ -98,14 +98,33 @@ const sendCountries = async (conn, m, chat, serviceId) => {
 };
 
 /* ===== عرض الأرقام ===== */
+const dedupe = (nums) => {
+  const out = [];
+  const seen = new Set();
+  for (const n of nums || []) {
+    const d = String(n.number || '').replace(/\D/g, '');
+    if (!d || seen.has(d)) continue;
+    seen.add(d);
+    out.push({ ...n, number: n.number });
+  }
+  return out;
+};
+
 const numbersText = (st, nums) => {
-  const lines = nums.map((n, i) => `${i + 1}) +${String(n.number).replace(/^\+/, '')}${n.label ? ' — ' + n.label : ''}`);
+  const list = dedupe(nums);
+  const lines = list.map((n, i) => {
+    const digits = String(n.number).replace(/\D/g, '');
+    const lbl = String(n.label || '').replace(/\D/g, '');
+    /* لو الليبل هو نفس الرقم مش بنكرره */
+    const extra = n.label && lbl !== digits && !digits.endsWith(lbl) ? ' — ' + n.label : '';
+    return `${i + 1}) +${digits}${extra}`;
+  });
   return [
     `🧾 *${svcLabel(st.serviceId, st)}* — ${ctyLabel(st.countryId, st)}`,
     '',
     lines.join('\n'),
     '',
-    '> سجّل بالرقم في التطبيق، وأول ما الكود يوصل هيتبعتلك هنا لوحده',
+    '> سجّل بالرقم في التطبيق، وبعدها دوس ✅ تأكيد الكود عشان أستنى الكود وأبعتهولك هنا',
   ].join('\n');
 };
 
@@ -125,8 +144,9 @@ const sendNumbers = async (conn, m, chat) => {
   if (!res || !res.numbers || !res.numbers.length) {
     return conn.sendMessage(m.chat, { text: '⚠️ مفيش أرقام متاحة للدولة دي دلوقتي. جرّب دولة تانية.' }, { quoted: m });
   }
-  state.setNumbers(chat, res.numbers);
-  const body = numbersText(state.get(chat) || st, res.numbers) + (res.note ? '\n\n_' + res.note + '_' : '');
+  const clean = dedupe(res.numbers);
+  state.setNumbers(chat, clean);
+  const body = numbersText(state.get(chat) || st, clean) + (res.note ? '\n\n_' + res.note + '_' : '');
   return card(conn, m, {
     caption: body,
     footer: 'إيرن ييغر',
@@ -145,18 +165,24 @@ const confirmCode = async (conn, m, chat) => {
     return m.reply('❌ مفيش رقم مفتوح دلوقتي. اكتب .رقم من الأول.');
   }
   const number = st.numbers[0].number;
+  const digits = String(number).replace(/\D/g, '');
+
+  /* المراقبة بتبدأ من اللحظة دي بس، ومفيش كود قديم بيتبعت */
+  state.watch(chat, digits);
+  LOG('watch', `${chat} +${digits.slice(-4)}`);
+
   try {
     const r = await adapter.confirmCode({ number });
-    if (r && r.code) {
+    if (r && r.code && /^\d{4,8}$/.test(String(r.code)) && !state.isKnownToken(r.code)) {
       state.setLastCode(chat, r.code);
-      return conn.sendMessage(chat, { text: `🔑 الكود: *${r.code}*\n📱 +${String(number).replace(/^\+/, '')}` }, { quoted: m });
+      state.clearWatch(chat);
+      return conn.sendMessage(chat, { text: `🔑 الكود: *${r.code}*\n📱 +${digits}` }, { quoted: m });
     }
-    return m.reply('⏳ لسه مفيش كود وصل للرقم ده. أول ما يوصل هيتبعتلك هنا لوحده.');
   } catch (e) {
     if (e && e.code === adapter.NOT_READY) return m.reply(NOT_READY_TEXT);
     ERR('confirm', e);
-    return m.reply('❌ مش قادر أجيب الكود دلوقتي. جرّب تاني.');
   }
+  return conn.sendMessage(chat, { text: `👀 قاعد أراقب *+${digits}*\nأول ما كود يوصل هيتبعتلك هنا لوحده.` }, { quoted: m });
 };
 
 /* ===== الأمر ===== */
