@@ -123,11 +123,13 @@ const remember = (chat, q) => {
 };
 const KINDS = ['لغز كلمات', 'لغز منطقي', 'مسألة حساب ذهني بسيطة', 'سلسلة أرقام أو حروف', 'لغز من حياة المصريين اليومية', 'سؤال ذكاء بحيلة', 'لغز عن حيوان أو أكل أو أداة', 'مسألة أعمار أو أيام أو وقت', 'لغز الأشياء (إيه هو/هي؟)'];
 let openaiBadUntil = 0;
+const AI_CALL_MS = 25000;   /* أقصى وقت لنداء واحد */
+let lastAiVia = '?';
 const ai = async (system, user, json, maxTokens) => {
   try {
-    const g = await geminiText({ system, user, json, maxTokens, temperature: json ? 1 : 0 });
-    if (g?.text) return g.text;
-  } catch (e) { console.log('[ERIN-IQ] gemini failed:', e?.message); }
+    const g = await geminiText({ system, user, json, maxTokens, temperature: json ? 1 : 0, timeout: AI_CALL_MS });
+    if (g?.text) { lastAiVia = g.model || '?'; return g.text; }
+  } catch (e) { console.log('[ERIN-IQ] ai chain failed:', String(e?.message || e).slice(0, 80)); }
   const key = process.env.OPENAI_API_KEY;
   /* OpenAI بفلوس: مش بنستخدمه غير لو صاحب البوت فعّله بكلمة منه */
   if (key && process.env.ERIN_ALLOW_PAID_AI === '1' && Date.now() >= openaiBadUntil) {
@@ -139,16 +141,18 @@ const ai = async (system, user, json, maxTokens) => {
       });
       const d = await r.json();
       const out = d?.choices?.[0]?.message?.content?.trim();
-      if (out) return out;
+      if (out) { lastAiVia = 'openai'; return out; }
       console.log('[ERIN-IQ] openai failed:', d?.error?.code || r.status);
     } catch (e) { console.log('[ERIN-IQ] openai error:', e?.message); }
     openaiBadUntil = Date.now() + 10 * 60 * 1000;
   }
-  const { data } = await Scrapy.ZeroAI(user, `${system}\nالطلب:\n${user}`);
-  const out = String(data?.answer || '').trim();
-  if (!out) throw new Error('ai empty');
-  return out;
+  /* مفيش مزوّد تاني: السلسلة المشتركة جربت جيميني وpollinations وzeroai خلاص */
+  throw new Error('ai unavailable');
 };
+const withBudget = (p, ms, label) => Promise.race([
+  p,
+  new Promise((_, rej) => setTimeout(() => rej(new Error('budget ' + label)), ms)),
+]);
 const parseJson = (raw) => { const m = String(raw).match(/\{[\s\S]*\}/); return JSON.parse(m ? m[0] : raw); };
 const GEN_SYS = 'أنت بوت واتساب مصري خفيف الدم بتألف ألغاز وأسئلة ذكاء بالعامية المصرية. اكتب سؤال واحد جديد وأصلي، له إجابة واحدة قصيرة وواضحة ومؤكدة (كلمة أو كلمتين أو رقم)، ومينفعش يكون فيه غموض أو أكتر من إجابة صح. لو السؤال حساب، احسب الإجابة بحذر. ممنوع: الشتايم، الجنس، الدين والمقدسات، السياسة، العنف، الإساءة لأي فئة. رد بـ JSON فقط بالشكل: {"q":"نص السؤال","answers":["الإجابة الأساسية","صيغة تانية","بدون ال","بالأرقام أو بالحروف لو رقم"]} مع 3 إلى 6 صيغ مقبولة للإجابة.';
 const generate = async (avoid) => {
@@ -185,15 +189,22 @@ const pick = async (chat) => {
   let g = null;
   for (let i = 0; i < pool.length && !g; i++) if (!seen(chat, pool[i].q)) g = pool.splice(i, 1)[0];
   if (!g && Date.now() >= failUntil) {
-    for (let t = 0; t < 3 && !g; t++) { try { const c = await generate([]); if (!seen(chat, c.q)) g = c; } catch (e) { console.log('[ERIN-IQ] gen failed:', e?.message); if (/no key|ai empty/.test(e?.message || '')) { failUntil = Date.now() + 60000; break; } } }
+    try {
+      await withBudget((async () => {
+        for (let t = 0; t < 3 && !g; t++) {
+          try { const c = await generate([]); if (!seen(chat, c.q)) g = c; } catch (e) { console.log('[ERIN-IQ] gen failed:', String(e?.message || e).slice(0, 80)); if (/ai unavailable/.test(e?.message || '')) { failUntil = Date.now() + 60000; break; } }
+        }
+      })(), 25000, 'gen');
+    } catch (e) { console.log('[ERIN-IQ] gen budget:', String(e?.message || e).slice(0, 60)); failUntil = Date.now() + 60000; }
   }
   if (!g) {
     const u = new Set((hist[chat] || []).filter(x => x.startsWith('S:')).map(x => x.slice(2)));
     const left = BANK.map((b, i) => i).filter(i => !u.has(String(i)));
     const idx = left.length ? left[Math.floor(Math.random() * left.length)] : Math.floor(Math.random() * BANK.length);
     (hist[chat] = hist[chat] || []).push('S:' + idx); saveHist();
+    console.log('[ERIN-IQ] bank question (ai ' + (Date.now() < failUntil ? 'cooling' : 'failed') + ')');
     g = BANK[idx];
-  } else remember(chat, g.q);
+  } else { remember(chat, g.q); console.log('[ERIN-IQ] gen ok via=' + lastAiVia); }
   refill(chat).catch(() => {});
   return g;
 };
@@ -244,7 +255,11 @@ const handler = async (m, { conn, text }) => {
   global.iqActive[m.chat] = { pending: true, timeout: null };
   if (!pool.length) { try { await conn.sendPresenceUpdate('composing', m.chat); } catch {} }
   let g;
-  try { g = await pick(m.chat); } catch (e) { g = BANK[Math.floor(Math.random() * BANK.length)]; }
+  try { g = await withBudget(pick(m.chat), 60000, 'pick'); }
+  catch (e) {
+    console.log('[ERIN-IQ] pick budget/fail:', String(e?.message || e).slice(0, 80));
+    g = BANK[Math.floor(Math.random() * BANK.length)];
+  }
   let msg;
   try { msg = await conn.sendMessage(m.chat, { text: `${INTROS[Math.floor(Math.random() * INTROS.length)]}\n\n${g.q}\n\n⏱️ معاك دقيقة. رد على رسالة السؤال بإجابتك\n💰 الإجابة الصح بـ ${BASE_PTS} نقط` }, { quoted: m }); } catch (e) { delete global.iqActive[m.chat]; throw e; }
   global.iqActive[m.chat] = {
@@ -294,6 +309,19 @@ handler.before = async (m, { conn }) => {
     }
     return true;
   } catch (e) { console.error('[ERIN-ERR] iq', e?.message); }
+};
+
+/* للاختبار من المسار المؤقت بس: بيجرّب pick زي ما الأمر بيعمل */
+export const iqProbe = async (n = 1) => {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const t0 = Date.now();
+    let g = null, err = '';
+    try { g = await withBudget(pick('probe:' + Date.now() + ':' + i), 60000, 'pick'); }
+    catch (e) { err = String(e?.message || e).slice(0, 80); g = BANK[Math.floor(Math.random() * BANK.length)]; }
+    out.push({ ms: Date.now() - t0, gen: !!g.gen, via: g.gen ? lastAiVia : 'bank', q: String(g.q).slice(0, 120), a: String(g.a[0]).slice(0, 40), err });
+  }
+  return out;
 };
 
 handler.usage = ['اختبر ذكاءك'];

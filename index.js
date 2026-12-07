@@ -762,6 +762,26 @@ global.webRoutes.push({
   });
 } catch (e) { console.error('[ERIN-ERR] gemtest route', e?.message); }
 
+/* ===== /iqtest (مؤقت): تجربة توليد أسئلة الذكاء من غير ما نلعب في جروب ===== */
+try {
+  global.webRoutes.push({
+    prefix: '/iqtest',
+    handler: async (req, res) => {
+      const q = new URL(req.url, 'http://x').searchParams;
+      const n = Math.max(1, Math.min(3, Number(q.get('n') || 1)));
+      try {
+        const { iqProbe } = await import('./plugins/game/iq.js');
+        const items = await iqProbe(n);
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true, items }));
+      } catch (e) {
+        res.writeHead(500, { 'content-type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: false, err: String(e?.message || e).slice(0, 200) }));
+      }
+    }
+  });
+} catch (e) { console.error('[ERIN-ERR] iqtest route', e?.message); }
+
 /* ===== /bans: who is currently blocked from talking to the bot ===== */
 try {
   global.webRoutes.push({
