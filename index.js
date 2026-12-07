@@ -762,40 +762,6 @@ global.webRoutes.push({
   });
 } catch (e) { console.error('[ERIN-ERR] gemtest route', e?.message); }
 
-/* ===== /aitest: is the free Gemini fallback answering from this host ===== */
-try {
-  global.webRoutes.push({
-    prefix: '/aitest',
-    handler: async (req, res) => {
-      const q = new URL(req.url, 'http://x').searchParams;
-      /* mode=tr: بنجرب نفس دالة الترجمة اللي .ترجمة بيستخدمها */
-      if (q.get('mode') === 'tr') {
-        try {
-          const { translateToArabic } = await import('./lib/translate.js');
-          const r = await translateToArabic(q.get('q') || 'Hello, how are you?');
-          res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
-          return res.end(JSON.stringify({ ok: true, ...r }));
-        } catch (e) {
-          res.writeHead(500, { 'content-type': 'application/json; charset=utf-8' });
-          return res.end(JSON.stringify({ ok: false, err: String(e?.message || e).slice(0, 200) }));
-        }
-      }
-      const prompt = q.get('q') || 'قول تمام في كلمة واحدة';
-      const json = q.get('json') === '1';
-      const t0 = Date.now();
-      const out = { hasKey: !!process.env.GEMINI_API_KEY, json };
-      try {
-        const { geminiText } = await import('./lib/gemini.js');
-        const r = await geminiText({ system: 'أنت مساعد مصري مختصر.', user: json ? 'رد بـ JSON فيه ok و word' : prompt, json, maxTokens: 200, timeout: 25000 });
-        out.ok = true; out.model = r.model; out.ms = r.ms; out.text = String(r.text).slice(0, 300);
-      } catch (e) { out.ok = false; out.error = String(e?.message || e).slice(0, 300); }
-      out.totalMs = Date.now() - t0;
-      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify(out));
-    }
-  });
-} catch (e) { console.error('[ERIN-ERR] aitest route', e?.message); }
-
 /* ===== /bans: who is currently blocked from talking to the bot ===== */
 try {
   global.webRoutes.push({
