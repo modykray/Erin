@@ -444,13 +444,3 @@ handler.usage = song.usage;
 handler.category = song.category;
 handler.command = song.command;
 export default handler;
-
-/* للاختبار من المسار المؤقت بس: نفس اختيار الأغنية ونفس التحميل */
-export const __testPick = (q) => pick(q);
-export const __testAudio = async (url) => {
-  const r = await fetchMedia(url, 'audio');
-  const st = fs.statSync(r.file);
-  const out = { title: r.title, ext: r.ext, bytes: st.size, mb: +(st.size / 1048576).toFixed(2) };
-  try { fs.unlinkSync(r.file); } catch {}
-  return out;
-};
