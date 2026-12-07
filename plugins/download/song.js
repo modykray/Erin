@@ -278,14 +278,26 @@ const audioCmd = async (m, { conn, text }) => {
   const sources = [['yt', rec?.yt]].filter(([, u]) => u && isUrlArg(u) && /youtu/i.test(u));
   if (!sources.length) return m.reply('❌ الكارت ده قديم، اكتب .اغنية اسم الأغنية تاني.');
   try { m.react('⏳'); } catch {}
-  for (const [name, url] of sources) {
+  for (const [, url] of sources) {
+    /* (أ) بوت يوتيوب المجاني من جلسة تليجرام: بنبعت اللينك وندوس MP3 ونستنى الملف */
+    try {
+      const { tgBotAudio } = await import('../../lib/numbers/telegram.js');
+      const a = await tgBotAudio(url);
+      const tmpFile = `/tmp/erin_tgaudio_${Date.now()}.${a.ext || 'm4a'}`;
+      fs.writeFileSync(tmpFile, a.buffer);
+      await sendFile(conn, m.chat, m, { file: tmpFile, title: a.title, ext: a.ext || 'm4a', mime: a.mime, noEncode: true }, 'audio');
+      LOG('audio-ok', `tg ${String(a.title || '').slice(0, 50)} ${Math.round(a.buffer.length / 1048576)}MB`);
+      try { m.react('✅'); } catch {}
+      return;
+    } catch (e) { ERR('audio-tg', e); }
+    /* (ب) الاحتياط: yt-dlp بالكوكيز على السيرفر */
     try {
       const r = await fetchMedia(url, 'audio');
       await sendFile(conn, m.chat, m, r, 'audio');
-      LOG('audio-ok', `${name} ${String(r.title || '').slice(0, 60)}`);
+      LOG('audio-ok', `yt ${String(r.title || '').slice(0, 60)}`);
       try { m.react('✅'); } catch {}
       return;
-    } catch (e) { ERR('audio-' + name, e); }
+    } catch (e) { ERR('audio-yt', e); }
   }
   try { m.react('❌'); } catch {}
   m.reply('❌ مش عارف أنزّل الصوت دلوقتي. جرب .اغنية تاني.');

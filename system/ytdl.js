@@ -210,7 +210,7 @@ export const sendFile = async (conn, chat, m, r, kind) => {
       /* الملف الكبير بيتخطى إعادة الترميز (بتاخد وقت وذاكرة) وبيروح على تليجرام زي ما هو */
       let rawSize = 0;
       try { rawSize = fs.statSync(r.file).size; } catch {}
-      if (rawSize <= 15 * 1024 * 1024) {
+      if (rawSize <= 15 * 1024 * 1024 && !r.noEncode) {
         try { const enc = await toSeekableMp3(r.file, r.title); extra = enc.file; file = enc.file; dur = enc.dur; }
         catch (e) { console.error('[ERIN-ERR] mp3 encode', e?.message); }
       }
@@ -248,9 +248,9 @@ export const sendFile = async (conn, chat, m, r, kind) => {
       }
       await conn.sendMessage(chat, {
         audio: buf,
-        mimetype: 'audio/mpeg',
+        mimetype: r.mime || 'audio/mpeg',
         ptt: false,
-        fileName: `${(r.title || 'audio').toString().slice(0, 120)}.mp3`,
+        fileName: `${(r.title || 'audio').toString().slice(0, 120)}.${r.noEncode ? (r.ext || 'm4a') : 'mp3'}`,
         ...(dur ? { seconds: dur } : {}),
       }, { quoted: m });
       return r;
