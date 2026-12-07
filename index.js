@@ -16,7 +16,12 @@ import { group, access } from "./system/control.js";
 import UltraDB from "./system/UltraDB.js";
 import sub from './sub.js';
 import { mentionMap, displayMember, mentionTag } from './lib/member.js';
+import { createHash } from 'node:crypto';
 import { recordOf, noticeFor } from './lib/kashf.js';
+/* بصمة قصيرة للّوج: مفيش نص ولا رقم كامل */
+const shortHash = (x) => { try { return createHash('sha1').update(String(x || '')).digest('hex').slice(0, 8); } catch { return 'x'; } };
+const maskId = (jid) => { const s2 = String(jid || ''); const at = s2.indexOf('@'); if (at < 0) return shortHash(s2); const u = s2.slice(0, at); const keep = u.slice(-3); return '…' + keep + s2.slice(at); };
+
 import { handleNotOk } from './lib/notok.js';
 import { record as activityRecord } from './lib/activity.js';
 import { isLost } from './lib/lost.js';
@@ -465,6 +470,19 @@ const handleKashf = async (sock, wm) => {
   }
   if (!on) return;
   const revoker = wm.key.participant || wm.key.remoteJid || '';
+  /* مسح مصدره البوت نفسه (موديريشن/أوامر) مش بيتكشف — عشان مايبقاش فيه إلغاء للمسح */
+  try {
+    const botIds = new Set([
+      String(globalThis.erinSock?.user?.id || '').split(':')[0],
+      String(globalThis.erinSock?.user?.lid || '').split(':')[0],
+      String(globalThis.ERIN_BOT_NUMBER || ''),
+    ].filter(Boolean));
+    const revNum = numOf(revoker);
+    if (revNum && [...botIds].some((b) => b && (revNum === b || revNum.endsWith(b) || b.endsWith(revNum)))) {
+      console.log('[ERIN-KASHF] skip own delete', maskId(revoker));
+      return;
+    }
+  } catch {}
   const num = numOf(revoker);
   const who = await mentionTag(sock, { chat }, { raw: revoker });
   const rec = kashfCache(chat).get(pm.key.id);
@@ -644,7 +662,8 @@ const powerTimer = setInterval(() => {
       /* هوك بيرمي خطأ مش المفروض يودّي الرسالة في داهية — بنسجل ونكمّل */
       return false;
     }
-    if (r === true) { noteDrop(fn.name || 'anon'); console.log('[ERIN-HOOK] dropped by hook#' + i, fn.name || 'anon', m.sender, JSON.stringify((m.body || '').slice(0, 30))); }
+    /* لوج نضيف: مفيش نص ولا جيميل كامل — بصمة قصيرة بس */
+    if (r === true) { noteDrop(fn.name || 'anon'); console.log('[ERIN-HOOK] dropped by hook#' + i, fn.name || 'anon', maskId(m.sender), 'txt:' + shortHash(String(m.body || '').slice(0, 120))); }
     return r;
   });
   cs.beforeHandlers.length = 0;
