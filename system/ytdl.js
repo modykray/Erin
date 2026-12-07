@@ -131,7 +131,7 @@ export const ensureBin = () => {
 
 export const searchYTTop = async (q, n = 4) => {
   const r = await yts(q);
-  return (r.videos || []).slice(0, n).map((v) => ({ url: v.url, title: v.title || '', author: v.author?.name || '' }));
+  return (r.videos || []).slice(0, n).map((v) => ({ url: v.url, title: v.title || '', author: v.author?.name || '', thumbnail: v.image || v.thumbnail || '', seconds: v.seconds || 0 }));
 };
 
 export const searchYT = async (q) => {

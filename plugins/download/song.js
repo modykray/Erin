@@ -180,7 +180,14 @@ const pick = async (q) => {
     } catch (e) { ERR('sc-alt', e); }
   }
   const best = ranked[0];
-  if (!best) return null;
+  if (!best) {
+    /* مفيش حاجة على ساوندكلود: يوتيوب (بالكوكيز) هو المصدر، بنفس الكارت */
+    try {
+      const top = (isUrl(q) && /youtu/i.test(q)) ? { url: q, title: query, thumbnail: '' } : (await searchYTTop(query, 1))[0];
+      if (top?.url) { LOG('yt-only', `${query} -> ${top.url}`); return { url: '', yt: top.url, title: top.title || query, art: top.thumbnail || '' }; }
+    } catch (e) { ERR('yt-only', e); }
+    return null;
+  }
   /* الاسم والغلاف من صفحة التراك نفسها */
   const own = await scMeta(best.url);
   let art = own.art || '';
@@ -211,7 +218,8 @@ const song = async (m, { conn, command, text }) => {
     /* لينك يوتيوب للفيديو (لو موجود) — بيتجرب وقت ما يدوس على الزرار */
     let ytUrl = '';
     try {
-      if (isUrl(q) && /youtu/i.test(q)) ytUrl = q;
+      if (hit.yt) ytUrl = hit.yt;
+      else if (isUrl(q) && /youtu/i.test(q)) ytUrl = q;
       else {
         const top = (await searchYTTop(hit.title, 1))[0];
         if (top?.url) ytUrl = top.url;
@@ -220,7 +228,7 @@ const song = async (m, { conn, command, text }) => {
 
     const title = hit.title;
     const media = await coverBuffer(hit.art);
-    const token = newToken({ sc: hit.url, yt: ytUrl || '', title: hit.title });
+    const token = newToken({ sc: hit.url || '', yt: ytUrl || '', title: hit.title });
     const audioId = `.اغنية_صوت ${token}`;
     const videoId = `.اغنية_فيديو ${token}`;
     LOG('card', `${title} | ${hit.url} | yt=${ytUrl ? 'yes' : 'no'} | idlen=${audioId.length}/${videoId.length}`);
@@ -248,18 +256,21 @@ const song = async (m, { conn, command, text }) => {
 const audioCmd = async (m, { conn, text }) => {
   const arg = (text || '').trim().split(/\s+/)[0];
   const rec = isUrlArg(arg) ? { sc: arg } : readToken(arg);
-  const url = rec?.sc || '';
-  if (!url) return m.reply('❌ الكارت ده قديم، اكتب .اغنية اسم الأغنية تاني.');
+  /* المصادر بالترتيب: ساوندكلود، وبعده يوتيوب بالكوكيز. أول واحد يرجّع صوت فعلاً هو اللي بيتبعت */
+  const sources = [['sc', rec?.sc], ['yt', rec?.yt]].filter(([, u]) => u && isUrlArg(u));
+  if (!sources.length) return m.reply('❌ الكارت ده قديم، اكتب .اغنية اسم الأغنية تاني.');
   try { m.react('⏳'); } catch {}
-  try {
-    const r = await fetchMedia(url, 'audio');
-    await sendFile(conn, m.chat, m, r, 'audio');
-    try { m.react('✅'); } catch {}
-  } catch (e) {
-    ERR('audio', e);
-    try { m.react('❌'); } catch {}
-    m.reply('❌ مش عارف أنزّل الصوت دلوقتي. جرب .اغنية تاني.');
+  for (const [name, url] of sources) {
+    try {
+      const r = await fetchMedia(url, 'audio');
+      await sendFile(conn, m.chat, m, r, 'audio');
+      LOG('audio-ok', `${name} ${String(r.title || '').slice(0, 60)}`);
+      try { m.react('✅'); } catch {}
+      return;
+    } catch (e) { ERR('audio-' + name, e); }
   }
+  try { m.react('❌'); } catch {}
+  m.reply('❌ مش عارف أنزّل الصوت دلوقتي. جرب .اغنية تاني.');
 };
 
 /* ============ 3) زرار الفيديو ============ */
