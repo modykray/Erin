@@ -768,6 +768,18 @@ try {
     prefix: '/aitest',
     handler: async (req, res) => {
       const q = new URL(req.url, 'http://x').searchParams;
+      /* mode=tr: بنجرب نفس دالة الترجمة اللي .ترجمة بيستخدمها */
+      if (q.get('mode') === 'tr') {
+        try {
+          const { translateToArabic } = await import('./lib/translate.js');
+          const r = await translateToArabic(q.get('q') || 'Hello, how are you?');
+          res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ ok: true, ...r }));
+        } catch (e) {
+          res.writeHead(500, { 'content-type': 'application/json; charset=utf-8' });
+          return res.end(JSON.stringify({ ok: false, err: String(e?.message || e).slice(0, 200) }));
+        }
+      }
       const prompt = q.get('q') || 'قول تمام في كلمة واحدة';
       const json = q.get('json') === '1';
       const t0 = Date.now();
