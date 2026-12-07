@@ -289,6 +289,7 @@ const normPhrase = (x) => normAr(String(x || '')).split(/[^\p{L}\p{N}]+/u).filte
 try { for (const w of (JSON.parse(fs.readFileSync(SWEAR_EXTRA_FILE, 'utf8')) || [])) { const n = normPhrase(w); if (n && n.length > 1) EXTRA_WORDS.add(n); } } catch {}
 const saveExtraWords = () => { try { fs.writeFileSync(SWEAR_EXTRA_FILE, JSON.stringify([...EXTRA_WORDS])); } catch (e) { console.error('[ERIN-ERR] swear extra save', e?.message); } };
 console.log('[ERIN-SWEAR] extra words', EXTRA_WORDS.size);
+console.log('[ERIN-SWEAR] ai flag', /^(1|true|on|yes)$/i.test(String(process.env.SWEAR_AI_ENABLED || '')) ? 'on' : 'off');
 
 /* كشف السباب المتخفّي (.سب_اكتشاف): تشغيل لكل جروب، ملف جنب باقي الملفات */
 const DETECT_FILE = SWEAR_FILE.replace('erin_swear.json', 'erin_swear_ai.json');
