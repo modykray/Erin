@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { execFile } from 'child_process';
-import { searchYTTop, fetchMedia, sendFile, ytTitle } from '../../system/ytdl.js';
+import { searchSC, searchYTTop, fetchMedia, sendFile, ytTitle } from '../../system/ytdl.js';
 import { itunesSearch, deezerSearch } from '../../system/lookup.js';
 
 /* ============================================================
@@ -185,29 +185,86 @@ const markSeen = (key, id, query, reset) => {
   saveSeen();
 };
 
+const scId = (u) => {
+  const m = String(u || '').match(/soundcloud\.com\/([^?#]+)/i);
+  return m ? m[1].replace(/\/+$/, '') : String(u || '');
+};
+const cleanTitle = (t) => String(t || '')
+  .replace(/\[[^\]]*\]|\([^)]*\)/g, ' ')
+  .split(/[|｜•·/]+|\s+-\s+/).map((x) => x.trim()).filter((x) => x.length > 3)[0] || '';
+
+/* بحث ساوندكلود + ترتيب بالتشابه. also = نص تاني (اسم يوتيوب) يتقارن بيه كمان */
+const scRanked = async (q, also) => {
+  let list = [];
+  try { list = await searchSC(q, 8); } catch (e) { ERR('sc-search', e); }
+  LOG('sc', `${q} -> ${list.length}`);
+  return list
+    .map((x) => ({ ...x, s: score(q, x.title) || (also ? score(also, x.title) : 0) }))
+    .filter((x) => x.s > 0)
+    .sort((a, b) => b.s - a.s);
+};
+
 const pick = async (q) => {
-  /* يوتيوب بس (بالكوكيز). لينك يوتيوب بيتستخدم زي ما هو، وأي كلام تاني بيتبحث عليه */
-  if (isUrl(q) && /youtu/i.test(q)) {
-    let title = '';
-    try { title = await ytTitle(q); } catch (e) { ERR('yt-title', e); }
-    return { url: '', yt: q, title: title || q, art: '' };
+  /* لينك ساوندكلود مباشر: بنستخدمه زي ما هو */
+  if (isUrl(q) && /soundcloud\.com/i.test(q)) {
+    const own = await scMeta(q);
+    return { sc: q, yt: '', title: own.title || q.split('/').pop().replace(/[-_]/g, ' '), art: own.art || '' };
   }
   let query = q;
-  if (isUrl(q)) query = q.split('/').pop().replace(/[-_?=&.]+/g, ' ').trim() || q;
+  if (isUrl(q) && /youtu/i.test(q)) { try { const t = await ytTitle(q); if (t) query = t; } catch (e) { ERR('yt-title', e); } }
+  else if (isUrl(q)) query = q.split('/').pop().replace(/[-_?=&.]+/g, ' ').trim() || q;
+
   const key = norm(query);
   const seen = seenIds(key);
+
+  /* 1) ساوندكلود هو المصدر الأساسي */
+  let ranked = await scRanked(query);
+  /* تصحيح الاسم ببلاش: لو مفيش نتيجة، بنجرب اسم أعلى نتيجة يوتيوب (من غير أي مفتاح) */
+  if (!ranked.length) {
+    try {
+      const top = (await searchYTTop(query, 1))[0];
+      const q2 = cleanTitle(top?.title);
+      if (q2 && norm(q2) !== key) {
+        const l2 = await scRanked(q2, query);
+        LOG('sc-alt', `${q2} -> ${l2.length}`);
+        ranked = l2;
+      }
+    } catch (e) { ERR('sc-alt', e); }
+  }
+  const unseen = ranked.filter((x) => !seen.includes(scId(x.url)));
+  let hit = unseen[0], reset = false;
+  if (!hit && ranked.length) { reset = true; hit = ranked[0]; }
+  if (hit) {
+    markSeen(key, scId(hit.url), query, reset);
+    const own = await scMeta(hit.url);
+    const title = own.title || hit.title;
+    let art = own.art || '';
+    if (!art) {
+      for (const fn of [itunesSearch, deezerSearch]) {
+        try {
+          const res = await fn(query);
+          const ok = res.filter((x) => sameThing(query, `${x.artist} ${x.title}`) && norm(title).includes(norm(x.artist)));
+          if (ok[0]?.art) { art = ok[0].art; break; }
+        } catch (e) { ERR('meta', e); }
+      }
+    }
+    let ytUrl = '';
+    try { ytUrl = (await searchYTTop(title, 1))[0]?.url || ''; } catch (e) { ERR('yt-search', e); }
+    LOG('rot', `sc ${key} | seen=${seen.length} reset=${reset} -> ${scId(hit.url)}`);
+    return { sc: hit.url, yt: ytUrl, title, art };
+  }
+
+  /* 2) الاحتياط: يوتيوب بالكوكيز، وبنفس دوران النتايج */
   let list = [];
   try { list = await searchYTTop(query, 10); } catch (e) { ERR('yt-search', e); }
   if (!list.length) return null;
-  const unseen = list.filter((v) => !seen.includes(ytId(v.url)));
-  /* نفضّل تراك مش طويل أوي (أقل من ٣٠ دقيقة) عشان يتبعت كصوت من غير مشاكل */
-  let hit = unseen.find((v) => v.seconds > 0 && v.seconds <= 1800) || unseen[0];
-  let reset = false;
-  if (!hit) { reset = true; hit = list.find((v) => v.seconds > 0 && v.seconds <= 1800) || list[0]; }
-  const id = ytId(hit.url) || hit.url;
-  markSeen(key, id, query, reset);
-  LOG('rot', `${key} | seen=${seen.length} reset=${reset} -> ${id}`);
-  return { url: '', yt: hit.url, title: hit.title || query, art: hit.thumbnail || '' };
+  const unseenYt = list.filter((v) => !seen.includes(ytId(v.url)));
+  let yhit = unseenYt.find((v) => v.seconds > 0 && v.seconds <= 1800) || unseenYt[0];
+  let yreset = false;
+  if (!yhit) { yreset = true; yhit = list.find((v) => v.seconds > 0 && v.seconds <= 1800) || list[0]; }
+  markSeen(key, ytId(yhit.url) || yhit.url, query, yreset);
+  LOG('rot', `yt-only ${key} | seen=${seen.length} reset=${yreset} -> ${ytId(yhit.url)}`);
+  return { sc: '', yt: yhit.url, title: yhit.title || query, art: yhit.thumbnail || '' };
 };
 
 const song = async (m, { conn, command, text }) => {
@@ -224,14 +281,14 @@ const song = async (m, { conn, command, text }) => {
   /* "غيرها" في الآخر = عايز نتيجة تانية؛ الدوران بيعمل ده لوحده، فبنشيلها بس */
   q = q.replace(/\s+غيرها\.?$/, '').trim() || q;
   if (!q) {
-    return m.reply('*❲ 🎵 ❳ ~ اكتب اسم الأغنية جنب الأمر ~ ❲ 💙 ❳*\n\nمثال:\n.اغنية تملي معاك\n.اغنية https://youtu.be/...');
+    return m.reply('*❲ 🎵 ❳ ~ اكتب اسم الأغنية جنب الأمر ~ ❲ 💙 ❳*\n\nمثال:\n.اغنية تملي معاك\n.اغنية https://soundcloud.com/...');
   }
   try { m.react('⏳'); } catch {}
   try {
     const hit = await pick(q);
     if (!hit) {
       try { m.react('❌'); } catch {}
-      return m.reply('❌ مش لاقي الأغنية دي.\n> جرب تكتب اسمها بشكل تاني، أو بالإنجليزي، أو ابعت لينك يوتيوب.');
+      return m.reply('❌ مش لاقي الأغنية دي.\n> جرب تكتب اسمها بشكل تاني، أو بالإنجليزي، أو ابعت لينك ساوندكلود.');
     }
     /* لينك يوتيوب للفيديو (لو موجود) — بيتجرب وقت ما يدوس على الزرار */
     let ytUrl = '';
@@ -273,12 +330,23 @@ const song = async (m, { conn, command, text }) => {
 /* ============ 2) زرار الصوت ============ */
 const audioCmd = async (m, { conn, text }) => {
   const arg = (text || '').trim().split(/\s+/)[0];
-  const rec = isUrlArg(arg) ? { yt: arg } : readToken(arg);
-  /* المصادر بالترتيب: ساوندكلود، وبعده يوتيوب بالكوكيز. أول واحد يرجّع صوت فعلاً هو اللي بيتبعت */
-  const sources = [['yt', rec?.yt]].filter(([, u]) => u && isUrlArg(u) && /youtu/i.test(u));
+  const rec = isUrlArg(arg) ? (/soundcloud/i.test(arg) ? { sc: arg } : { yt: arg }) : readToken(arg);
+  /* المصادر بالترتيب: ساوندكلود الأول (الأساسي)، وبعده يوتيوب (بوت MP3 المجاني ثم yt-dlp).
+     أول مصدر يرجّع صوت فعلاً هو اللي بيتبعت. */
+  const sources = [['sc', rec?.sc], ['yt', rec?.yt]].filter(([, u]) => u && isUrlArg(u));
   if (!sources.length) return m.reply('❌ الكارت ده قديم، اكتب .اغنية اسم الأغنية تاني.');
   try { m.react('⏳'); } catch {}
-  for (const [, url] of sources) {
+  for (const [name, url] of sources) {
+    /* (٠) ساوندكلود: تحميل مباشر من السيرفر، وsendFile بيحوّله mp3 قابل للتنقّل */
+    if (name === 'sc') {
+      try {
+        const r = await fetchMedia(url, 'audio');
+        await sendFile(conn, m.chat, m, r, 'audio');
+        LOG('audio-ok', `sc ${String(r.title || '').slice(0, 60)}`);
+        try { m.react('✅'); } catch {}
+        return;
+      } catch (e) { ERR('audio-sc', e); continue; }
+    }
     /* (أ) بوت يوتيوب المجاني من جلسة تليجرام: بنبعت اللينك وندوس MP3 ونستنى الملف */
     try {
       const { tgBotAudio } = await import('../../lib/numbers/telegram.js');
@@ -364,3 +432,13 @@ handler.usage = song.usage;
 handler.category = song.category;
 handler.command = song.command;
 export default handler;
+
+/* للاختبار من المسار المؤقت بس: نفس اختيار الأغنية ونفس التحميل */
+export const __testPick = (q) => pick(q);
+export const __testAudio = async (url) => {
+  const r = await fetchMedia(url, 'audio');
+  const st = fs.statSync(r.file);
+  const out = { title: r.title, ext: r.ext, bytes: st.size, mb: +(st.size / 1048576).toFixed(2) };
+  try { fs.unlinkSync(r.file); } catch {}
+  return out;
+};
