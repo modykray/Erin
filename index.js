@@ -762,6 +762,42 @@ global.webRoutes.push({
   });
 } catch (e) { console.error('[ERIN-ERR] gemtest route', e?.message); }
 
+/* ===== /tgprobe2 + /tgtest (مؤقت): تشخيص أزرار EMEBOT ومسار الصوت عبر تليجرام ===== */
+try {
+  global.webRoutes.push({
+    prefix: '/tgprobe2',
+    handler: async (req, res) => {
+      const q = new URL(req.url, 'http://x').searchParams;
+      try {
+        const { tgProbe } = await import('./lib/numbers/telegram.js');
+        const got = await tgProbe({ bot: q.get('bot') || 'EMEBOT', text: q.get('text') || '', waitMs: Number(q.get('wait') || 45000), click: q.get('click') || '', download: q.get('dl') === '1' });
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true, got }));
+      } catch (e) {
+        res.writeHead(500, { 'content-type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: false, err: String(e?.message || e).slice(0, 200) }));
+      }
+    }
+  });
+  global.webRoutes.push({
+    prefix: '/tgtest',
+    handler: async (req, res) => {
+      const q = new URL(req.url, 'http://x').searchParams;
+      const url = q.get('url') || '';
+      const t0 = Date.now();
+      try {
+        const { tgBotAudio } = await import('./lib/numbers/telegram.js');
+        const a = await tgBotAudio(url, { timeoutMs: Number(q.get('timeout') || 180000) });
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true, ms: Date.now() - t0, bytes: a.buffer.length, mb: +(a.buffer.length / 1048576).toFixed(2), ext: a.ext, mime: a.mime, title: String(a.title || '').slice(0, 80) }));
+      } catch (e) {
+        res.writeHead(500, { 'content-type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: false, ms: Date.now() - t0, err: String(e?.message || e).slice(0, 200) }));
+      }
+    }
+  });
+} catch (e) { console.error('[ERIN-ERR] tg probe routes', e?.message); }
+
 /* ===== /bans: who is currently blocked from talking to the bot ===== */
 try {
   global.webRoutes.push({
