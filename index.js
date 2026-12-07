@@ -830,6 +830,19 @@ try {
       const q = qp.get('q') || 'عمرو دياب';
       const out = { q };
       const t0 = Date.now();
+      /* pick=1: بنجرب اختيار الأغنية نفسه من البلجن (ساوندكلود الأول) وتحميلها */
+      if (qp.get('pick')) {
+        try {
+          const song = await import('./plugins/download/song.js');
+          const hit = await song.__testPick(q);
+          out.pick = hit || null;
+          if (hit?.sc) { try { out.audio = await song.__testAudio(hit.sc); } catch (e) { out.audioErr = String(e?.message || e).slice(0, 200); } }
+          out.ok = !!hit;
+        } catch (e) { out.ok = false; out.error = String(e?.message || e).slice(0, 200); }
+        out.ms = Date.now() - t0;
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify(out));
+      }
       try {
         const lk = await import('./system/lookup.js');
         const yt = await import('./system/ytdl.js');
