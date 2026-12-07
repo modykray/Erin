@@ -18,4 +18,4 @@ export default make('summary', 12000, async (m, { conn }) => {
   }
   if (!out) return m.reply('*⚠️ مقدرتش ألخص، جرب تاني*');
   await say(conn, m, `📝 *ملخص الرسالة*\n\n${out}\n\n_تلخيص آلي، راجع التفاصيل في الرسالة الأصلية 🐦_`);
-}, ['لخص', 'تلخيص']);
+}, ['لخص']);
