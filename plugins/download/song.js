@@ -193,13 +193,25 @@ const cleanTitle = (t) => String(t || '')
   .replace(/\[[^\]]*\]|\([^)]*\)/g, ' ')
   .split(/[|｜•·/]+|\s+-\s+/).map((x) => x.trim()).filter((x) => x.length > 3)[0] || '';
 
+/* ترتيب نتايج ساوندكلود: تشابه الاسم + الأغنية نفسها قبل أي حاجة من نفس الألبوم */
+const scoreSc = (q, title, also) => {
+  const base = Math.max(score(q, title), also ? score(also, title) : 0);
+  if (!base) return 0;
+  const t = norm(title), qq = norm(q);
+  let s = base;
+  if (qq && t.startsWith(qq)) s += 6;                                  /* الاسم في أول العنوان */
+  if (/(^|\s)(البوم|ألبوم|album)(\s|$)/.test(t) && !/(البوم|ألبوم|album)/.test(qq)) s -= 5;  /* تراك من ألبوم مش الأغنية */
+  if (/(remix|cover|karaoke|instrumental|ميكس|ريمكس)/.test(t) && !/(remix|ريمكس|cover|ميكس)/.test(qq)) s -= 3;
+  return s;
+};
+
 /* بحث ساوندكلود + ترتيب بالتشابه. also = نص تاني (اسم يوتيوب) يتقارن بيه كمان */
 const scRanked = async (q, also) => {
   let list = [];
   try { list = await searchSC(q, 8); } catch (e) { ERR('sc-search', e); }
   LOG('sc', `${q} -> ${list.length}`);
   return list
-    .map((x) => ({ ...x, s: score(q, x.title) || (also ? score(also, x.title) : 0) }))
+    .map((x) => ({ ...x, s: scoreSc(q, x.title, also) }))
     .filter((x) => x.s > 0)
     .sort((a, b) => b.s - a.s);
 };
