@@ -128,5 +128,5 @@ ${cmdsList}
     return true;
 };
 
-menu.command = ['الاوامر', 'القائمة', 'menu', 'اوامر', 'مساعدة', 'مساعده'];
+menu.command = ['الاوامر', 'القائمة', 'menu', 'مساعدة', 'مساعده'];
 export default menu;
