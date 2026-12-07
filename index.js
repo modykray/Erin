@@ -762,6 +762,26 @@ global.webRoutes.push({
   });
 } catch (e) { console.error('[ERIN-ERR] gemtest route', e?.message); }
 
+/* ===== /sualtest (مؤقت): تجربة .سوال من غير ما نبعت في أي شات ===== */
+try {
+  global.webRoutes.push({
+    prefix: '/sualtest',
+    handler: async (req, res) => {
+      const q = new URL(req.url, 'http://x').searchParams;
+      const question = q.get('q') || 'احسب عدد مولات 8 جرام من الأكسجين O2 (الكتلة المولية 32)';
+      try {
+        const { askSual } = await import('./plugins/ai/sual.js');
+        const r = await askSual(question);
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true, hasSualKey: !!process.env.SUAL_GEMINI_KEY, via: r.via, key: r.key, ms: r.ms, chars: r.text.length, answer: r.text.slice(0, 400) }));
+      } catch (e) {
+        res.writeHead(500, { 'content-type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: false, hasSualKey: !!process.env.SUAL_GEMINI_KEY, err: String(e?.message || e).slice(0, 200) }));
+      }
+    }
+  });
+} catch (e) { console.error('[ERIN-ERR] sualtest route', e?.message); }
+
 /* ===== /bans: who is currently blocked from talking to the bot ===== */
 try {
   global.webRoutes.push({

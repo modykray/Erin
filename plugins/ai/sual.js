@@ -21,10 +21,15 @@ const chunks = (t, n = 3500) => {
 /* نفس الدالة اللي الأمر بيستخدمها — بتتنادى من المسار المؤقت في الاختبار */
 export const askSual = async (q) => {
   const t0 = Date.now();
-  const r = await geminiText({ system: SYS, user: String(q || ''), maxTokens: 2000, temperature: 0.3, timeout: 40000 });
+  /* مفتاح .سوال لوحده (SUAL_GEMINI_KEY) عشان مايزاحمش باقي الأوامر على حصة مفتاح البوت،
+     ولو خلص حدّه السلسلة المشتركة بتكمل بمفتاح البوت وبرّه جوجل */
+  const r = await geminiText({
+    system: SYS, user: String(q || ''), maxTokens: 2000, temperature: 0.3, timeout: 40000,
+    apiKey: process.env.SUAL_GEMINI_KEY, keyTag: 'sual',
+  });
   const text = clean(r?.text);
   if (!text) throw new Error('empty answer');
-  return { text, via: r?.model || '?', ms: Date.now() - t0 };
+  return { text, via: r?.model || '?', key: r?.key || '?', ms: Date.now() - t0 };
 };
 
 const handler = async (m, { conn, text }) => {
@@ -49,7 +54,7 @@ const handler = async (m, { conn, text }) => {
     try { m.react('❌'); } catch {}
     return m.reply('❌ مش قادر أحل السؤال دلوقتي (الذكاء الاصطناعي مش متاح). جرّب تاني بعد دقيقة.');
   }
-  console.log('[ERIN-SUAL]', `ok via=${ans.via} ms=${ans.ms} chars=${ans.text.length}`);
+  console.log('[ERIN-SUAL]', `ok via=${ans.via} key=${ans.key} ms=${ans.ms} chars=${ans.text.length}`);
   for (const part of chunks(ans.text)) await conn.sendMessage(m.chat, { text: part }, { quoted: m });
   try { m.react('✅'); } catch {}
 };
