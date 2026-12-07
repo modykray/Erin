@@ -14,7 +14,7 @@ const handler = async (m, { text }) => {
   if (arg === 'حالة') {
     let st = {};
     try { st = (await import('../../lib/swear_detect.js')).getStats(); } catch {}
-    return m.reply(`${stateLine()}\n\nمن آخر تشغيل: فحص ${st.checked || 0} رسالة مشبوهة، مسح مباشر ${st.localHit || 0}، سؤال AI ${st.aiCalls || 0} (مسح ${st.aiHit || 0}، سليم ${st.aiClear || 0}، فشل ${st.aiFail || 0})`);
+    return m.reply(`${stateLine()}\n\nمن آخر تشغيل: رسايل وصلت للفحص ${st.checked || 0}، من الكاش ${st.cached || 0}، نداءات AI ${st.aiCalls || 0} (${st.aiMsgs || 0} رسالة)، مسح شتيمة ${st.aiSwear || 0}، مسح تحرش ${st.aiHarass || 0}، سليمة ${st.aiClear || 0}، فشل ${st.aiFail || 0}، زيادة عن الطابور ${st.overflow || 0}، مسح محلي ${st.localHit || 0}`);
   }
   if (S.detectOn(chat)) {
     S.setDetect(chat, false);
@@ -24,7 +24,7 @@ const handler = async (m, { text }) => {
   try { botAdmin = await S.botIsAdmin(chat); } catch {}
   if (!botAdmin) return m.reply('*⚠️ لازم أكون مشرف في الجروب عشان أمسح. ارفعني مشرف وجرب تاني*');
   S.setDetect(chat, true);
-  return m.reply('*✅ اتفتح كشف السباب المتخفّي*\n> بيمسح السباب المكتوب بحروف مفصولة أو أرقام أو لاتيني (المشرفين مستثنين).' + (S.isOn(chat) ? '' : '\n> لازم تفتح .سب كمان عشان يشتغل.'));
+  return m.reply('*✅ اتفتح كشف السباب المتخفّي*\n> الـAI بيقرا رسايل الأعضاء ويمسح الشتايم والتحرش (حتى المموّه). المشرفين مستثنين.' + (S.isOn(chat) ? '' : '\n> لازم تفتح .سب كمان عشان يشتغل.'));
 };
 handler.usage = ['سب_اكتشاف'];
 handler.category = 'admin';

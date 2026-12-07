@@ -309,21 +309,36 @@ const SWEAR_RES = [
   /^(?:[وفبلكي]|يا|ال)?شرموط(?:ه|ات|ين|ك|ي)?$/,
   /^(?:[وفبلكي]|يا|ال)?متناك(?:ه|ين|ات)?$/,
 ];
+/* فئة التحرش/الألفاظ الجنسية: منفصلة عن الشتائم عشان العتبة تتظبط لوحدها. التوكن كله، بدون مطابقة جوه كلمة */
+const HARASS_SET = new Set('بز طيز زب تيز تيظ تيظك'.split(' ').map(normAr));
+const HARASS_RES = [
+  /^(?:[وفبلكي]|يا|ال)?بز(?:از|ازك|ازها|ازهم|ان|ين|ك|ها|ي)?$/,
+  /^(?:[وفبلكيت]|يا|ال)?[طت]ي[زذظ](?:ين|ان|ات|ك|كم|ي|ه|ها|هم|نا|تك|تكم)?$/,
+  /^(?:[وفبل]|ال)?(?:سكس|سيكس)(?:ي|يه|ات|ا)?$/,
+];
 const SWEAR_PHRASE = /(?:^|[^\p{L}\p{N}])[وف]?(?:يا\s*)?ي?(?:ابن|بن|بنت)\s+الوسخ(?:ه|ات|ين)?(?![\p{L}\p{N}])/u;
 const COUSCOUS_RE = /^[وف]?(?:ال|[بل])?كسكس[يه]?$/;
-const hasSwear = (text) => {
-  if (SWEAR_PHRASE.test(normAr(text))) return true;
-  const toks = normAr(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+const tokHit = (t) => !COUSCOUS_RE.test(t) && (SWEAR_WORDS.has(t) || EXTRA_WORDS.has(t)
+  || (t.length > 2 && t[0] === 'و' && (SWEAR_WORDS.has(t.slice(1)) || EXTRA_WORDS.has(t.slice(1))))
+  || SWEAR_RES.some(r => r.test(t)) || HARASS_RES.some(r => r.test(t)));
+const isHarassTok = (t) => HARASS_SET.has(t) || (t.length > 2 && t[0] === 'و' && HARASS_SET.has(t.slice(1))) || HARASS_RES.some(r => r.test(t));
+/* بيرجّع null أو 'SWEAR' أو 'HARASS' */
+const swearCat = (text) => {
+  const n = normAr(text);
+  if (SWEAR_PHRASE.test(n)) return 'SWEAR';
+  const toks = n.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   /* جمل مضافة (كلمتين أو أكتر): بتتطابق كما هي بحدود كلمات */
   if (toks.length > 1) {
     const flat = ' ' + toks.join(' ') + ' ';
-    for (const p of EXTRA_WORDS) if (p.includes(' ') && flat.includes(' ' + p + ' ')) return true;
+    for (const p of EXTRA_WORDS) if (p.includes(' ') && flat.includes(' ' + p + ' ')) return 'SWEAR';
   }
-  return toks.some(t => !COUSCOUS_RE.test(t) && (SWEAR_WORDS.has(t) || EXTRA_WORDS.has(t)
-    || (t.length > 2 && t[0] === 'و' && (SWEAR_WORDS.has(t.slice(1)) || EXTRA_WORDS.has(t.slice(1))))
-    || SWEAR_RES.some(r => r.test(t))));
+  const hit = toks.find(tokHit);
+  if (!hit) return null;
+  return isHarassTok(hit) ? 'HARASS' : 'SWEAR';
 };
+const hasSwear = (text) => !!swearCat(text);
 globalThis.erinHasSwear = hasSwear;
+globalThis.erinSwearCat = swearCat;
 globalThis.erinSwear = {
   detectOn: (chat) => !!detectGroups[chat],
   setDetect: (chat, on) => { if (on) detectGroups[chat] = 1; else delete detectGroups[chat]; saveDetect(); },
@@ -390,6 +405,11 @@ const lockTimer = setInterval(async () => {
     }
   } catch {}
 }, 15000);
+const swearDelete = async (chat, m, cat, via, conf) => {
+  await client.sock.sendMessage(chat, { delete: m.key });
+  console.log('[ERIN-SWEAR] deleted', cat, via, conf != null ? 'conf=' + conf : '', 'msg=' + (m.key?.id || '-'), 'chat=' + chat);
+  try { await swearStrike(chat, m.sender || m.key?.participant || ''); } catch (e) { console.error('[ERIN-ERR] swearStrike', e?.message); }
+};
 const swearHook = async (m) => {
   try {
     if (globalThis.erinOff) return false;
@@ -397,24 +417,25 @@ const swearHook = async (m) => {
     if (!chat.endsWith('@g.us') || !swearGroups[chat] || m.key?.fromMe) return false;
     const t = m.text || m.body || '';
     if (!t) return false;
-    let via = 'list';
-    if (!hasSwear(t)) {
-      if (!detectGroups[chat]) return false;
-      /* الأدمن والمطوّر مستثنين قبل أي نداء AI */
-      const quick = await import('./lib/swear_detect.js');
-      const a = quick.analyze(t, normAr);
-      if (!a.signals.length && !a.translit.length) return false;
+    const cat = swearCat(t);
+    if (cat) {
       if (isOwnerMsg(m) || await isGroupAdminMsg(m)) return false;
-      const r = await quick.detect(t, { normAr, hasSwear, phrases: () => [...EXTRA_WORDS] });
-      console.log('[ERIN-SWEAR] detect', r.via, (a.signals || []).join('+') || '-', r.conf != null ? 'conf=' + r.conf : '', r.hit ? 'DELETE' : 'keep');
-      if (!r.hit) return false;
-      via = r.via;
+      await swearDelete(chat, m, cat, 'list');
+      return true;
     }
+    if (!detectGroups[chat]) return false;
+    const det = await import('./lib/swear_detect.js');
+    /* مسح محلي لحروف مفصولة اتجمعت وطابقت القايمة (بدون AI) */
+    const loc = det.localMerged(t, { normAr, hasSwear, phrases: () => [...EXTRA_WORDS] });
+    if (!det.worthChecking(t, normAr) && !loc) return false;
     if (isOwnerMsg(m) || await isGroupAdminMsg(m)) return false;
-    await client.sock.sendMessage(chat, { delete: m.key });
-    console.log('[ERIN-SWEAR] deleted msg in', chat, via);
-    try { await swearStrike(chat, m.sender || m.key?.participant || ''); } catch (e) { console.error('[ERIN-ERR] swearStrike', e?.message); }
-    return true;
+    if (loc) { await swearDelete(chat, m, swearCat(loc) || 'SWEAR', 'local-merged'); return true; }
+    /* باقي الرسايل: الـAI يحكم في الخلفية (طابور + دفعات)، الرسالة نفسها بتكمّل عادي */
+    det.judge(t, ({ cat: c, conf, via }) => {
+      if (!c) return;
+      swearDelete(chat, m, c, via, conf).catch((e) => console.error('[ERIN-ERR] swearAiDelete', e?.message));
+    });
+    return false;
   } catch (e) { console.error('[ERIN-ERR] swearHook', e?.message); return false; }
 };
 
