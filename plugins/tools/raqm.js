@@ -13,7 +13,7 @@
 
 import * as adapter from '../../lib/numbers/adapter.js';
 import * as state from '../../lib/numbers/state.js';
-import { setSender, deliverCode, deliverFromChannel } from '../../lib/numbers/relay.js';
+import { setSender, deliverCode, deliverFromChannel, noteHandout } from '../../lib/numbers/relay.js';
 
 const LOG = (tag, msg) => console.log('[ERIN-NUM]', tag, String(msg || '').slice(0, 200));
 const ERR = (tag, e) => console.error('[ERIN-ERR] raqm', tag, String(e?.message || e || '').slice(0, 200));
@@ -150,7 +150,7 @@ const sendNumbers = async (conn, m, chat) => {
   const w = state.watchNumbers(chat, clean);
   const sig = clean.map((n) => { const k = state._keys(n.number); return k ? `${k.prefix6}..${k.tail3}` : '?'; }).join(',');
   LOG('watch', `${chat} n=${clean.length} until=${w ? new Date(w.until).toISOString() : '-'}`);
-  LOG('handout', `${chat} ${sig}`);
+  noteHandout('رقم', chat, clean);
   const body = numbersText(state.get(chat) || st, clean) + (res.note ? '\n\n_' + res.note + '_' : '');
   return card(conn, m, {
     caption: body,
@@ -172,6 +172,7 @@ const confirmCode = async (conn, m, chat) => {
      اللي لسه في رسايل قديمة بيعيد التسليح بس، من غير أي إرسال. */
   const w = state.watchNumbers(chat, st.numbers);
   LOG('rearm', `${chat} n=${(st.numbers || []).length}`);
+  if (w) noteHandout('rearm', chat, st.numbers);
   if (!w) return m.reply('❌ مفيش أرقام مفتوحة دلوقتي. اكتب .رقم من الأول.');
   const lines = (st.numbers || []).map((n) => `+${String(n.number).replace(/\D/g, '')}`).join('\n');
   return conn.sendMessage(chat, {
@@ -182,6 +183,7 @@ const confirmCode = async (conn, m, chat) => {
 /* ===== الأمر ===== */
 const raqm = async (m, { conn, text }) => {
   const chat = m.chat;
+  try { state.setLastRequester(chat); } catch {}
   setSender(async (to, body) => conn.sendMessage(to, { text: body }));
   const raw = String(text || '').trim();
   const words = raw.split(/\s+/);
