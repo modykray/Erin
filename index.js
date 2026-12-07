@@ -762,6 +762,33 @@ global.webRoutes.push({
   });
 } catch (e) { console.error('[ERIN-ERR] gemtest route', e?.message); }
 
+/* ===== /sptest (مؤقت): تجربة تلخيص الصوت والنص من غير ما نبعت رسايل في جروبات ===== */
+try {
+  global.webRoutes.push({
+    prefix: '/sptest',
+    handler: async (req, res) => {
+      const send = (code, o) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(o)); };
+      const q = new URL(req.url, 'http://x').searchParams;
+      try {
+        if (req.method === 'POST') {
+          const chunks = []; let n = 0;
+          for await (const c of req) { n += c.length; if (n > 15 * 1024 * 1024) return send(413, { ok: false, err: 'too big' }); chunks.push(c); }
+          const { summarizeAudio } = await import('./lib/talkhis.js');
+          const t0 = Date.now();
+          const r = await summarizeAudio(Buffer.concat(chunks));
+          return send(200, { ok: true, kind: 'audio', ms: Date.now() - t0, ...r });
+        }
+        const { summarizeText } = await import('./lib/talkhis.js');
+        const t0 = Date.now();
+        const r = await summarizeText(q.get('text') || '');
+        return send(200, { ok: true, kind: 'text', ms: Date.now() - t0, ...r });
+      } catch (e) {
+        return send(500, { ok: false, err: String(e?.message || e).slice(0, 200), dur: e?.dur });
+      }
+    }
+  });
+} catch (e) { console.error('[ERIN-ERR] sptest route', e?.message); }
+
 /* ===== /bans: who is currently blocked from talking to the bot ===== */
 try {
   global.webRoutes.push({
