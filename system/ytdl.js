@@ -207,15 +207,41 @@ export const sendFile = async (conn, chat, m, r, kind) => {
   try {
     if (kind === 'audio') {
       let file = r.file, dur = 0;
-      try { const enc = await toSeekableMp3(r.file, r.title); extra = enc.file; file = enc.file; dur = enc.dur; }
-      catch (e) { console.error('[ERIN-ERR] mp3 encode', e?.message); }
+      /* الملف الكبير بيتخطى إعادة الترميز (بتاخد وقت وذاكرة) وبيروح على تليجرام زي ما هو */
+      let rawSize = 0;
+      try { rawSize = fs.statSync(r.file).size; } catch {}
+      if (rawSize <= 15 * 1024 * 1024) {
+        try { const enc = await toSeekableMp3(r.file, r.title); extra = enc.file; file = enc.file; dur = enc.dur; }
+        catch (e) { console.error('[ERIN-ERR] mp3 encode', e?.message); }
+      }
       const buf = fs.readFileSync(file);
-      /* واتساب بيسقّف الصوت المستقل حوالي 16MB، فالملفات الأكبر بتتبعت كملف */
+      /* واتساب بيسقّف الصوت المستقل حوالي 16MB: الملفات الأكبر بتتبعت على تليجرام
+         من حساب إيرين نفسه (الرسائل المحفوظة)، ولو فشل بنبعتها كملف على واتساب */
       if (buf.length > 15 * 1024 * 1024) {
+        const mb = Math.round(buf.length / 1048576);
+        const name = `${(r.title || 'audio').toString().slice(0, 100)}.${r.ext || 'mp3'}`;
+        let ok = false;
+        try {
+          const { tgSendFile } = await import('../lib/numbers/telegram.js');
+          ok = await tgSendFile({
+            buffer: buf,
+            filename: name,
+            mime: /^mp3$/i.test(r.ext || '') ? 'audio/mpeg' : 'audio/mp4',
+            caption: `🎵 ${r.title || ''}\n> ${mb}MB — بعتها البوت على تليجرام لأنها كبيرة على واتساب`,
+          });
+        } catch (e) { console.error('[ERIN-ERR] tg-send', String(e?.message || e).slice(0, 160)); }
+        if (ok) {
+          console.log('[ERIN-SONG] audio-big telegram ok', `${mb}MB`);
+          await conn.sendMessage(chat, {
+            text: `🎧 *${r.title || 'الأغنية'}*\n> الملف ${mb} ميجا، أكبر من سقف واتساب — بعتهولك على *تليجرام* في الرسائل المحفوظة.`,
+          }, { quoted: m });
+          return r;
+        }
+        console.log('[ERIN-SONG] audio-big telegram failed, whatsapp document fallback', `${mb}MB`);
         await conn.sendMessage(chat, {
           document: buf,
           mimetype: 'audio/mpeg',
-          fileName: `${(r.title || 'audio').toString().slice(0, 100)}.mp3`,
+          fileName: name,
           caption: `*🎵 ${r.title || ''}*\n> الملف كبير على رسالة صوت، نزّله من هنا 👆`,
         }, { quoted: m });
         return r;
