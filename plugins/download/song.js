@@ -151,6 +151,40 @@ const buildCoverVideo = async (audioFile, artUrl, title) => {
 };
 
 /* ============ 1) الأمر الرئيسي: بحث + كارت بزرارين ============ */
+/* ===== دوران النتايج لكل بحث =====
+   نفس نص البحث لازم يجيب أغنية مختلفة كل مرة (مش نفس الأغنية ومش عشوائي).
+   بنسجّل اللي اتبعت لكل بحث (بعد التطبيع) على الفوليوم، وبنستثنيه في المرة الجاية.
+   لما نتايج البحث تخلص، بنصفّر السجل وبنبدأ من الأول. */
+const SEEN_DIRS = ['/data', '/tmp'];
+const SEEN_TTL = 30 * 24 * 60 * 60 * 1000;
+const SEEN_FILE = 'erin_song_seen.json';
+let SEEN = (() => {
+  for (const d of SEEN_DIRS) {
+    try { return JSON.parse(fs.readFileSync(`${d}/${SEEN_FILE}`, 'utf8')) || {}; } catch {}
+  }
+  return {};
+})();
+const saveSeen = () => {
+  const now = Date.now();
+  for (const [k, v] of Object.entries(SEEN)) if (!v || now - (v.at || 0) > SEEN_TTL) delete SEEN[k];
+  const keys = Object.keys(SEEN);
+  if (keys.length > 500) for (const k of keys.slice(0, keys.length - 500)) delete SEEN[k];
+  for (const d of SEEN_DIRS) {
+    try { fs.writeFileSync(`${d}/${SEEN_FILE}`, JSON.stringify(SEEN)); return; } catch {}
+  }
+};
+const ytId = (u) => {
+  const m = String(u || '').match(/(?:[?&]v=|youtu\.be\/|shorts\/|embed\/|live\/)([A-Za-z0-9_-]{6,})/);
+  return m ? m[1] : '';
+};
+const seenIds = (key) => (SEEN[key]?.ids || []);
+const markSeen = (key, id, query, reset) => {
+  const ids = reset ? [] : seenIds(key).slice();
+  if (!ids.includes(id)) ids.push(id);
+  SEEN[key] = { ids: ids.slice(-40), at: Date.now(), q: query };
+  saveSeen();
+};
+
 const pick = async (q) => {
   /* يوتيوب بس (بالكوكيز). لينك يوتيوب بيتستخدم زي ما هو، وأي كلام تاني بيتبحث عليه */
   if (isUrl(q) && /youtu/i.test(q)) {
@@ -160,15 +194,33 @@ const pick = async (q) => {
   }
   let query = q;
   if (isUrl(q)) query = q.split('/').pop().replace(/[-_?=&.]+/g, ' ').trim() || q;
-  let top = null;
-  try { top = (await searchYTTop(query, 1))[0]; } catch (e) { ERR('yt-search', e); }
-  LOG('yt', `${query} -> ${top ? top.url : 'none'}`);
-  if (!top?.url) return null;
-  return { url: '', yt: top.url, title: top.title || query, art: top.thumbnail || '' };
+  const key = norm(query);
+  const seen = seenIds(key);
+  let list = [];
+  try { list = await searchYTTop(query, 10); } catch (e) { ERR('yt-search', e); }
+  if (!list.length) return null;
+  let hit = list.find((v) => !seen.includes(ytId(v.url)));
+  let reset = false;
+  if (!hit) { reset = true; hit = list[0]; }
+  const id = ytId(hit.url) || hit.url;
+  markSeen(key, id, query, reset);
+  LOG('rot', `${key} | seen=${seen.length} reset=${reset} -> ${id}`);
+  return { url: '', yt: hit.url, title: hit.title || query, art: hit.thumbnail || '' };
 };
 
 const song = async (m, { conn, command, text }) => {
-  const q = (text || '').trim();
+  let q = (text || '').trim();
+  /* .اغنية مسح        -> يمسح سجل البحث كله (الدوران يبدأ من الأول)
+     .اغنية مسح <بحث>  -> يمسح سجل بحث واحد بس */
+  if (/^مسح(\s|$)/.test(q)) {
+    const rest = q.replace(/^مسح\s*/, '').trim();
+    if (!rest) { SEEN = {}; saveSeen(); return m.reply('✅ اتمسح سجل البحث كله. البحث الجاي هيبدأ من الأول.'); }
+    const k = norm(rest);
+    if (SEEN[k]) { delete SEEN[k]; saveSeen(); return m.reply(`✅ اتمسح سجل البحث: *${rest}*`); }
+    return m.reply(`مفيش سجل محفوظ للبحث ده: *${rest}*`);
+  }
+  /* "غيرها" في الآخر = عايز نتيجة تانية؛ الدوران بيعمل ده لوحده، فبنشيلها بس */
+  q = q.replace(/\s+غيرها\.?$/, '').trim() || q;
   if (!q) {
     return m.reply('*❲ 🎵 ❳ ~ اكتب اسم الأغنية جنب الأمر ~ ❲ 💙 ❳*\n\nمثال:\n.اغنية تملي معاك\n.اغنية https://youtu.be/...');
   }
