@@ -762,6 +762,24 @@ global.webRoutes.push({
   });
 } catch (e) { console.error('[ERIN-ERR] gemtest route', e?.message); }
 
+/* ===== /sualtest (مؤقت): تجربة .سوال من غير ما نبعت رسايل في جروبات ===== */
+try {
+  global.webRoutes.push({
+    prefix: '/sualtest',
+    handler: async (req, res) => {
+      const q = new URL(req.url, 'http://x').searchParams;
+      const send = (code, o) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(o)); };
+      try {
+        const { askSual } = await import('./plugins/ai/sual.js');
+        const r = await askSual(q.get('q') || '');
+        return send(200, { ok: true, via: r.via, ms: r.ms, chars: r.text.length, text: r.text.slice(0, 1200) });
+      } catch (e) {
+        return send(500, { ok: false, err: String(e?.message || e).slice(0, 200) });
+      }
+    }
+  });
+} catch (e) { console.error('[ERIN-ERR] sualtest route', e?.message); }
+
 /* ===== /bans: who is currently blocked from talking to the bot ===== */
 try {
   global.webRoutes.push({
