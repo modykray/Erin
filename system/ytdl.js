@@ -62,7 +62,7 @@ const durOf = (txt) => {
 };
 
 /* re-encode to a clean MP3 with a real duration + Xing index so WhatsApp can seek/scrub it */
-const toSeekableMp3 = async (inFile, title) => {
+export const toSeekableMp3 = async (inFile, title) => {
   const bin = await ffBin();
   const out = path.join(path.dirname(inFile), `seek-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.mp3`);
   const r = await execCap(bin, [
@@ -215,6 +215,12 @@ export const sendFile = async (conn, chat, m, r, kind) => {
         catch (e) { console.error('[ERIN-ERR] mp3 encode', e?.message); }
       }
       const buf = fs.readFileSync(file);
+      /* لو إعادة الترميز فشلت، الملف لسه m4a: لازم الاسم والنوع يتبعوه، وإلا واتساب بياخد
+         ملف مش صالح ويطلع صوت مش بيتشغل */
+      const encoded = !!(extra && file === extra);
+      const outExt = encoded ? 'mp3' : (r.ext || 'm4a');
+      const outMime = encoded ? 'audio/mpeg' : (r.mime || (outExt === 'm4a' ? 'audio/mp4' : 'audio/mpeg'));
+      console.log('[ERIN-SONG] send', `${kind} ${Math.round(buf.length / 1048576)}MB ext=${outExt} encoded=${encoded} chat=…${String(chat || '').slice(-6)}`);
       /* واتساب بيسقّف الصوت المستقل حوالي 16MB: الملفات الأكبر بتتبعت على تليجرام
          من حساب إيرين نفسه (الرسائل المحفوظة)، ولو فشل بنبعتها كملف على واتساب */
       if (buf.length > 15 * 1024 * 1024) {
@@ -248,9 +254,9 @@ export const sendFile = async (conn, chat, m, r, kind) => {
       }
       await conn.sendMessage(chat, {
         audio: buf,
-        mimetype: r.mime || 'audio/mpeg',
+        mimetype: outMime,
         ptt: false,
-        fileName: `${(r.title || 'audio').toString().slice(0, 120)}.${r.noEncode ? (r.ext || 'm4a') : 'mp3'}`,
+        fileName: `${(r.title || 'audio').toString().slice(0, 120)}.${outExt}`,
         ...(dur ? { seconds: dur } : {}),
       }, { quoted: m });
       return r;

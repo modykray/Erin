@@ -837,6 +837,18 @@ try {
           const hit = await song.__testPick(q);
           out.pick = hit || null;
           if (hit?.sc) { try { out.audio = await song.__testAudio(hit.sc); } catch (e) { out.audioErr = String(e?.message || e).slice(0, 200); } }
+          if (hit && (hit.sc || hit.yt)) {
+            try {
+              const yt = await import('./system/ytdl.js');
+              const fsm = await import('fs');
+              const r = await yt.fetchMedia(hit.sc || hit.yt, 'audio');
+              const raw = fsm.statSync(r.file).size;
+              const enc = await yt.toSeekableMp3(r.file, r.title);
+              const st = fsm.statSync(enc.file);
+              out.encode = { rawMB: +(raw / 1048576).toFixed(2), mp3MB: +(st.size / 1048576).toFixed(2), sec: enc.dur };
+              try { fsm.unlinkSync(enc.file); fsm.unlinkSync(r.file); } catch {}
+            } catch (e) { out.encodeErr = String(e?.message || e).slice(0, 200); }
+          }
           out.ok = !!hit;
         } catch (e) { out.ok = false; out.error = String(e?.message || e).slice(0, 200); }
         out.ms = Date.now() - t0;
