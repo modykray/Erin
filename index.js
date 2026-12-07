@@ -830,6 +830,23 @@ try {
       const q = qp.get('q') || 'عمرو دياب';
       const out = { q };
       const t0 = Date.now();
+      /* mp4=<url>: بنجرب استخراج الصوت (.لصوت) على فيديو حقيقي من السيرفر */
+      if (qp.get('mp4')) {
+        try {
+          const { extractAudioFromBuffer } = await import('./plugins/tools/tomp3.js');
+          const fsm = await import('fs');
+          const r0 = await fetch(qp.get('mp4'), { signal: AbortSignal.timeout(60000) });
+          const buf = Buffer.from(await r0.arrayBuffer());
+          out.videoMB = +(buf.length / 1048576).toFixed(2);
+          const a = await extractAudioFromBuffer(buf, { title: 'probe' });
+          out.audio = { mb: +(a.bytes / 1048576).toFixed(2), sec: a.dur, head: fsm.readFileSync(a.file).subarray(0, 3).toString('latin1') };
+          try { fsm.unlinkSync(a.file); } catch {}
+          out.ok = true;
+        } catch (e) { out.ok = false; out.error = String(e?.message || e).slice(0, 200); }
+        out.ms = Date.now() - t0;
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify(out));
+      }
       /* pick=1: بنجرب اختيار الأغنية نفسه من البلجن (ساوندكلود الأول) وتحميلها */
       if (qp.get('pick')) {
         try {
