@@ -159,7 +159,9 @@ export const fetchMedia = async (url, kind) => {
   const fmt = kind === 'audio'
     ? 'bestaudio[ext=m4a]/bestaudio'
     : '18/best[ext=mp4][height<=480]/best[ext=mp4]/best';
-  const args = ['--no-playlist', '--no-warnings', '--js-runtimes', 'node', '--max-filesize', '90M',
+  /* الصوت ممكن يبقى تراك طويل (موسيقى نوم ٣ ساعات) فالسقف أعلى؛ الفيديو بيفضل 90M */
+  const cap = kind === 'audio' ? '400M' : '90M';
+  const args = ['--no-playlist', '--no-warnings', '--js-runtimes', 'node', '--max-filesize', cap,
     '--socket-timeout', '20', '--retries', '2', '--fragment-retries', '2',
     '-f', fmt, '-o', out, '--print', 'after_move:%(title)s\t%(filepath)s\t%(thumbnail)s', url];
   const tries = /youtu/i.test(url) ? [[], ['--extractor-args', 'youtube:player_client=tv,web_safari'], ['--extractor-args', 'youtube:player_client=android_vr,mweb']] : [[]];
@@ -175,7 +177,7 @@ export const fetchMedia = async (url, kind) => {
     try { stdout = await run(bin, [...ck, ...extra, ...args], { timeout: Math.min(perTry, left) }); lastErr = null; break; }
     catch (e) {
       lastErr = e;
-      console.error('[ERIN-ERR] yt-dlp try', e.message.slice(0, 160));
+      console.error('[ERIN-ERR] yt-dlp try', String(e.message || '').replace(/\s+/g, ' ').slice(0, 220));
       if (ck.length && /cookie/i.test(e.message)) { ck = []; console.log('[ERIN-YT] cookies rejected, retrying without'); continue; }
       if (!/youtu/i.test(url) && hardStop.test(e.message)) break;
     }
@@ -183,7 +185,8 @@ export const fetchMedia = async (url, kind) => {
   if (lastErr) throw lastErr;
   const line = stdout.trim().split('\n').pop();
   const [title, file, art] = line.split('\t');
-  if (!file || !fs.existsSync(file)) throw new Error('download failed');
+  /* yt-dlp بيسكت ويخرج بكود 0 لو الملف أكبر من السقف، فبنقول السبب صريح */
+  if (!file || !fs.existsSync(file)) throw new Error(stdout.trim() ? 'download failed (no file)' : `download skipped (bigger than ${cap} or no stream)`);
   return { file, title: title || 'media', ext: path.extname(file).slice(1), art: /^https?:\/\//.test(art || '') ? art.trim() : '' };
 };
 
@@ -207,6 +210,16 @@ export const sendFile = async (conn, chat, m, r, kind) => {
       try { const enc = await toSeekableMp3(r.file, r.title); extra = enc.file; file = enc.file; dur = enc.dur; }
       catch (e) { console.error('[ERIN-ERR] mp3 encode', e?.message); }
       const buf = fs.readFileSync(file);
+      /* واتساب بيسقّف الصوت المستقل حوالي 16MB، فالملفات الأكبر بتتبعت كملف */
+      if (buf.length > 15 * 1024 * 1024) {
+        await conn.sendMessage(chat, {
+          document: buf,
+          mimetype: 'audio/mpeg',
+          fileName: `${(r.title || 'audio').toString().slice(0, 100)}.mp3`,
+          caption: `*🎵 ${r.title || ''}*\n> الملف كبير على رسالة صوت، نزّله من هنا 👆`,
+        }, { quoted: m });
+        return r;
+      }
       await conn.sendMessage(chat, {
         audio: buf,
         mimetype: 'audio/mpeg',

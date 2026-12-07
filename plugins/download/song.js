@@ -199,9 +199,11 @@ const pick = async (q) => {
   let list = [];
   try { list = await searchYTTop(query, 10); } catch (e) { ERR('yt-search', e); }
   if (!list.length) return null;
-  let hit = list.find((v) => !seen.includes(ytId(v.url)));
+  const unseen = list.filter((v) => !seen.includes(ytId(v.url)));
+  /* نفضّل تراك مش طويل أوي (أقل من ٣٠ دقيقة) عشان يتبعت كصوت من غير مشاكل */
+  let hit = unseen.find((v) => v.seconds > 0 && v.seconds <= 1800) || unseen[0];
   let reset = false;
-  if (!hit) { reset = true; hit = list[0]; }
+  if (!hit) { reset = true; hit = list.find((v) => v.seconds > 0 && v.seconds <= 1800) || list[0]; }
   const id = ytId(hit.url) || hit.url;
   markSeen(key, id, query, reset);
   LOG('rot', `${key} | seen=${seen.length} reset=${reset} -> ${id}`);
