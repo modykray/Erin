@@ -12,9 +12,10 @@ const handler = async (m, { text }) => {
     return `🕵️ كشف السباب المتخفّي: *${d ? 'شغال' : 'مقفول'}*\n🚫 فلتر السب: *${f ? 'شغال' : 'مقفول'}*` + (d && !f ? '\n> الكشف مش هيشتغل غير لما تفتح .سب' : '');
   };
   if (arg === 'حالة') {
-    let st = {};
-    try { st = (await import('../../lib/swear_detect.js')).getStats(); } catch {}
-    return m.reply(`${stateLine()}\n\nمن آخر تشغيل: رسايل وصلت للفحص ${st.checked || 0}، من الكاش ${st.cached || 0}، نداءات AI ${st.aiCalls || 0} (${st.aiMsgs || 0} رسالة)، مسح شتيمة ${st.aiSwear || 0}، مسح تحرش ${st.aiHarass || 0}، سليمة ${st.aiClear || 0}، فشل ${st.aiFail || 0}، زيادة عن الطابور ${st.overflow || 0}، مسح محلي ${st.localHit || 0}`);
+    let st = {}, ai = false;
+    try { const d = await import('../../lib/swear_detect.js'); st = d.getStats(); ai = d.aiOn(); } catch {}
+    const aiLine = ai ? '🤖 فحص الـAI الخارجي: شغال' : '🔒 فحص الـAI الخارجي: مقفول (فلتر الكلمات المحلي بس)';
+    return m.reply(`${stateLine()}\n${aiLine}\n\nمن آخر تشغيل: رسايل وصلت للفحص ${st.checked || 0}، من الكاش ${st.cached || 0}، نداءات AI ${st.aiCalls || 0} (${st.aiMsgs || 0} رسالة)، مسح شتيمة ${st.aiSwear || 0}، مسح تحرش ${st.aiHarass || 0}، سليمة ${st.aiClear || 0}، فشل ${st.aiFail || 0}، زيادة عن الطابور ${st.overflow || 0}، مسح محلي ${st.localHit || 0}`);
   }
   if (S.detectOn(chat)) {
     S.setDetect(chat, false);
