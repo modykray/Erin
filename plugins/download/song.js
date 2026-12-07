@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { execFile } from 'child_process';
-import { searchSC, searchYTTop, fetchMedia, sendFile, ytTitle } from '../../system/ytdl.js';
+import { searchYTTop, fetchMedia, sendFile, ytTitle } from '../../system/ytdl.js';
 import { itunesSearch, deezerSearch } from '../../system/lookup.js';
 
 /* ============================================================
@@ -152,68 +152,32 @@ const buildCoverVideo = async (audioFile, artUrl, title) => {
 
 /* ============ 1) الأمر الرئيسي: بحث + كارت بزرارين ============ */
 const pick = async (q) => {
-  /* لو المستخدم باعت لينك ساوندكلود: نستخدمه زي ما هو */
-  if (isUrl(q) && /soundcloud\.com/i.test(q)) {
-    return { url: q, title: q.split('/').pop().replace(/[-_]/g, ' ') };
+  /* يوتيوب بس (بالكوكيز). لينك يوتيوب بيتستخدم زي ما هو، وأي كلام تاني بيتبحث عليه */
+  if (isUrl(q) && /youtu/i.test(q)) {
+    let title = '';
+    try { title = await ytTitle(q); } catch (e) { ERR('yt-title', e); }
+    return { url: '', yt: q, title: title || q, art: '' };
   }
-  /* لينك يوتيوب: نجيب اسم الفيديو ونبحث بيه على ساوندكلود */
   let query = q;
-  if (isUrl(q)) {
-    try { const t = await ytTitle(q); if (t) query = t; } catch (e) { ERR('yt-title', e); }
-  }
-  let list = [];
-  try { list = await searchSC(query, 8); } catch (e) { ERR('sc-search', e); }
-  LOG('sc', `${query} -> ${list.length}`);
-  let ranked = list.map((x) => ({ ...x, s: score(query, x.title) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s);
-  /* لو الاسم عربي والنتايج كلها إنجليزي، بنجرب الاسم زي ما يوتيوب كتبه */
-  if (!ranked.length) {
-    try {
-      const top = (await searchYTTop(query, 1))[0];
-      if (top?.title) {
-        const q2 = top.title.replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').split(/[|｜•·/]+|\s+-\s+/).map((s) => s.trim()).filter((s) => s.length > 3)[0];
-        if (q2) {
-          const l2 = await searchSC(q2, 8);
-          LOG('sc-alt', `${q2} -> ${l2.length}`);
-          ranked = l2.map((x) => ({ ...x, s: score(query, x.title) || score(q2, x.title) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s);
-        }
-      }
-    } catch (e) { ERR('sc-alt', e); }
-  }
-  const best = ranked[0];
-  if (!best) {
-    /* مفيش حاجة على ساوندكلود: يوتيوب (بالكوكيز) هو المصدر، بنفس الكارت */
-    try {
-      const top = (isUrl(q) && /youtu/i.test(q)) ? { url: q, title: query, thumbnail: '' } : (await searchYTTop(query, 1))[0];
-      if (top?.url) { LOG('yt-only', `${query} -> ${top.url}`); return { url: '', yt: top.url, title: top.title || query, art: top.thumbnail || '' }; }
-    } catch (e) { ERR('yt-only', e); }
-    return null;
-  }
-  /* الاسم والغلاف من صفحة التراك نفسها */
-  const own = await scMeta(best.url);
-  let art = own.art || '';
-  if (!art) {
-    for (const fn of [itunesSearch, deezerSearch]) {
-      try {
-        const res = await fn(query);
-        const ok = res.filter((x) => sameThing(query, `${x.artist} ${x.title}`) && norm(best.title).includes(norm(x.artist)));
-        if (ok[0]?.art) { art = ok[0].art; break; }
-      } catch (e) { ERR('meta', e); }
-    }
-  }
-  return { url: best.url, title: own.title || best.title, art };
+  if (isUrl(q)) query = q.split('/').pop().replace(/[-_?=&.]+/g, ' ').trim() || q;
+  let top = null;
+  try { top = (await searchYTTop(query, 1))[0]; } catch (e) { ERR('yt-search', e); }
+  LOG('yt', `${query} -> ${top ? top.url : 'none'}`);
+  if (!top?.url) return null;
+  return { url: '', yt: top.url, title: top.title || query, art: top.thumbnail || '' };
 };
 
 const song = async (m, { conn, command, text }) => {
   const q = (text || '').trim();
   if (!q) {
-    return m.reply('*❲ 🎵 ❳ ~ اكتب اسم الأغنية جنب الأمر ~ ❲ 💙 ❳*\n\nمثال:\n.اغنية تملي معاك\n.اغنية https://soundcloud.com/...');
+    return m.reply('*❲ 🎵 ❳ ~ اكتب اسم الأغنية جنب الأمر ~ ❲ 💙 ❳*\n\nمثال:\n.اغنية تملي معاك\n.اغنية https://youtu.be/...');
   }
   try { m.react('⏳'); } catch {}
   try {
     const hit = await pick(q);
     if (!hit) {
       try { m.react('❌'); } catch {}
-      return m.reply('❌ مش لاقي الأغنية دي.\n> جرب تكتب اسمها بشكل تاني، أو بالإنجليزي، أو ابعت لينك ساوندكلود.');
+      return m.reply('❌ مش لاقي الأغنية دي.\n> جرب تكتب اسمها بشكل تاني، أو بالإنجليزي، أو ابعت لينك يوتيوب.');
     }
     /* لينك يوتيوب للفيديو (لو موجود) — بيتجرب وقت ما يدوس على الزرار */
     let ytUrl = '';
@@ -255,9 +219,9 @@ const song = async (m, { conn, command, text }) => {
 /* ============ 2) زرار الصوت ============ */
 const audioCmd = async (m, { conn, text }) => {
   const arg = (text || '').trim().split(/\s+/)[0];
-  const rec = isUrlArg(arg) ? { sc: arg } : readToken(arg);
+  const rec = isUrlArg(arg) ? { yt: arg } : readToken(arg);
   /* المصادر بالترتيب: ساوندكلود، وبعده يوتيوب بالكوكيز. أول واحد يرجّع صوت فعلاً هو اللي بيتبعت */
-  const sources = [['sc', rec?.sc], ['yt', rec?.yt]].filter(([, u]) => u && isUrlArg(u));
+  const sources = [['yt', rec?.yt]].filter(([, u]) => u && isUrlArg(u) && /youtu/i.test(u));
   if (!sources.length) return m.reply('❌ الكارت ده قديم، اكتب .اغنية اسم الأغنية تاني.');
   try { m.react('⏳'); } catch {}
   for (const [name, url] of sources) {
@@ -285,7 +249,7 @@ const videoCmd = async (m, { conn, text }) => {
     ytUrl = parts[0] && parts[0] !== '-' && isUrlArg(parts[0]) ? parts[0] : '';
     scUrl = parts[1] && isUrlArg(parts[1]) ? parts[1] : (isUrlArg(ytUrl) && /soundcloud/i.test(ytUrl) ? ytUrl : '');
   }
-  if (!ytUrl && !scUrl) return m.reply('❌ الكارت ده قديم، اكتب .اغنية اسم الأغنية تاني.');
+  if (!ytUrl) return m.reply('❌ الكارت ده قديم، اكتب .اغنية اسم الأغنية تاني.');
   try { m.react('⏳'); } catch {}
 
   /* (أ) النسخة الأصلية من يوتيوب — بتشتغل لما يوتيوب يسمح بالتحميل من السيرفر */
@@ -299,13 +263,13 @@ const videoCmd = async (m, { conn, text }) => {
     } catch (e) { ERR('video-yt', e); }
   }
 
-  /* (ب) فيديو بصورة الغلاف + الأغنية من ساوندكلود */
-  if (!scUrl) {
+  /* (ب) فيديو بصورة الغلاف + صوت يوتيوب لما الفيديو الأصلي يفشل */
+  if (!ytUrl || !/youtu/i.test(ytUrl)) {
     try { m.react('❌'); } catch {}
-    return m.reply('❌ الفيديو الأصلي مش متاح من يوتيوب دلوقتي، ومفيش نسخة صوت بديلة.');
+    return m.reply('❌ الفيديو الأصلي مش متاح من يوتيوب دلوقتي.');
   }
   try {
-    const a = await fetchMedia(scUrl, 'audio');
+    const a = await fetchMedia(ytUrl, 'audio');
     const file = await buildCoverVideo(a.file, a.art, a.title);
     try { fs.unlinkSync(a.file); } catch {}
     const buf = fs.readFileSync(file);
