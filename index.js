@@ -778,11 +778,13 @@ try {
       const out = { ok: false };
       try {
         const mod = await import('./plugins/info/test9.js');
+        const { statSync } = await import('node:fs');
+        const { basename } = await import('node:path');
         const handler = mod.default;
         const files = mod.TEST9_CLIPS.map((c) => {
           let bytes = 0;
-          try { bytes = fs.statSync(c.file).size; } catch {}
-          return { name: path.basename(c.file), sec: c.sec, bytes };
+          try { bytes = statSync(c.file).size; } catch {}
+          return { name: basename(c.file), sec: c.sec, bytes };
         });
         const runs = 40;
         const picks = {};
