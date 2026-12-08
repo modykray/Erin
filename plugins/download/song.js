@@ -339,6 +339,26 @@ const song = async (m, { conn, command, text }) => {
   }
 };
 
+
+/* ===== مطابقة اسم الأغنية اللي رجع من بوت تليجرام =====
+   البوت ساعات بيرجّع ملف أغنية تانية خالص (حصل: طلب «هلا و الله حمو بيكا» ورجّع «كان طيب عمرو دياب»).
+   بنقارن كلمات العنوان؛ لو مفيش أي كلمة مشتركة والاتنين بنفس الحروف (عربي/عربي أو لاتيني/لاتيني)
+   بنعتبره ملف غلط ونروح على yt-dlp بدل ما نبعت أغنية مش مطلوبة. */
+const normTitle = (s) => String(s || '').toLowerCase()
+  .replace(/[\u064B-\u0652\u0640]/g, '')
+  .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+  .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+  .split(/\s+/)
+  .filter((t) => t.length >= 3 && !/^[a-z0-9]{6,}$/.test(t) && !/^\d+$/.test(t));
+const hasArabic = (s) => /[\u0600-\u06FF]/.test(String(s || ''));
+const titleMismatch = (want, got) => {
+  const w = new Set(normTitle(want));
+  const g = normTitle(got);
+  if (!w.size || !g.length) return false;            /* مفيش معلومة كافية: مانحكمش */
+  if (hasArabic(want) !== hasArabic(got)) return false; /* سكربت مختلف: مانحكمش */
+  return !g.some((t) => w.has(t));
+};
+
 /* ============ 2) زرار الصوت ============ */
 const audioCmd = async (m, { conn, text }) => {
   const arg = (text || '').trim().split(/\s+/)[0];
@@ -363,6 +383,9 @@ const audioCmd = async (m, { conn, text }) => {
     try {
       const { tgBotAudio } = await import('../../lib/numbers/telegram.js');
       const a = await tgBotAudio(url);
+      if (rec?.title && titleMismatch(rec.title, a.title)) {
+        throw new Error('mismatch: want "' + String(rec.title).slice(0, 40) + '" got "' + String(a.title || '').slice(0, 40) + '"');
+      }
       const tmpFile = `/tmp/erin_tgaudio_${Date.now()}.${a.ext || 'm4a'}`;
       fs.writeFileSync(tmpFile, a.buffer);
       await sendFile(conn, m.chat, m, { file: tmpFile, title: a.title, ext: a.ext || 'm4a', mime: a.mime, noEncode: true }, 'audio');
