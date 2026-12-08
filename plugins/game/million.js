@@ -175,14 +175,20 @@ export const millionProbe = async () => {
   const afterWin = judge(chat, LETTERS[g.a], '3@s.whatsapp.net');
   try { clearTimeout(global.millionActive[chat]?.timeout); } catch {}
   delete global.millionActive[chat];
-  /* تجربة مسارات التحويل التانية */
-  const p = {
-    letterAr: parseChoice('ب'),
-    letterEn: parseChoice('c'),
-    digit: parseChoice('3'),
-    text: parseChoice(g.o[g.a]),
-    junk: parseChoice('ازيك يا جماعة'),
-  };
+  /* تجربة كل طرق الرد الحقيقية على نفس السؤال (نص الاختيار ورقم وحرف وكلام عادي) */
+  const fresh = () => { global.millionActive[chat] = { g, msgId: 'probe', wrong: new Set(), timeout: setTimeout(() => {}, 1000) }; };
+  fresh();
+  const byText = judge(chat, g.o[g.a], '4@s.whatsapp.net');
+  fresh();
+  const byDigit = judge(chat, String(g.a + 1), '5@s.whatsapp.net');
+  fresh();
+  const byLetterEn = judge(chat, 'abcd'[g.a], '6@s.whatsapp.net');
+  fresh();
+  const wrongText = judge(chat, g.o[(g.a + 1) % 4], '7@s.whatsapp.net');
+  fresh();
+  const junk = judge(chat, 'ازيك يا جماعة عاملين ايه', '8@s.whatsapp.net');
+  try { clearTimeout(global.millionActive[chat]?.timeout); } catch {}
+  delete global.millionActive[chat];
   return {
     bank: BANK.length,
     question: g.q,
@@ -191,7 +197,11 @@ export const millionProbe = async () => {
     wrongReply: wrong?.text || '',
     winText: right?.text || '',
     closedAfterWin: !afterWin,
-    parse: p,
+    byText: byText?.win === true,
+    byDigit: byDigit?.win === true,
+    byLetterEn: byLetterEn?.win === true,
+    wrongTextReply: wrongText?.text || '',
+    junkIgnored: junk === null,
   };
 };
 
