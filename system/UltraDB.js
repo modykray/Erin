@@ -115,7 +115,7 @@ class UltraDB {
                             });
                         },
                         set(groupTarget, groupId, val) {
-                            if (!self.#isValidId(groupId)) return false;
+                            if (!self.#isValidId(groupId)) return true; /* مفتاح غلط: نتجاهل الكتابة بدل ما نرمي استثناء */
                             if (val && typeof val === 'object' && Object.keys(val).length > 0) {
                                 groupTarget[groupId] = val;
                             } else {
@@ -164,7 +164,7 @@ class UltraDB {
                             });
                         },
                         set(userTarget, userId, val) {
-                            if (!self.#isValidId(userId)) return false;
+                            if (!self.#isValidId(userId)) return true;
                             if (val && typeof val === 'object' && Object.keys(val).length > 0) {
                                 userTarget[userId] = val;
                             } else {
@@ -187,7 +187,7 @@ class UltraDB {
                             return mapTarget[lid];
                         },
                         set(mapTarget, lid, val) {
-                            if (!lid || !String(lid).includes('@')) return false;
+                            if (!lid || !String(lid).includes('@')) return true;
                             if (val === undefined || val === null || val === '') delete mapTarget[lid];
                             else mapTarget[lid] = String(val);
                             self.#save();
