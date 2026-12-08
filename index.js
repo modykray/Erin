@@ -762,24 +762,6 @@ global.webRoutes.push({
   });
 } catch (e) { console.error('[ERIN-ERR] gemtest route', e?.message); }
 
-/* ===== /miltest (مؤقت): تجربة المليون من غير ما نبعت في أي شات ===== */
-try {
-  global.webRoutes.push({
-    prefix: '/miltest',
-    handler: async (req, res) => {
-      try {
-        const { millionProbe } = await import('./plugins/game/million.js');
-        const out = await millionProbe();
-        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
-        return res.end(JSON.stringify({ ok: true, ...out }));
-      } catch (e) {
-        res.writeHead(500, { 'content-type': 'application/json; charset=utf-8' });
-        return res.end(JSON.stringify({ ok: false, err: String(e?.message || e).slice(0, 200) }));
-      }
-    }
-  });
-} catch (e) { console.error('[ERIN-ERR] miltest route', e?.message); }
-
 /* ===== /bans: who is currently blocked from talking to the bot ===== */
 try {
   global.webRoutes.push({
