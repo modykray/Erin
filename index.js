@@ -762,6 +762,24 @@ global.webRoutes.push({
   });
 } catch (e) { console.error('[ERIN-ERR] gemtest route', e?.message); }
 
+/* ===== /loztest (مؤقت): تجربة لغز من غير ما نبعت في أي شات ===== */
+try {
+  global.webRoutes.push({
+    prefix: '/loztest',
+    handler: async (req, res) => {
+      try {
+        const { lozProbe } = await import('./plugins/game/loz.js');
+        const out = await lozProbe();
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: true, ...out }));
+      } catch (e) {
+        res.writeHead(500, { 'content-type': 'application/json; charset=utf-8' });
+        return res.end(JSON.stringify({ ok: false, err: String(e?.message || e).slice(0, 200) }));
+      }
+    }
+  });
+} catch (e) { console.error('[ERIN-ERR] loztest route', e?.message); }
+
 /* ===== /bans: who is currently blocked from talking to the bot ===== */
 try {
   global.webRoutes.push({
