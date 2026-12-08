@@ -762,33 +762,6 @@ global.webRoutes.push({
   });
 } catch (e) { console.error('[ERIN-ERR] gemtest route', e?.message); }
 
-/* ===== /lyrtest (مؤقت): تجربة كلمات .اغنية من غير ما نبعت في أي شات ===== */
-try {
-  global.webRoutes.push({
-    prefix: '/lyrtest',
-    handler: async (req, res) => {
-      try {
-        const u = new URL(req.url, 'http://x');
-        const title = u.searchParams.get('t') || "Sherine - Masha'er | شيرين - مشاعر";
-        const mod = await import('./plugins/download/song.js');
-        const probe = mod?.lyricProbe;
-        if (typeof probe !== 'function') throw new Error('probe missing');
-        const out = await probe(title);
-        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
-        return res.end(JSON.stringify({
-          ok: !!out.ok, asked: title, via: out.via || '', q: out.q || '',
-          track: out.title || '', artist: out.artist || '',
-          len: String(out.text || '').length,
-          head: String(out.text || '').split('\n').slice(0, 2).join(' / ').slice(0, 140),
-        }));
-      } catch (e) {
-        res.writeHead(500, { 'content-type': 'application/json; charset=utf-8' });
-        return res.end(JSON.stringify({ ok: false, err: String(e?.message || e).slice(0, 200) }));
-      }
-    }
-  });
-} catch (e) { console.error('[ERIN-ERR] lyrtest route', e?.message); }
-
 /* ===== /bans: who is currently blocked from talking to the bot ===== */
 try {
   global.webRoutes.push({
