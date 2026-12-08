@@ -790,7 +790,7 @@ try {
           try { clearTimeout(global.millionActive['probe3@g.us'].timeout); } catch {}
           delete global.millionActive['probe3@g.us'];
         } finally { globalThis.erinAdminOnly = prevAdmin; }
-        out.gate = { adminOnlyForced: true, droppedWithoutGame: dropNoGame, droppedWithGame, adminOnlyRestored: !!globalThis.erinAdminOnly === prevAdmin };
+        out.gate = { adminOnlyForced: true, droppedWithoutGame: dropNoGame, droppedWithGame: dropWithGame, adminOnlyRestored: (!!globalThis.erinAdminOnly === prevAdmin) };
         out.twoSenders = await millionTwoSenderProbe();
         out.ok = true;
       } catch (e) { out.err = String(e?.message || e).slice(0, 200); }
