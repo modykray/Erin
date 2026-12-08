@@ -318,13 +318,15 @@ const song = async (m, { conn, command, text }) => {
     const token = newToken({ sc: hit.url || '', yt: ytUrl || '', title: hit.title });
     const audioId = `.اغنية_صوت ${token}`;
     const videoId = `.اغنية_فيديو ${token}`;
-    LOG('card', `${title} | ${hit.url} | yt=${ytUrl ? 'yes' : 'no'} | idlen=${audioId.length}/${videoId.length}`);
+    const lyricsId = `.اغنية_كلمات ${token}`;
+    LOG('card', `${title} | ${hit.url} | yt=${ytUrl ? 'yes' : 'no'} | idlen=${audioId.length}/${videoId.length}/${lyricsId.length}`);
 
     const payload = {
-      caption: `*🎵 ${title}*\n> اختار تحب تسمعها ولا تشوفها 👇`,
+      caption: `*🎵 ${title}*\n> اختار تحب تسمعها ولا تشوفها ولا تقرا كلماتها 👇`,
       buttons: [
         { name: 'quick_reply', params: { display_text: '🎧 الصوت', id: audioId } },
         { name: 'quick_reply', params: { display_text: '🎬 الفيديو', id: videoId } },
+        { name: 'quick_reply', params: { display_text: '📝 الكلمات', id: lyricsId } },
       ],
       mentions: [m.sender],
       newsletter: { name: 'إيرن ييغر', jid: globalThis.CH_JID },
@@ -452,18 +454,142 @@ const videoCmd = async (m, { conn, text }) => {
   }
 };
 
+/* ============ 4) زرار الكلمات ============
+   المصدر: LRCLIB (https://lrclib.net) — مكتبة كلمات مفتوحة، بترجّع plainLyrics
+   لأغاني مصرية/عربية كتير. لو مفيش نتيجة بنجرب صيغ استعلام تانية، ولو برضه
+   مفيش بنقول للمستخدم إن الكلمات مش متاحة (من غير ما نألّف كلام). */
+const LYR_UA = 'ErinBot/1.0 (https://github.com/modykray/Erin)';
+const LYR_TAG = (msg) => console.log('[ERIN-LYR]', String(msg || '').slice(0, 220));
+const LYR_ERR = (tag, e) => console.error('[ERIN-ERR] lyrics', tag, String(e?.message || e || '').slice(0, 200));
+
+const lyrJson = async (url) => {
+  const r = await fetch(url, {
+    headers: { 'user-agent': LYR_UA, accept: 'application/json' },
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!r.ok) throw new Error(`http ${r.status}`);
+  return r.json();
+};
+
+/* «شيرين - مشاعر | Sherine - Masha'er» -> ['مشاعر', 'شيرين مشاعر', ...] */
+const lyrQueries = (rawTitle) => {
+  const t = String(rawTitle || '').replace(/\s+/g, ' ').trim();
+  if (!t) return [];
+  const clean = t
+    .replace(/\((?:official|lyrics?|audio|video|clip|remix|cover)[^)]*\)/gi, ' ')
+    .replace(/\[(?:official|lyrics?|audio|video|clip|remix|cover)[^\]]*\]/gi, ' ')
+    .replace(/\b(?:official|lyrics?|audio|video|clip|hd|hq|mp3|remix|cover)\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const out = [];
+  const push = (s) => { const v = String(s || '').replace(/\s+/g, ' ').trim(); if (v.length > 1 && !out.includes(v)) out.push(v); };
+  push(clean);
+  /* الجزء اللاتيني والعربي كل واحد لوحده */
+  for (const seg of clean.split('|')) push(seg);
+  /* «فنان - أغنية» -> الأغنية لوحدها، وبعدين الاتنين مع بعض */
+  for (const seg of clean.split('|')) {
+    const parts = seg.split(/\s*[-–—]\s*/).filter((x) => x && x.trim());
+    if (parts.length >= 2) {
+      push(parts.slice(1).join(' '));
+      push(`${parts[0]} ${parts.slice(1).join(' ')}`);
+    }
+  }
+  if (clean !== t) push(t);
+  return out.slice(0, 6);
+};
+
+const lyrBest = (hits, rawTitle) => {
+  const list = (Array.isArray(hits) ? hits : []).filter((h) => h && (h.plainLyrics || h.syncedLyrics));
+  if (!list.length) return null;
+  let best = null, bestScore = 0;
+  for (const h of list) {
+    const s = score(rawTitle, h.trackName || '') + score(rawTitle, h.artistName || '');
+    if (s > bestScore) { best = h; bestScore = s; }
+  }
+  return best || list[0];
+};
+
+/* الكلمات من غير طوابع الوقت لو المصدر رجّع نسخة متزامنة بس */
+const lyrText = (hit) => {
+  const plain = String(hit?.plainLyrics || '').trim();
+  if (plain) return plain;
+  const synced = String(hit?.syncedLyrics || '').trim();
+  if (!synced) return '';
+  return synced.split('\n').map((l) => l.replace(/^\[[^\]]*\]\s*/, '')).join('\n').trim();
+};
+
+const lyrLookup = async (rawTitle) => {
+  for (const q of lyrQueries(rawTitle)) {
+    try {
+      const hits = await lyrJson(`https://lrclib.net/api/search?q=${encodeURIComponent(q)}`);
+      const hit = lyrBest(hits, rawTitle);
+      const text = lyrText(hit);
+      if (text) return { ok: true, via: 'lrclib', q, title: hit.trackName || '', artist: hit.artistName || '', text };
+    } catch (e) { LYR_ERR('lrclib', e); }
+  }
+  return { ok: false, via: 'lrclib', text: '' };
+};
+
+const lyrChunks = (text, size = 3200) => {
+  const out = [];
+  let rest = String(text || '').trim();
+  while (rest.length > size) {
+    let cut = rest.lastIndexOf('\n', size);
+    if (cut < size * 0.5) cut = size;
+    out.push(rest.slice(0, cut).trim());
+    rest = rest.slice(cut).trim();
+    if (out.length >= 4) break;
+  }
+  if (rest) out.push(rest);
+  return out;
+};
+
+const lyricsCmd = async (m, { text }) => {
+  const parts = (text || '').trim().split(/\s+/).filter(Boolean);
+  const rec = parts.length === 1 ? readToken(parts[0]) : null;
+  const title = rec?.title || '';
+  if (!title) {
+    try { m.react('❌'); } catch {}
+    return m.reply('❌ الكارت ده قديم، اكتب .اغنية اسم الأغنية تاني.');
+  }
+  try { m.react('⏳'); } catch {}
+  try {
+    const res = await lyrLookup(title);
+    if (!res.ok) {
+      LYR_TAG(`miss | ${title.slice(0, 60)}`);
+      try { m.react('❌'); } catch {}
+      return m.reply(`❌ مش لاقي كلمات *${title}* دلوقتي.\n> الكلمات بتيجي من مكتبة LRCLIB، وبتكون مش متاحة لبعض الأغاني.`);
+    }
+    const chunks = lyrChunks(res.text);
+    for (let i = 0; i < chunks.length; i++) {
+      const head = i === 0
+        ? `*📝 كلمات ${res.artist ? `${res.artist} - ` : ''}${res.title || title}*\n\n`
+        : `*📝 تكملة الكلمات*\n\n`;
+      await m.reply(`${head}${chunks[i]}`);
+    }
+    LYR_TAG(`ok | ${res.q.slice(0, 40)} | ${res.text.length}ch | ${chunks.length}msg`);
+    try { m.react('✅'); } catch {}
+  } catch (e) {
+    LYR_ERR('main', e);
+    try { m.react('❌'); } catch {}
+    m.reply('❌ حصلت مشكلة وأنا بجيب الكلمات. جرب تاني كمان شوية.');
+  }
+};
+
 song.usage = ['اغنية'];
 song.category = 'downloads';
-song.command = ['اغنية', 'اغنيه', 'اغنية_صوت', 'اغنية_فيديو'];
+song.command = ['اغنية', 'اغنيه', 'اغنية_صوت', 'اغنية_فيديو', 'اغنية_كلمات'];
 
 const handler = async (m, ctx) => {
   const c = String(ctx.command || '').toLowerCase();
   if (c === 'اغنية_صوت') return audioCmd(m, ctx);
   if (c === 'اغنية_فيديو') return videoCmd(m, ctx);
+  if (c === 'اغنية_كلمات') return lyricsCmd(m, ctx);
   return song(m, ctx);
 };
 
 handler.usage = song.usage;
 handler.category = song.category;
 handler.command = song.command;
+export const lyricProbe = lyrLookup;
 export default handler;
