@@ -479,6 +479,11 @@ const lyrQueries = (rawTitle) => {
     .replace(/\((?:official|lyrics?|audio|video|clip|remix|cover)[^)]*\)/gi, ' ')
     .replace(/\[(?:official|lyrics?|audio|video|clip|remix|cover)[^\]]*\]/gi, ' ')
     .replace(/\b(?:official|lyrics?|audio|video|clip|hd|hq|mp3|remix|cover)\b/gi, ' ')
+    /* أوصاف النسخة بالعربي: «اتنسيت بدون موسيقى» لازم تبقى «اتنسيت» */
+    .replace(/(?:بدون|مع)\s+موسيقى/g, ' ')
+    .replace(/(?:فيديو\s*)?كليب/g, ' ')
+    .replace(/(?:ريمكس|ريميكس|كلمات|نسخة\s*أصلية|نسخة|أصلية|حصريا|حصرياً|جلسة|لايف)/g, ' ')
+    .replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   const out = [];
