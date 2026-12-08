@@ -163,6 +163,25 @@ handler.before = async (m, { conn }) => {
   } catch (e) { console.error('[ERIN-ERR] million', e?.message); }
 };
 
+/* للاختبار: جولة واحدة وردود من مرسلين مختلفين (أ غلط، ب صح) */
+export const millionTwoSenderProbe = async () => {
+  const chat = 'probe2@g.us';
+  try { clearTimeout(global.millionActive[chat]?.timeout); } catch {}
+  const g = pick(chat);
+  global.millionActive[chat] = { g, msgId: 'probe2', wrong: new Set(), timeout: setTimeout(() => {}, 1000) };
+  const A = '11111111@s.whatsapp.net';
+  const B = '22222222@s.whatsapp.net';
+  const w = judge(chat, LETTERS[(g.a + 1) % 4], A);
+  const r = judge(chat, LETTERS[g.a], B);
+  const closed = !global.millionActive[chat];
+  return {
+    answer: `${LETTERS[g.a]}) ${g.o[g.a]}`,
+    a: { sender: A, win: !!w?.win, text: String(w?.text || ''), mentioned: String(w?.text || '').includes('11111111') },
+    b: { sender: B, win: !!r?.win, text: String(r?.text || ''), mentioned: String(r?.text || '').includes('22222222') },
+    closed,
+  };
+};
+
 /* للاختبار من المسار المؤقت بس: سؤال حقيقي + رد بالحرف الغلط + رد بالحرف الصح */
 export const millionProbe = async () => {
   const chat = 'probe@g.us';
