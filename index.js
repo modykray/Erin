@@ -770,34 +770,6 @@ global.webRoutes.push({
   });
 } catch (e) { console.error('[ERIN-ERR] gemtest route', e?.message); }
 
-/* ===== /t9test (مؤقت): تجربة تست9 من غير ما نبعت في أي شات ===== */
-try {
-  global.webRoutes.push({
-    prefix: '/t9test',
-    handler: async (req, res) => {
-      const out = { ok: false };
-      try {
-        const mod = await import('./plugins/info/test9.js');
-        const handler = mod.default;
-        const seen = { circular: null, sends: 0, replies: [] };
-        const conn = {
-          circular: async (chat, payload, quoted) => { seen.circular = { chat, bytes: payload?.vid?.length || 0, sec: payload?.sec, quoted: !!quoted }; },
-          sendMessage: async () => { seen.sends++; },
-        };
-        const m = { chat: 'probe@g.us', sender: '0@s.whatsapp.net', key: { remoteJid: 'probe@g.us', fromMe: false }, reply: async (t) => { seen.replies.push(String(t).slice(0, 80)); }, react: () => {} };
-        await handler(m, { conn });
-        out.file = { bytes: (() => { try { return fs.statSync(mod.TEST9_VIDEO).size; } catch { return 0; } })(), sec: mod.TEST9_SEC, path: 'assets/test9.mp4' };
-        out.call = seen.circular;
-        out.sends = seen.sends;
-        out.replies = seen.replies;
-        out.ok = !!(seen.circular && seen.circular.bytes > 0 && !seen.replies.length);
-      } catch (e) { out.err = String(e?.message || e).slice(0, 200); }
-      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify(out));
-    }
-  });
-} catch (e) { console.error('[ERIN-ERR] t9test route', e?.message); }
-
 /* ===== /bans: who is currently blocked from talking to the bot ===== */
 try {
   global.webRoutes.push({
