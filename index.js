@@ -770,36 +770,6 @@ global.webRoutes.push({
   });
 } catch (e) { console.error('[ERIN-ERR] gemtest route', e?.message); }
 
-/* ===== /multest (مؤقت): هل إجابات الأعضاء بتوصل للمليون في وضع الأدمنز ===== */
-try {
-  global.webRoutes.push({
-    prefix: '/multest',
-    handler: async (req, res) => {
-      const out = { adminOnly: !!globalThis.erinAdminOnly, ok: false };
-      try {
-        const { millionTwoSenderProbe } = await import('./plugins/game/million.js');
-        const fake = (chat) => ({ text: 'أ', body: 'أ', sender: '33333333@s.whatsapp.net', chat, key: { remoteJid: chat, fromMe: false }, reply: async () => {}, react: () => {} });
-        /* بنشغّل وضع الأدمنز مؤقتًا للاختبار وبنرجّعه زي ما كان */
-        const prevAdmin = !!globalThis.erinAdminOnly;
-        globalThis.erinAdminOnly = true;
-        let dropNoGame, dropWithGame;
-        try {
-          dropNoGame = await powerHook(fake('probe4@g.us'));
-          global.millionActive['probe3@g.us'] = { g: { q: 'x', o: ['a', 'b', 'c', 'd'], a: 0, on: ['a', 'b', 'c', 'd'] }, msgId: 'x', wrong: new Set(), timeout: setTimeout(() => {}, 1000) };
-          dropWithGame = await powerHook(fake('probe3@g.us'));
-          try { clearTimeout(global.millionActive['probe3@g.us'].timeout); } catch {}
-          delete global.millionActive['probe3@g.us'];
-        } finally { globalThis.erinAdminOnly = prevAdmin; }
-        out.gate = { adminOnlyForced: true, droppedWithoutGame: dropNoGame, droppedWithGame: dropWithGame, adminOnlyRestored: (!!globalThis.erinAdminOnly === prevAdmin) };
-        out.twoSenders = await millionTwoSenderProbe();
-        out.ok = true;
-      } catch (e) { out.err = String(e?.message || e).slice(0, 200); }
-      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify(out));
-    }
-  });
-} catch (e) { console.error('[ERIN-ERR] multest route', e?.message); }
-
 /* ===== /bans: who is currently blocked from talking to the bot ===== */
 try {
   global.webRoutes.push({
