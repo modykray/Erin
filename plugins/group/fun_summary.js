@@ -10,7 +10,7 @@ export default make('summary', 12000, async (m, { conn }) => {
   if (t.length < 120) return m.reply('*الرسالة دي قصيرة أصلاً، مفيش حاجة تتلخص 😄*');
   let out = '';
   try {
-    const g = await geminiText({ system: SYS, user: t.slice(0, 6000), maxTokens: 500, temperature: 0.3, timeout: 30000 });
+    const g = await geminiText({ system: SYS, user: t.slice(0, 6000), maxTokens: 500, temperature: 0.3, timeout: 30000, apiKey: process.env.SUMMARY_GEMINI_KEY, keyTag: 'summary' });
     out = clean(g?.text);
   } catch (e) {
     console.log('[ERIN-SUM] gemini failed:', e?.message);

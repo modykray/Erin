@@ -125,10 +125,12 @@ const KINDS = ['لغز كلمات', 'لغز منطقي', 'مسألة حساب ذ
 let openaiBadUntil = 0;
 const AI_CALL_MS = 25000;   /* أقصى وقت لنداء واحد */
 let lastAiVia = '?';
+let lastAiKey = '?';
 const ai = async (system, user, json, maxTokens) => {
   try {
-    const g = await geminiText({ system, user, json, maxTokens, temperature: json ? 1 : 0, timeout: AI_CALL_MS });
-    if (g?.text) { lastAiVia = g.model || '?'; return g.text; }
+    /* مفتاح لعبة الذكاء لوحده (IQ_GEMINI_KEY) بحصة وكولداون مستقلين عن مفتاح البوت */
+    const g = await geminiText({ system, user, json, maxTokens, temperature: json ? 1 : 0, timeout: AI_CALL_MS, apiKey: process.env.IQ_GEMINI_KEY, keyTag: 'iq' });
+    if (g?.text) { lastAiVia = g.model || '?'; lastAiKey = g.key || '?'; return g.text; }
   } catch (e) { console.log('[ERIN-IQ] ai chain failed:', String(e?.message || e).slice(0, 80)); }
   const key = process.env.OPENAI_API_KEY;
   /* OpenAI بفلوس: مش بنستخدمه غير لو صاحب البوت فعّله بكلمة منه */
@@ -319,7 +321,7 @@ export const iqProbe = async (n = 1) => {
     let g = null, err = '';
     try { g = await withBudget(pick('probe:' + Date.now() + ':' + i), 60000, 'pick'); }
     catch (e) { err = String(e?.message || e).slice(0, 80); g = BANK[Math.floor(Math.random() * BANK.length)]; }
-    out.push({ ms: Date.now() - t0, gen: !!g.gen, via: g.gen ? lastAiVia : 'bank', q: String(g.q).slice(0, 120), a: String(g.a[0]).slice(0, 40), err });
+    out.push({ ms: Date.now() - t0, gen: !!g.gen, via: g.gen ? lastAiVia : 'bank', key: lastAiKey, q: String(g.q).slice(0, 120), a: String(g.a[0]).slice(0, 40), err });
   }
   return out;
 };

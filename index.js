@@ -762,6 +762,36 @@ global.webRoutes.push({
   });
 } catch (e) { console.error('[ERIN-ERR] gemtest route', e?.message); }
 
+/* ===== /sumtest (مؤقت): تجربة مفتاح التلخيص ومفتاح لعبة الذكاء من غير رسايل ===== */
+try {
+  global.webRoutes.push({
+    prefix: '/sumtest',
+    handler: async (req, res) => {
+      const out = { ok: false };
+      try {
+        const t0 = Date.now();
+        const { summarizeText } = await import('./lib/talkhis.js');
+        const sample = 'اجتمع مجلس إدارة الشركة يوم الأحد الماضي لمناقشة ميزانية الربع الأول. تمت الموافقة على زيادة ميزانية التسويق بنسبة 15% أي حوالي 250 ألف جنيه، وتأجيل مشروع الفرع الجديد في الإسكندرية إلى الربع الثالث بسبب تأخر التراخيص. كما تقرر تعيين مدير مالي جديد قبل نهاية الشهر، ورفع تقرير الأداء الشهري لكل الأعضاء قبل يوم 5 من كل شهر.';
+        const s1 = await summarizeText(sample);
+        out.sum = { ok: !!s1.summary, model: s1.model, key: s1.key, chars: s1.chars, len: String(s1.summary || '').length, head: String(s1.summary || '').slice(0, 120) };
+        try {
+          const iq = await import('./plugins/game/iq.js');
+          if (typeof iq.iqProbe === 'function') {
+            const r = await iq.iqProbe(1);
+            out.iq = Array.isArray(r) ? r.map((x) => ({ gen: x.gen, via: x.via, key: x.key, err: x.err })) : r;
+          } else out.iq = { err: 'no probe' };
+        } catch (e) { out.iq = { err: String(e?.message || e).slice(0, 120) }; }
+        out.ms = Date.now() - t0;
+        out.ok = true;
+      } catch (e) {
+        out.err = String(e?.message || e).slice(0, 200);
+      }
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify(out));
+    }
+  });
+} catch (e) { console.error('[ERIN-ERR] sumtest route', e?.message); }
+
 /* ===== /bans: who is currently blocked from talking to the bot ===== */
 try {
   global.webRoutes.push({
