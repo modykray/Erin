@@ -770,49 +770,6 @@ global.webRoutes.push({
   });
 } catch (e) { console.error('[ERIN-ERR] gemtest route', e?.message); }
 
-/* ===== /t9test (مؤقت): تجربة تست9 من غير ما نبعت في أي شات ===== */
-try {
-  global.webRoutes.push({
-    prefix: '/t9test',
-    handler: async (req, res) => {
-      const out = { ok: false };
-      try {
-        const mod = await import('./plugins/info/test9.js');
-        const { statSync } = await import('node:fs');
-        const { basename } = await import('node:path');
-        const handler = mod.default;
-        const files = mod.TEST9_CLIPS.map((c) => {
-          let bytes = 0;
-          try { bytes = statSync(c.file).size; } catch {}
-          return { name: basename(c.file), sec: c.sec, bytes };
-        });
-        const runs = 40;
-        const picks = {};
-        let sends = 0, replies = 0;
-        const conn = {
-          circular: async (chat, payload) => {
-            const n = (payload && payload.vid && payload.vid.length) || 0;
-            const hit = files.find((f) => f.bytes === n);
-            const k = hit ? hit.name : 'unknown';
-            picks[k] = (picks[k] || 0) + 1;
-          },
-          sendMessage: async () => { sends++; },
-        };
-        const m = { chat: 'probe@g.us', sender: '0@s.whatsapp.net', key: { remoteJid: 'probe@g.us', fromMe: false }, reply: async () => { replies++; }, react: () => {} };
-        for (let i = 0; i < runs; i++) await handler(m, { conn });
-        out.files = files;
-        out.runs = runs;
-        out.picks = picks;
-        out.distinct = Object.keys(picks).filter((k) => k !== 'unknown').length;
-        out.sends = sends;
-        out.replies = replies;
-        out.ok = out.distinct === 2 && !sends && !replies && files.every((f) => f.bytes > 0);
-      } catch (e) { out.err = String(e?.message || e).slice(0, 200); }
-      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify(out));
-    }
-  });
-} catch (e) { console.error('[ERIN-ERR] t9test route', e?.message); }
 
 /* ===== /bans: who is currently blocked from talking to the bot ===== */
 try {
