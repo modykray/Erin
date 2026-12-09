@@ -124,12 +124,14 @@ const remember = (chat, q) => {
 const KINDS = ['لغز كلمات', 'لغز منطقي', 'مسألة حساب ذهني بسيطة', 'سلسلة أرقام أو حروف', 'لغز من حياة المصريين اليومية', 'سؤال ذكاء بحيلة', 'لغز عن حيوان أو أكل أو أداة', 'مسألة أعمار أو أيام أو وقت', 'لغز الأشياء (إيه هو/هي؟)'];
 let openaiBadUntil = 0;
 const AI_CALL_MS = 25000;   /* أقصى وقت لنداء واحد */
+/* موديلات لعبة الذكاء: gemini-3-flash-preview الأول وflash-lite كاحتياطي */
+const IQ_MODELS = [process.env.IQ_GEMINI_MODEL || 'gemini-3-flash-preview', process.env.GEMINI_MODEL_FAST || 'gemini-flash-lite-latest'];
 let lastAiVia = '?';
 let lastAiKey = '?';
 const ai = async (system, user, json, maxTokens) => {
   try {
     /* مفتاح لعبة الذكاء لوحده (IQ_GEMINI_KEY) بحصة وكولداون مستقلين عن مفتاح البوت */
-    const g = await geminiText({ system, user, json, maxTokens, temperature: json ? 1 : 0, timeout: AI_CALL_MS, apiKey: process.env.IQ_GEMINI_KEY, keyTag: 'iq' });
+    const g = await geminiText({ system, user, json, maxTokens, temperature: json ? 1 : 0, timeout: AI_CALL_MS, apiKey: process.env.IQ_GEMINI_KEY, keyTag: 'iq', models: IQ_MODELS });
     if (g?.text) { lastAiVia = g.model || '?'; lastAiKey = g.key || '?'; return g.text; }
   } catch (e) { console.log('[ERIN-IQ] ai chain failed:', String(e?.message || e).slice(0, 80)); }
   const key = process.env.OPENAI_API_KEY;
@@ -156,11 +158,45 @@ const withBudget = (p, ms, label) => Promise.race([
   new Promise((_, rej) => setTimeout(() => rej(new Error('budget ' + label)), ms)),
 ]);
 const parseJson = (raw) => { const m = String(raw).match(/\{[\s\S]*\}/); return JSON.parse(m ? m[0] : raw); };
+/* قراءة متسامحة: بتشيل أسوار الكود، وبتجرب الرد كامل، وبعدين من أول { لآخر }،
+   وبعدين بتستخرج q/answers بالـ regex لو الرد كان مقصوص في النص */
+export const parseLoose = (raw) => {
+  const s = String(raw || '').replace(/```(?:json)?/gi, '').trim();
+  const tryParse = (t) => { try { const o = JSON.parse(t); return (o && typeof o === 'object') ? o : null; } catch { return null; } };
+  let o = tryParse(s);
+  if (o) return o;
+  const m = s.match(/\{[\s\S]*\}/);
+  if (m) { o = tryParse(m[0]); if (o) return o; }
+  const cut = s.lastIndexOf('}');
+  if (cut > 0) { o = tryParse(s.slice(0, cut + 1)); if (o) return o; }
+  const qm = s.match(/"q"\s*:\s*"((?:[^"\\]|\\.)*)"/) || s.match(/"q"\s*:\s*"([\s\S]*)$/);
+  /* answers ممكن تكون مقصوصة قبل القوس: بناخد كل النصوص اللي بعد المفتاح */
+  const am = s.match(/"answers"\s*:\s*\[([\s\S]*)$/);
+  if (qm) {
+    const answers = am ? [...am[1].matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(x => x[1]) : [];
+    if (answers.length) return { q: qm[1].replace(/\\"/g, '"'), answers };
+  }
+  throw new Error('bad json');
+};
 const GEN_SYS = 'أنت بوت واتساب مصري خفيف الدم بتألف ألغاز وأسئلة ذكاء بالعامية المصرية. اكتب سؤال واحد جديد وأصلي، له إجابة واحدة قصيرة وواضحة ومؤكدة (كلمة أو كلمتين أو رقم)، ومينفعش يكون فيه غموض أو أكتر من إجابة صح. لو السؤال حساب، احسب الإجابة بحذر. ممنوع: الشتايم، الجنس، الدين والمقدسات، السياسة، العنف، الإساءة لأي فئة. رد بـ JSON فقط بالشكل: {"q":"نص السؤال","answers":["الإجابة الأساسية","صيغة تانية","بدون ال","بالأرقام أو بالحروف لو رقم"]} مع 3 إلى 6 صيغ مقبولة للإجابة.';
 const generate = async (avoid) => {
   const kind = KINDS[Math.floor(Math.random() * KINDS.length)];
-  const raw = await ai(GEN_SYS, `النوع: ${kind}\nرقم عشوائي للتنويع: ${Math.floor(Math.random() * 100000)}\nمتكررش الأسئلة دي:\n${avoid.join('\n')}`, true, 400);
-  const o = parseJson(raw);
+  const prompt = `النوع: ${kind}\nرقم عشوائي للتنويع: ${Math.floor(Math.random() * 100000)}\nمتكررش الأسئلة دي:\n${avoid.join('\n')}`;
+  /* رد مقصوص أو JSON مكسور: بنعيد النداء (٣ محاولات) بدل ما نعتبره توليد فاشل */
+  let o = null, lastErr = null;
+  for (let attempt = 1; attempt <= 3 && !o; attempt++) {
+    try {
+      const raw = await ai(GEN_SYS, prompt, true, attempt === 1 ? 400 : 500);
+      o = parseLoose(raw);
+    } catch (e) {
+      lastErr = e;
+      const msg = String(e?.message || e);
+      /* مفيش موديل بيرد خالص: التكرار مش هيفيد، نسيب اللي بره يتعامل معاه */
+      if (/ai unavailable|no key|ai empty|quota/i.test(msg)) throw e;
+      console.log('[ERIN-IQ] json retry ' + attempt + ':', msg.slice(0, 60));
+    }
+  }
+  if (!o) throw new Error('bad json: ' + String(lastErr?.message || 'empty').slice(0, 40));
   const q = String(o.q || '').trim();
   const a = (Array.isArray(o.answers) ? o.answers : []).map(x => String(x).trim()).filter(Boolean).slice(0, 8);
   if (q.length < 12 || q.length > 400 || !a.length || a[0].length > 40) throw new Error('bad format');
