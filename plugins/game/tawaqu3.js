@@ -1,3 +1,4 @@
+import { geminiText } from '../../lib/gemini.js';
 /* توقع ماتش للهزار: Gemini يدّي توقع كوميدي، من غير نقاط ومن غير ادعاء بنتيجة حقيقية */
 const COOLDOWN = 12000;
 const last = new Map();
@@ -13,38 +14,11 @@ const SYS = `أنت محلل كورة مصري دمه خفيف. بتاخد اس�
 const MODEL = process.env.GEMINI_MODEL || 'gemini-3-flash-preview';
 const FALLBACK = 'gemini-flash-lite-latest';
 
+/* بيمشي على سلسلة lib/gemini.js: مفتاح الأمر ثم مفتاح البوت ثم باقي المفاتيح المجانية،
+   وبعدين الأرخص، وبعدين مزودين مجانيين تانيين. يعني حصة مفتاح خلصت مش بتسكّت الأمر. */
 const call = async (text) => {
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) throw new Error('no gemini key');
-  const body = JSON.stringify({
-    systemInstruction: { parts: [{ text: SYS }] },
-    contents: [{ role: 'user', parts: [{ text }] }],
-    generationConfig: { temperature: 0.9, maxOutputTokens: 500 },
-  });
-  const attempt = async (model) => {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body,
-      signal: AbortSignal.timeout(18000),
-    });
-    const d = await r.json().catch(() => null);
-    return { r, d, model };
-  };
-  let res = null;
-  for (const model of [MODEL, MODEL, FALLBACK]) {
-    try { res = await attempt(model); } catch (e) { console.log('[ERIN-GEM]', model, 'failed', e?.name, e?.message); res = null; continue; }
-    if (res.r.ok) break;
-    const msg = JSON.stringify(res.d || {});
-    console.log('[ERIN-GEM]', model, 'status', res.r.status, msg.slice(0, 160));
-    if (!/high demand|overload|try again|503|429|UNAVAILABLE/i.test(msg)) break;
-    await new Promise((ok) => setTimeout(ok, 700));
-  }
-  if (!res) throw new Error('gemini timeout');
-  if (!res.r.ok) throw new Error(res.d?.error?.message || 'gemini ' + res.r.status);
-  const out = (res.d?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('').trim();
-  if (!out) throw new Error('empty answer');
-  return out;
+  const r = await geminiText({ system: SYS, user: text, maxTokens: 500, temperature: 0.9, timeout: 18000, models: [MODEL, FALLBACK] });
+  return r.text;
 };
 
 const handler = async (m, { text }) => {
