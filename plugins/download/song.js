@@ -500,6 +500,12 @@ const lyrQueries = (rawTitle) => {
     }
   }
   if (clean !== t) push(t);
+  /* بحث باسم الفنان لوحده: المكتبة فيها أغاني كتير مسجلة بالفنان بس،
+     والفلترة بعد كده بتمشي على اسم الأغنية */
+  for (const seg of clean.split('|')) {
+    const parts = seg.split(/\s*[-\u2013\u2014]\s*/).filter((x) => x && x.trim());
+    if (parts.length >= 2 && parts[0].trim().length > 3) push(parts[0].trim());
+  }
   /* «١٠٠ حساب» لازم تتجرب كمان «100 حساب» */
   const digits = clean.replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
   if (digits !== clean) push(digits);
