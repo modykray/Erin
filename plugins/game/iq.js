@@ -128,10 +128,10 @@ const AI_CALL_MS = 25000;   /* أقصى وقت لنداء واحد */
 const IQ_MODELS = [process.env.IQ_GEMINI_MODEL || 'gemini-3-flash-preview', process.env.GEMINI_MODEL_FAST || 'gemini-flash-lite-latest'];
 let lastAiVia = '?';
 let lastAiKey = '?';
-const ai = async (system, user, json, maxTokens) => {
+const ai = async (system, user, json, maxTokens, extra = {}) => {
   try {
     /* مفتاح لعبة الذكاء لوحده (IQ_GEMINI_KEY) بحصة وكولداون مستقلين عن مفتاح البوت */
-    const g = await geminiText({ system, user, json, maxTokens, temperature: json ? 1 : 0, timeout: AI_CALL_MS, apiKey: process.env.IQ_GEMINI_KEY, keyTag: 'iq', models: IQ_MODELS });
+    const g = await geminiText({ system, user, json, maxTokens, temperature: json ? 1 : 0, timeout: AI_CALL_MS, apiKey: process.env.IQ_GEMINI_KEY, keyTag: 'iq', models: IQ_MODELS, ...extra });
     if (g?.text) { lastAiVia = g.model || '?'; lastAiKey = g.key || '?'; return g.text; }
   } catch (e) { console.log('[ERIN-IQ] ai chain failed:', String(e?.message || e).slice(0, 80)); }
   const key = process.env.OPENAI_API_KEY;
@@ -186,7 +186,9 @@ const generate = async (avoid) => {
   let o = null, lastErr = null;
   for (let attempt = 1; attempt <= 3 && !o; attempt++) {
     try {
-      const raw = await ai(GEN_SYS, prompt, true, attempt === 1 ? 400 : 500);
+      /* المحاولة الأولى على جيميني بالسلسلة كاملة. لو رجع JSON مكسور (أو جيميني مزنوق)،
+         المحاولات اللي بعدها بتروح على مزود مجاني بيرجع JSON نضيف بدل ما نحرق حصة جيميني على الفاضي */
+      const raw = await ai(GEN_SYS, prompt, true, attempt === 1 ? 400 : 500, attempt === 1 ? {} : { skipGemini: true });
       o = parseLoose(raw);
     } catch (e) {
       lastErr = e;
