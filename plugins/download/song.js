@@ -462,10 +462,10 @@ const LYR_UA = 'ErinBot/1.0 (https://github.com/modykray/Erin)';
 const LYR_TAG = (msg) => console.log('[ERIN-LYR]', String(msg || '').slice(0, 220));
 const LYR_ERR = (tag, e) => console.error('[ERIN-ERR] lyrics', tag, String(e?.message || e || '').slice(0, 200));
 
-const lyrJson = async (url) => {
+const lyrJson = async (url, ms = 12000) => {
   const r = await fetch(url, {
     headers: { 'user-agent': LYR_UA, accept: 'application/json' },
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(ms),
   });
   if (!r.ok) throw new Error(`http ${r.status}`);
   return r.json();
@@ -500,18 +500,10 @@ const lyrQueries = (rawTitle) => {
     }
   }
   if (clean !== t) push(t);
+  /* «١٠٠ حساب» لازم تتجرب كمان «100 حساب» */
+  const digits = clean.replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+  if (digits !== clean) push(digits);
   return out.slice(0, 6);
-};
-
-const lyrBest = (hits, rawTitle) => {
-  const list = (Array.isArray(hits) ? hits : []).filter((h) => h && (h.plainLyrics || h.syncedLyrics));
-  if (!list.length) return null;
-  let best = null, bestScore = 0;
-  for (const h of list) {
-    const s = score(rawTitle, h.trackName || '') + score(rawTitle, h.artistName || '');
-    if (s > bestScore) { best = h; bestScore = s; }
-  }
-  return best || list[0];
 };
 
 /* الكلمات من غير طوابع الوقت لو المصدر رجّع نسخة متزامنة بس */
@@ -523,16 +515,214 @@ const lyrText = (hit) => {
   return synced.split('\n').map((l) => l.replace(/^\[[^\]]*\]\s*/, '')).join('\n').trim();
 };
 
-const lyrLookup = async (rawTitle) => {
-  for (const q of lyrQueries(rawTitle)) {
-    try {
-      const hits = await lyrJson(`https://lrclib.net/api/search?q=${encodeURIComponent(q)}`);
-      const hit = lyrBest(hits, rawTitle);
-      const text = lyrText(hit);
-      if (text) return { ok: true, via: 'lrclib', q, title: hit.trackName || '', artist: hit.artistName || '', text };
-    } catch (e) { LYR_ERR('lrclib', e); }
+/* «شيرين عبد الوهاب - مشاعر» -> { artist: 'شيرين عبد الوهاب', song: 'مشاعر' } */
+const lyrSplit = (rawTitle) => {
+  const segs = String(rawTitle || '').split('|').map((x) => x.trim()).filter(Boolean);
+  for (const seg of segs) {
+    const p = seg.split(/\s*[-\u2013\u2014]\s*/).filter((x) => x.trim());
+    if (p.length >= 2) return { artist: p[0].trim(), song: p.slice(1).join(' ').trim() };
   }
-  return { ok: false, via: 'lrclib', text: '' };
+  return { artist: '', song: (segs[0] || String(rawTitle || '')).trim() };
+};
+
+const lyrKeys = (s) => norm(s).split(' ').filter((x) => x.length >= 3);
+
+/* مقارنة اسم عربي باسم لاتيني: بنحوّل الاتنين لهيكل ساكن (من غير حركات)
+   وبعدها نقارن. «تملي معاك» و«Tamally maak» بيبقوا نفس الهيكل تقريبًا. */
+const LYR_AR2L = {
+  'ا': 'a', 'أ': 'a', 'إ': 'a', 'آ': 'a', 'ٱ': 'a', 'ب': 'b', 'ت': 't', 'ث': 't', 'ج': 'g', 'ح': 'h',
+  'خ': 'k', 'د': 'd', 'ذ': 'z', 'ر': 'r', 'ز': 'z', 'س': 's', 'ش': 's', 'ص': 's', 'ض': 'd', 'ط': 't',
+  'ظ': 'z', 'ع': '', 'غ': 'g', 'ف': 'f', 'ق': 'k', 'ك': 'k', 'ل': 'l', 'م': 'm', 'ن': 'n', 'ه': 'h',
+  'و': 'w', 'ي': 'y', 'ى': 'a', 'ة': 'a', 'ء': '', 'ئ': '', 'ؤ': '', 'پ': 'b', 'چ': 'g', 'ڤ': 'f', 'گ': 'g',
+  '2': '', '3': '', '5': '', '7': 'h', '4': 'g', '6': 't', '9': 's',
+};
+
+const lyrSkel = (s) => {
+  let out = '';
+  for (const ch of String(s || '').toLowerCase()) {
+    if (LYR_AR2L[ch] !== undefined) out += LYR_AR2L[ch];
+    else if (/[a-z0-9]/.test(ch)) out += ch;
+    else out += ' ';
+  }
+  return out
+    .replace(/[aeiou]/g, '')
+    .replace(/(.)\1+/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/ /g, '');
+};
+
+const lyrDist = (a, b) => {
+  const m = a.length, n = b.length;
+  if (!m) return n;
+  if (!n) return m;
+  let prev = Array.from({ length: n + 1 }, (_, i) => i);
+  for (let i = 1; i <= m; i++) {
+    const cur = [i];
+    for (let j = 1; j <= n; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    prev = cur;
+  }
+  return prev[n];
+};
+
+/* نسبة تشابه 0..1 بين اسمين بأي كتابة */
+const lyrClose = (a, b) => {
+  const x = lyrSkel(a), y = lyrSkel(b);
+  if (x.length < 3 || y.length < 3) return 0;
+  if (x.includes(y) || y.includes(x)) return 1;
+  const d = lyrDist(x, y);
+  return Math.max(0, 1 - d / Math.max(x.length, y.length));
+};
+
+/* اسم الأغنية: لازم يتطابق فعلاً قبل ما نثق في مرشح Deezer
+   (مش أي نتيجة رجعت من البحث) */
+const lyrTitleOk = (a, b) => {
+  const x = lyrSkel(a), y = lyrSkel(b);
+  if (x.length < 3 || y.length < 3) return false;
+  if (x.includes(y) || y.includes(x)) return true;
+  if (lyrClose(a, b) >= 0.7) return true;
+  /* اسم الأغنية جوه عنوان أطول (Mahragan Wada3 Ya Donia) بفرق حرف واحد */
+  const [sh, lo] = x.length <= y.length ? [x, y] : [y, x];
+  if (sh.length / lo.length < 0.5) return false;
+  let best = sh.length;
+  for (let i = 0; i + sh.length <= lo.length; i++) best = Math.min(best, lyrDist(sh, lo.slice(i, i + sh.length)));
+  return best <= 2;
+};
+
+/* اسم الفنان: بنقبل الاسم الكامل أو أول جزء منه (شيرين / Sherine) */
+const lyrArtistClose = (a, b) => {
+  const A = String(a || '').split(' ').filter(Boolean);
+  const B = String(b || '').split(' ').filter(Boolean);
+  const pairs = [[a, b], [A[0], b], [a, B[0]], [A[0], B[0]]];
+  return pairs.some(([x, y]) => {
+    if (!x || !y) return false;
+    /* أسماء قصيرة أوي بتتشابه بالغلط (أحمد / Mohamed) */
+    if (lyrSkel(x).length < 4 || lyrSkel(y).length < 4) return false;
+    return lyrClose(x, y) >= 0.6;
+  });
+};
+
+/* نفس الاسم مكتوب عربي مرة ولاتيني مرة (حسين الجسمي / Hussain Aljassmi) */
+const lyrSame = (a, b) => {
+  const A = lyrKeys(a), B = lyrKeys(b);
+  if (!A.length || !B.length) return 0;
+  let hit = 0;
+  for (const x of A) if (B.some((y) => y.includes(x) || x.includes(y))) hit++;
+  return hit;
+};
+
+/* Deezer مصدر أسماء رسمية (لاتيني) — مش مصدر كلمات. بنستخدمه عشان نترجم
+   اسم الأغنية والفنان للصيغة اللي مكتبة LRCLIB فهرستها بيها. */
+let lyrDzAt = 0;
+const lyrDz = async (q, limit = 5) => {
+  const gap = 400 - (Date.now() - lyrDzAt);
+  if (gap > 0) await new Promise((r) => setTimeout(r, gap));
+  lyrDzAt = Date.now();
+  try {
+    const d = await lyrJson(`https://api.deezer.com/search?q=${encodeURIComponent(q)}&limit=${limit}`, 9000);
+    return (Array.isArray(d?.data) ? d.data : [])
+      .map((x) => ({
+        title: String(x?.title || '').replace(/\s+/g, ' ').trim(),
+        artist: String(x?.artist?.name || '').replace(/\s+/g, ' ').trim(),
+      }))
+      .filter((x) => x.title);
+  } catch (e) { LYR_ERR('deezer', e); return []; }
+};
+
+/* لازم عنوان الأغنية يطابق، والفنان كمان لو مكتوب في الطلب — عشان ما نبعتش
+   كلمات أغنية تانية بنفس الاسم. */
+const lyrScore = (hit, ctx) => {
+  const text = lyrText(hit);
+  if (!text || text.length < 200) return 0;
+  const track = hit.trackName || '';
+  const artist = hit.artistName || '';
+  let title = 0;
+  for (const a of ctx.titleAliases) title = Math.max(title, score(a, track));
+  if (title < 6) return 0;
+  if (!ctx.artists.length) return 10 + title;
+  let art = 0;
+  for (const a of ctx.artists) {
+    if (!a) continue;
+    art = Math.max(art, score(a, artist), lyrSame(a, artist) * 4, lyrArtistClose(a, artist) ? 8 : 0);
+  }
+  if (!art) return 0;
+  return 30 + title + art;
+};
+
+const lyrSearch = async (queries, ctx) => {
+  for (const q of queries) {
+    let hits = [];
+    try { hits = await lyrJson(`https://lrclib.net/api/search?q=${encodeURIComponent(q)}`); } catch (e) { LYR_ERR('lrclib', e); continue; }
+    const list = (Array.isArray(hits) ? hits : []).filter((h) => h && lyrText(h));
+    let best = null, bestScore = 0;
+    for (const h of list) {
+      const s = lyrScore(h, ctx);
+      if (s > bestScore) { best = h; bestScore = s; }
+    }
+    if (best) return { q, hit: best };
+  }
+  return null;
+};
+
+const lyrLookup = async (rawTitle) => {
+  const { artist, song } = lyrSplit(rawTitle);
+  const ctx = {
+    artists: artist ? [artist] : [],
+    titleAliases: [rawTitle, song].filter(Boolean),
+  };
+  let found = await lyrSearch(lyrQueries(rawTitle), ctx);
+  if (!found) {
+    /* مفيش بالعربي: نجيب الاسم الرسمي من Deezer وندور بيه في LRCLIB */
+    const digits = (s) => String(s || '').replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+    if (artist) {
+      for (const q of [artist, digits(artist)]) {
+        for (const x of (await lyrDz(q, 3)).slice(0, 2)) {
+          /* الاسم اللاتيني لازم يبان نفس الفنان، مش أي اسم رجع من البحث */
+          if (x.artist && !ctx.artists.includes(x.artist) && lyrArtistClose(artist, x.artist)) ctx.artists.push(x.artist);
+        }
+      }
+    }
+    /* Deezer أضعف في العربي: بنجرب الصيغة الأصلية، وبدون شرطة، وبأرقام إنجليزي */
+    const seen = new Set();
+    const cands = [];
+    for (const q of [rawTitle, String(rawTitle).replace(/\s*[-\u2013\u2014]\s*/g, ' '), digits(rawTitle)]) {
+      const key = String(q || '').trim();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      const rows = await lyrDz(key, 5);
+      for (let i = 0; i < rows.length; i++) {
+        const c = rows[i];
+        const top = key === String(rawTitle).trim() && i === 0;
+        if (!cands.some((x) => x.title === c.title && x.artist === c.artist)) cands.push({ ...c, top });
+      }
+      if (cands.length >= 4) break;
+    }
+    for (const c of cands.slice(0, 4)) {
+      /* لو الطلب فيه اسم فنان لازم المرشح يكون نفس الفنان، مش بس أول نتيجة */
+      const artistOk = !artist
+        || ctx.artists.some((a) => a && (score(a, c.artist) > 0 || lyrSame(a, c.artist) > 0 || lyrArtistClose(a, c.artist)));
+      if (!artistOk) continue;
+      /* واسم الأغنية لازم يطابق اللي اتطلب، عشان ما نبعتش أغنية تانية لنفس الفنان */
+      if (!lyrTitleOk(song || rawTitle, c.title)) continue;
+      const cctx = {
+        artists: [...ctx.artists, c.artist].filter(Boolean),
+        titleAliases: [...ctx.titleAliases, c.title],
+      };
+      found = await lyrSearch([`${c.artist} ${c.title}`, c.title], cctx);
+      if (found) { found.cand = c; break; }
+    }
+  }
+  if (!found) return { ok: false, via: 'none', text: '' };
+  return {
+    ok: true,
+    via: found.cand ? 'deezer+lrclib' : 'lrclib',
+    q: found.q,
+    title: found.hit.trackName || '',
+    artist: found.hit.artistName || '',
+    text: lyrText(found.hit),
+  };
 };
 
 const lyrChunks = (text, size = 3200) => {
@@ -572,7 +762,7 @@ const lyricsCmd = async (m, { text }) => {
         : `*📝 تكملة الكلمات*\n\n`;
       await m.reply(`${head}${chunks[i]}`);
     }
-    LYR_TAG(`ok | ${res.q.slice(0, 40)} | ${res.text.length}ch | ${chunks.length}msg`);
+    LYR_TAG(`ok | ${res.via} | ${res.q.slice(0, 40)} | ${res.text.length}ch | ${chunks.length}msg`);
     try { m.react('✅'); } catch {}
   } catch (e) {
     LYR_ERR('main', e);

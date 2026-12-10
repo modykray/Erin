@@ -273,4 +273,4 @@ export default make('s7', 60000, async (m, { conn, text }) => {
   } finally {
     try { if (dir) fs.rmSync(dir, { recursive: true, force: true }); } catch {}
   }
-}, ['S7', 's7'], 'S7');
+}, ['S7', 's7'], 'S7', { dm: true });
