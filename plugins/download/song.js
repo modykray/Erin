@@ -522,15 +522,6 @@ const lyrText = (hit) => {
 };
 
 /* «شيرين عبد الوهاب - مشاعر» -> { artist: 'شيرين عبد الوهاب', song: 'مشاعر' } */
-const lyrSplit = (rawTitle) => {
-  const segs = String(rawTitle || '').split('|').map((x) => x.trim()).filter(Boolean);
-  for (const seg of segs) {
-    const p = seg.split(/\s*[-\u2013\u2014]\s*/).filter((x) => x.trim());
-    if (p.length >= 2) return { artist: p[0].trim(), song: p.slice(1).join(' ').trim() };
-  }
-  return { artist: '', song: (segs[0] || String(rawTitle || '')).trim() };
-};
-
 const lyrKeys = (s) => norm(s).split(' ').filter((x) => x.length >= 3);
 
 /* مقارنة اسم عربي باسم لاتيني: بنحوّل الاتنين لهيكل ساكن (من غير حركات)
@@ -639,14 +630,49 @@ const lyrDz = async (q, limit = 5) => {
 
 /* لازم عنوان الأغنية يطابق، والفنان كمان لو مكتوب في الطلب — عشان ما نبعتش
    كلمات أغنية تانية بنفس الاسم. */
+/* عنوان الكارت ممكن يكون «فنان - أغنية» أو «أغنية (كلام) - فنان».
+   بنجرب الاتجاهين ونسيب المطابقة الصارمة تحدد الصح. */
+const lyrShort = (t) => String(t || '').replace(/\s*[\(\[].*$/, '').trim();
+
+const lyrSplit = (rawTitle) => {
+  const raw = String(rawTitle || '').replace(/\s+/g, ' ').trim();
+  const segs = raw.split('|').map((x) => x.trim()).filter(Boolean);
+  const out = [];
+  const push = (artist, song, extra) => {
+    const aliases = [];
+    const add = (v) => { const x = String(v || '').replace(/\s+/g, ' ').trim(); if (x.length > 1 && !aliases.includes(x)) aliases.push(x); };
+    add(song); add(lyrShort(song));
+    for (const e of (extra || [])) { add(e); add(lyrShort(e)); }
+    const key = (artist || '') + '|' + aliases.join('|');
+    if (aliases.length && !out.some((x) => x.key === key)) out.push({ key, artist: String(artist || '').trim(), song: lyrShort(song) || song, aliases });
+  };
+  for (const seg of segs) {
+    const p = seg.split(/\s*[-\u2013\u2014]\s*/).filter((x) => x && x.trim());
+    if (p.length >= 2) {
+      push(p[0], p.slice(1).join(' '), segs.filter((x) => x !== seg));
+      if (p.length >= 2) push(p[p.length - 1], p.slice(0, -1).join(' '));
+    }
+  }
+  if (!out.length) push('', segs[0] || raw, segs.slice(1));
+  return out;
+};
+
+/* لازم عنوان الأغنية يطابق، والفنان كمان لو مكتوب — عشان ما نبعتش كلمات أغنية تانية */
 const lyrScore = (hit, ctx) => {
   const text = lyrText(hit);
   if (!text || text.length < 200) return 0;
   const track = hit.trackName || '';
   const artist = hit.artistName || '';
+  const T = norm(track);
   let title = 0;
-  for (const a of ctx.titleAliases) title = Math.max(title, score(a, track));
-  if (title < 6) return 0;
+  for (const a of ctx.songAliases) {
+    const keys = lyrKeys(a);
+    if (!keys.length) continue;
+    const found = keys.filter((k) => T.includes(k)).length / keys.length;
+    if (found < 0.6) continue;
+    title = Math.max(title, Math.round(found * 10) + (T.includes(norm(a)) ? 5 : 0));
+  }
+  if (!title) return 0;
   if (!ctx.artists.length) return 10 + title;
   let art = 0;
   for (const a of ctx.artists) {
@@ -664,71 +690,172 @@ const lyrSearch = async (queries, ctx) => {
     const list = (Array.isArray(hits) ? hits : []).filter((h) => h && lyrText(h));
     let best = null, bestScore = 0;
     for (const h of list) {
-      const s = lyrScore(h, ctx);
-      if (s > bestScore) { best = h; bestScore = s; }
+      const sc = lyrScore(h, ctx);
+      if (sc > bestScore) { best = h; bestScore = sc; }
     }
     if (best) return { q, hit: best };
   }
   return null;
 };
 
-const lyrLookup = async (rawTitle) => {
-  const { artist, song } = lyrSplit(rawTitle);
-  const ctx = {
-    artists: artist ? [artist] : [],
-    titleAliases: [rawTitle, song].filter(Boolean),
-  };
-  let found = await lyrSearch(lyrQueries(rawTitle), ctx);
-  if (!found) {
-    /* مفيش بالعربي: نجيب الاسم الرسمي من Deezer وندور بيه في LRCLIB */
-    const digits = (s) => String(s || '').replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
-    if (artist) {
-      for (const q of [artist, digits(artist)]) {
-        for (const x of (await lyrDz(q, 3)).slice(0, 2)) {
-          /* الاسم اللاتيني لازم يبان نفس الفنان، مش أي اسم رجع من البحث */
-          if (x.artist && !ctx.artists.includes(x.artist) && lyrArtistClose(artist, x.artist)) ctx.artists.push(x.artist);
+const lyrCtx = (v) => ({ artists: v.artist ? [v.artist] : [], songAliases: v.aliases.slice(0, 4) });
+
+const lyrLookupCore = async (rawTitle) => {
+  const variants = lyrSplit(rawTitle);
+  const digits = (t) => String(t || '').replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+  for (const v of variants) {
+    const ctx = lyrCtx(v);
+    let found = await lyrSearch(lyrQueries(rawTitle), ctx);
+    if (!found) {
+      /* فهرسة LRCLIB أسماء لاتينية كتير: نجيب الاسم الرسمي من Deezer وندور بيه */
+      if (v.artist) {
+        for (const q of [v.artist, digits(v.artist)]) {
+          for (const x of (await lyrDz(q, 3)).slice(0, 2)) {
+            if (x.artist && !ctx.artists.includes(x.artist) && lyrArtistClose(v.artist, x.artist)) ctx.artists.push(x.artist);
+          }
         }
       }
-    }
-    /* Deezer أضعف في العربي: بنجرب الصيغة الأصلية، وبدون شرطة، وبأرقام إنجليزي */
-    const seen = new Set();
-    const cands = [];
-    for (const q of [rawTitle, String(rawTitle).replace(/\s*[-\u2013\u2014]\s*/g, ' '), digits(rawTitle)]) {
-      const key = String(q || '').trim();
-      if (!key || seen.has(key)) continue;
-      seen.add(key);
-      const rows = await lyrDz(key, 5);
-      for (let i = 0; i < rows.length; i++) {
-        const c = rows[i];
-        const top = key === String(rawTitle).trim() && i === 0;
-        if (!cands.some((x) => x.title === c.title && x.artist === c.artist)) cands.push({ ...c, top });
+      const seen = new Set();
+      const cands = [];
+      for (const q of [rawTitle, String(rawTitle).replace(/\s*[-\u2013\u2014]\s*/g, ' '), digits(rawTitle)]) {
+        const key = String(q || '').trim();
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        for (const c of await lyrDz(key, 5)) {
+          if (!cands.some((x) => x.title === c.title && x.artist === c.artist)) cands.push(c);
+        }
+        if (cands.length >= 4) break;
       }
-      if (cands.length >= 4) break;
+      for (const c of cands.slice(0, 4)) {
+        const artistOk = !v.artist
+          || ctx.artists.some((a) => a && (score(a, c.artist) > 0 || lyrSame(a, c.artist) > 0 || lyrArtistClose(a, c.artist)));
+        if (!artistOk) continue;
+        if (!v.aliases.some((a) => lyrTitleOk(a, c.title))) continue;
+        found = await lyrSearch([`${c.artist} ${c.title}`, c.title], {
+          artists: [...ctx.artists, c.artist].filter(Boolean),
+          songAliases: [...ctx.songAliases, c.title],
+        });
+        if (found) { found.cand = c; break; }
+      }
     }
-    for (const c of cands.slice(0, 4)) {
-      /* لو الطلب فيه اسم فنان لازم المرشح يكون نفس الفنان، مش بس أول نتيجة */
-      const artistOk = !artist
-        || ctx.artists.some((a) => a && (score(a, c.artist) > 0 || lyrSame(a, c.artist) > 0 || lyrArtistClose(a, c.artist)));
-      if (!artistOk) continue;
-      /* واسم الأغنية لازم يطابق اللي اتطلب، عشان ما نبعتش أغنية تانية لنفس الفنان */
-      if (!lyrTitleOk(song || rawTitle, c.title)) continue;
-      const cctx = {
-        artists: [...ctx.artists, c.artist].filter(Boolean),
-        titleAliases: [...ctx.titleAliases, c.title],
+    if (found) {
+      return {
+        ok: true,
+        via: found.cand ? 'deezer+lrclib' : 'lrclib',
+        q: found.q,
+        title: found.hit.trackName || '',
+        artist: found.hit.artistName || '',
+        text: lyrText(found.hit),
       };
-      found = await lyrSearch([`${c.artist} ${c.title}`, c.title], cctx);
-      if (found) { found.cand = c; break; }
     }
   }
-  if (!found) return { ok: false, via: 'none', text: '' };
-  return {
-    ok: true,
-    via: found.cand ? 'deezer+lrclib' : 'lrclib',
-    q: found.q,
-    title: found.hit.trackName || '',
-    artist: found.hit.artistName || '',
-    text: lyrText(found.hit),
-  };
+  return { ok: false, via: 'none', text: '' };
+};
+
+/* ============ مصدر تاني للكلمات: مطبعه دوت نت ============
+   LRCLIB مفيهاش مهرجانات ولا نص الأغاني الشعبية الجديدة، والموقع ده فيه. */
+const LYR2_STOP = /^(?:مشاركة عبر البريد|طباعة|أخر المقالات|اشهر المقالات|الأكثر قراءة|قد يعجبك|فيسبوك|يسبوك|تويتر|لينكدإن|Tumblr|بينتيريست|ماسنجر|واتساب|تيلقرام|تليجرام|البريد الإلكتروني|آخر تحديث|شاركها|بقلم|Ahmed Tito)\s*$/;
+/* صندوق «مقالات ذات صلة» بييجي في نص الصفحة والكلمات بتكمل بعده، فبنتخطاه مش بنقف عنده */
+const LYR2_NOISE = /^(?:كلمات\s|منذ\s|مقالات ذات صلة|مواضيع ذات صلة|شاهد أيضا|اقرأ أيضا|Download Now|اضف تعليق|نغمة اغنية|تابعنا|شارك\s)/;
+
+const lyrHtmlText = (h) => String(h || '')
+  .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+  .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+  .replace(/<br\s*\/?>/gi, '\n')
+  .replace(/<\/(p|div|h[1-6]|li|span|figcaption)>/gi, '\n')
+  .replace(/<[^>]+>/g, ' ')
+  .replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&quot;/gi, '"')
+  .replace(/&#39;|&apos;/gi, "'").replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
+  .replace(/&#x([0-9a-f]+);/gi, (_, x) => String.fromCodePoint(parseInt(x, 16)))
+  .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)));
+
+/* «كلمات مهرجان احتل البابا الساحه – حمو المرشدي 2026» -> { song, artist } */
+const lyrParseResultTitle = (t) => {
+  let x = String(t || '').replace(/\s*[|｜][^|｜]*$/, '').trim();
+  x = x.replace(/^كلمات\s+/, '').replace(/^(?:مهرجان|اغنية|أغنية|اغنيه|قصيدة|تراك|تتر)\s+/, '');
+  x = x.replace(/\s+\d{4}\s*$/, '').trim();
+  const parts = x.split(/\s*[-\u2013\u2014]\s*/).filter((y) => y && y.trim());
+  if (parts.length >= 2) return { song: parts.slice(0, -1).join(' ').trim(), artist: parts[parts.length - 1].trim() };
+  return { song: x, artist: '' };
+};
+
+const lyrPageLyrics = (html) => {
+  const i = html.search(/<div[^>]*class="[^"]*entry-content[^"]*"[^>]*>/i);
+  let seg = i >= 0 ? html.slice(i) : html;
+  const out = [];
+  for (const raw of lyrHtmlText(seg).split('\n')) {
+    const line = raw.replace(/\s+/g, ' ').trim();
+    if (!line) continue;
+    if (LYR2_STOP.test(line)) break;
+    if (line.length < 3 || line.length > 200) continue;
+    if (LYR2_NOISE.test(line)) continue;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(line)) continue;
+    if (!/[\u0600-\u06FFa-zA-Z]/.test(line)) continue;
+    out.push(line);
+  }
+  return out;
+};
+
+const lyrFetchHtml = async (url) => {
+  const r = await fetch(url, {
+    headers: { 'user-agent': LYR_UA, accept: 'text/html,application/xhtml+xml' },
+    signal: AbortSignal.timeout(12000),
+  });
+  if (!r.ok) throw new Error('http ' + r.status);
+  return r.text();
+};
+
+const lyrMatb3aa = async (rawTitle) => {
+  const variants = lyrSplit(rawTitle);
+  for (const v of variants) {
+    if (!v.artist) continue;                 /* من غير فنان مفيش تأكيد إنها نفس الأغنية */
+    for (const q of [v.song, rawTitle]) {
+      let html = '';
+      try { html = await lyrFetchHtml(`https://matb3aa.net/?s=${encodeURIComponent(q)}`); }
+      catch (e) { LYR_ERR('matb3aa search', e); continue; }
+      const cands = [];
+      const re = /<a[^>]+href="(https:\/\/matb3aa\.net\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+      let m;
+      while ((m = re.exec(html)) && cands.length < 3) {
+        const url = m[1];
+        const label = lyrHtmlText(m[2]).replace(/\s+/g, ' ').trim();
+        if (!/^كلمات\s/.test(label)) continue;
+        const parsed = lyrParseResultTitle(label);
+        if (!parsed.song || !parsed.artist) continue;
+        if (!v.aliases.some((a) => lyrTitleOk(a, parsed.song))) continue;
+        const artistOk = score(v.artist, parsed.artist) > 0 || lyrSame(v.artist, parsed.artist) > 0 || lyrArtistClose(v.artist, parsed.artist);
+        if (!artistOk) continue;
+        if (!cands.some((x) => x.url === url)) cands.push({ url, ...parsed });
+      }
+      for (const c of cands) {
+        try {
+          const page = await lyrFetchHtml(c.url);
+          const lines = lyrPageLyrics(page);
+          const text = lines.join('\n').trim();
+          if (text.length < 200 || lines.length < 5) continue;
+          return { ok: true, via: 'matb3aa', q, title: c.song, artist: c.artist, text };
+        } catch (e) { LYR_ERR('matb3aa page', e); }
+      }
+    }
+  }
+  return { ok: false, via: 'none', text: '' };
+};
+
+const lyrLookup = async (rawTitle) => {
+  const core = await lyrLookupCore(rawTitle);
+  if (core.ok) return core;
+  const second = await lyrMatb3aa(rawTitle);
+  if (second.ok) return second;
+  return { ok: false, via: 'none', text: '' };
+};
+
+/* تشخيص مؤقت: /lyrprobe بيشوف المصدرين من سيرفر Railway */
+globalThis.__lyrProbe = async (t) => {
+  const brief = (r) => ({ ok: !!r?.ok, via: r?.via || null, title: r?.title || '', artist: r?.artist || '', chars: (r?.text || '').length, head: (r?.text || '').slice(0, 120), err: r?.err || null });
+  let core = null, second = null;
+  try { core = brief(await lyrLookupCore(t)); } catch (e) { core = { ok: false, err: String(e?.message || e) }; }
+  try { second = brief(await lyrMatb3aa(t)); } catch (e) { second = { ok: false, err: String(e?.message || e) }; }
+  return { title: t, variants: lyrSplit(t), lrclib: core, matb3aa: second };
 };
 
 const lyrChunks = (text, size = 3200) => {
@@ -759,7 +886,7 @@ const lyricsCmd = async (m, { text }) => {
     if (!res.ok) {
       LYR_TAG(`miss | ${title.slice(0, 60)}`);
       try { m.react('❌'); } catch {}
-      return m.reply(`❌ مش لاقي كلمات *${title}* دلوقتي.\n> الكلمات بتيجي من مكتبة LRCLIB، وبتكون مش متاحة لبعض الأغاني.`);
+      return m.reply(`❌ مش لاقي كلمات *${title}* في أي مكتبة دلوقتي.\n> بندور في LRCLIB وفي مطبعه دوت نت، وبرضه مش كل الأغاني بتتلقى.`);
     }
     const chunks = lyrChunks(res.text);
     for (let i = 0; i < chunks.length; i++) {

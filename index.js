@@ -771,6 +771,22 @@ global.webRoutes.push({
 } catch (e) { console.error('[ERIN-ERR] gemtest route', e?.message); }
 
 
+/* ===== /lyrprobe: تشخيص مؤقت لمصادر الكلمات (بيتشال مع أول بناء بعده) ===== */
+try {
+  global.webRoutes.push({
+    prefix: '/lyrprobe',
+    handler: async (req, res) => {
+      const q = new URL(req.url, 'http://x').searchParams;
+      const t = (q.get('t') || '').trim();
+      const out = t && typeof globalThis.__lyrProbe === 'function'
+        ? await globalThis.__lyrProbe(t)
+        : { error: 'no title' };
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+      res.end(JSON.stringify(out));
+    }
+  });
+} catch (e) { console.error('[ERIN-ERR] lyrprobe route', e?.message); }
+
 /* ===== /bans: who is currently blocked from talking to the bot ===== */
 try {
   global.webRoutes.push({
