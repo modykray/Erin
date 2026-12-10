@@ -849,15 +849,6 @@ const lyrLookup = async (rawTitle) => {
   return { ok: false, via: 'none', text: '' };
 };
 
-/* تشخيص مؤقت: /lyrprobe بيشوف المصدرين من سيرفر Railway */
-globalThis.__lyrProbe = async (t) => {
-  const brief = (r) => ({ ok: !!r?.ok, via: r?.via || null, title: r?.title || '', artist: r?.artist || '', chars: (r?.text || '').length, head: (r?.text || '').slice(0, 120), err: r?.err || null });
-  let core = null, second = null;
-  try { core = brief(await lyrLookupCore(t)); } catch (e) { core = { ok: false, err: String(e?.message || e) }; }
-  try { second = brief(await lyrMatb3aa(t)); } catch (e) { second = { ok: false, err: String(e?.message || e) }; }
-  return { title: t, variants: lyrSplit(t), lrclib: core, matb3aa: second };
-};
-
 const lyrChunks = (text, size = 3200) => {
   const out = [];
   let rest = String(text || '').trim();

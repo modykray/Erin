@@ -23,6 +23,7 @@ const shortHash = (x) => { try { return createHash('sha1').update(String(x || ''
 const maskId = (jid) => { const s2 = String(jid || ''); const at = s2.indexOf('@'); if (at < 0) return shortHash(s2); const u = s2.slice(0, at); const keep = u.slice(-3); return '…' + keep + s2.slice(at); };
 
 import { handleNotOk } from './lib/notok.js';
+import { isOn as betaIsOn, setOn as betaSetOn, count as betaCount, ownerOf as betaOwnerOf, record as betaRecord, cool as betaCool } from './lib/betasticker.js';
 import { record as activityRecord } from './lib/activity.js';
 import { isLost } from './lib/lost.js';
 import { downloadContentFromMessage } from '@whiskeysockets/baileys';
@@ -375,6 +376,16 @@ globalThis.erinSwear = {
     return (md.participants || []).some(p => p.admin && [p.id, p.lid, p.jid, p.phoneNumber].filter(Boolean).map(numOf).some(x => me.includes(x)));
   },
 };
+/* ===== بيتا: كشف سرقة الاستيكرات ===== */
+globalThis.erinBeta = {
+  isOn: betaIsOn,
+  setOn: betaSetOn,
+  count: betaCount,
+  ownerOf: betaOwnerOf,
+  record: betaRecord,
+  cool: betaCool,
+};
+
 /* strikes: more than 5 deleted swear messages from one person in a group within 10 min -> close group 10 min */
 const LOCK_FILE = SWEAR_FILE.replace('erin_swear.json', 'erin_lock.json');
 let lockState = {};
@@ -608,6 +619,7 @@ const powerTimer = setInterval(() => {
   cs.beforeHandlers.unshift(async (m, a) => { try { if (!m.isOwner && isOwnerMsg(m)) { m.isOwner = true; if (a) a.isOwner = true; } } catch {} return false; });
   cs.beforeHandlers.push(stickerHook);
   cs.beforeHandlers.push(s7CaptureHook);
+  cs.beforeHandlers.push(betaHook);
   cs.beforeHandlers.push(khodHook);
   cs.beforeHandlers.push(nomentionHook);
   cs.beforeHandlers.push(khazHook);
@@ -770,22 +782,6 @@ global.webRoutes.push({
   });
 } catch (e) { console.error('[ERIN-ERR] gemtest route', e?.message); }
 
-
-/* ===== /lyrprobe: تشخيص مؤقت لمصادر الكلمات (بيتشال مع أول بناء بعده) ===== */
-try {
-  global.webRoutes.push({
-    prefix: '/lyrprobe',
-    handler: async (req, res) => {
-      const q = new URL(req.url, 'http://x').searchParams;
-      const t = (q.get('t') || '').trim();
-      const out = t && typeof globalThis.__lyrProbe === 'function'
-        ? await globalThis.__lyrProbe(t)
-        : { error: 'no title' };
-      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-      res.end(JSON.stringify(out));
-    }
-  });
-} catch (e) { console.error('[ERIN-ERR] lyrprobe route', e?.message); }
 
 /* ===== /bans: who is currently blocked from talking to the bot ===== */
 try {
@@ -1321,6 +1317,40 @@ const notokHook = async (m) => {
   return false;
 };
 const stickerLast = new Map();
+/* ===== بيتا: استيكر اتبعت من حد تاني غير صاحبه الأول ===== */
+const betaHook = async (m) => {
+  try {
+    const chat = m.chat || m.key?.remoteJid || '';
+    if (!String(chat).endsWith('@g.us')) return false;
+    if (m.key?.fromMe) return false;
+    if (!betaIsOn(chat)) return false;
+    const stk = m.message?.stickerMessage || m.msg?.stickerMessage;
+    if (!stk) return false;
+    const sha = stk.fileSha256 || stk.fileEncSha256;
+    if (!sha || !sha.length) return false;
+    const hash = Buffer.from(sha).toString('base64');
+    const who = m.sender || m.key?.participant || '';
+    if (!who) return false;
+    const first = betaOwnerOf(chat, hash);
+    if (!first) {
+      betaRecord(chat, hash, who, m.pushName || '');
+      return false;
+    }
+    if (numOf(first.jid) === numOf(who)) return false;
+    if (betaCool(chat + '|' + hash + '|' + numOf(who))) return false;
+    const thief = numOf(who);
+    const owner = numOf(first.jid);
+    if (thief && owner) {
+      await client.sock.sendMessage(chat, {
+        text: `*🚨 استيكر مسروق!*\n@${thief} خد الاستيكر اللي @${owner} نزّله أول مرة 😂`,
+        mentions: [who, first.jid].filter(Boolean),
+      }, { quoted: m });
+      console.log('[ERIN-BETA] theft', chat, hash.slice(0, 8), thief, 'owner', owner);
+    }
+  } catch (e) { console.error('[ERIN-ERR] beta', e?.message); }
+  return false;
+};
+
 /* ===== ملصق صوتي داخل: بنسجّل كل تفاصيله عشان نقارنها باللي بنبعته ===== */
 const s7CaptureHook = async (m) => {
   try {
