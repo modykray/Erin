@@ -248,7 +248,9 @@ const generate = async (avoid) => {
   return g;
 };
 const pool = [];
-let refilling = false, failUntil = 0;
+let refilling = false, failUntil = 0, failStreak = 0;
+/* السلسلة واقعة: بنبعد بين المحاولات بدل ما نعيد كل دقيقة — 1، 2، 3، 4، 5 دقايق */
+const coolDown = () => { failStreak = Math.min(failStreak + 1, 5); failUntil = Date.now() + Math.min(60000 * failStreak, 300000); return failStreak; };
 const refill = async (chat) => {
   if (refilling || Date.now() < failUntil || pool.length >= 3) return;
   refilling = true;
@@ -257,8 +259,9 @@ const refill = async (chat) => {
       try {
         const avoid = pool.map(p => p.q);
         const g = await generate(avoid);
+        failStreak = 0;
         if (!seen(chat, g.q) && !pool.some(p => sim(toks(p.q), toks(g.q)) > 0.6)) pool.push(g);
-      } catch (e) { console.log('[ERIN-IQ] gen skipped:', e?.message); if (/no key|ai empty|ai unavailable|quota|verify unavailable/.test(e?.message || '')) { failUntil = Date.now() + 60000; break; } }
+      } catch (e) { console.log('[ERIN-IQ] gen skipped:', e?.message); if (/no key|ai empty|ai unavailable|quota|verify unavailable/.test(e?.message || '')) { coolDown(); break; } }
     }
   } finally { refilling = false; }
 };
@@ -271,10 +274,10 @@ const pick = async (chat) => {
     try {
       await withBudget((async () => {
         for (let t = 0; t < 3 && !g; t++) {
-          try { const c = await generate([]); if (!seen(chat, c.q)) g = c; } catch (e) { console.log('[ERIN-IQ] gen failed:', String(e?.message || e).slice(0, 80)); if (/ai unavailable|verify unavailable/.test(e?.message || '')) { failUntil = Date.now() + 60000; break; } }
+          try { const c = await generate([]); failStreak = 0; if (!seen(chat, c.q)) g = c; } catch (e) { console.log('[ERIN-IQ] gen failed:', String(e?.message || e).slice(0, 80)); if (/ai unavailable|verify unavailable/.test(e?.message || '')) { coolDown(); break; } }
         }
       })(), 25000, 'gen');
-    } catch (e) { console.log('[ERIN-IQ] gen budget:', String(e?.message || e).slice(0, 60)); failUntil = Date.now() + 60000; }
+    } catch (e) { console.log('[ERIN-IQ] gen budget:', String(e?.message || e).slice(0, 60)); coolDown(); }
   }
   if (!g) {
     const u = new Set((hist[chat] || []).filter(x => x.startsWith('S:')).map(x => x.slice(2)));
