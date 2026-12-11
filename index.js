@@ -1482,6 +1482,39 @@ const wrapTimer = setInterval(() => {
   const sock = client.sock;
   if (!sock || sock.__erinWrapped || typeof sock.sendMessage !== 'function') return;
   sock.__erinWrapped = true;
+  /* ===== الإرسال تحت سيطرة =====
+     (أ) أي رد على رسالة أقدم من دقيقة بيتجاهل: ده رد على دفعة رسائل متكدسة من وقت الاتصال،
+         مش رد على حد مستني دلوقتي.
+     (ب) طابور إرسال بمسافة ~2.5 ثانية بين الرسايل بدل ما نرمي عشرات الردود في ثانية،
+         وهو اللي بيولّع rate-overlimit من واتساب ويخلي البوت يبان ميت. */
+  try {
+    const SEND_GAP_MS = Math.max(1000, Number(process.env.ERIN_SEND_GAP_MS || 2500));
+    const STALE_S = Math.max(10, Number(process.env.ERIN_STALE_S || 60));
+    const rawSend = sock.sendMessage.bind(sock);
+    const sendState = { nextAt: 0, skipped: 0, sent: 0 };
+    let sendChain = Promise.resolve();
+    sock.sendMessage = (jid, content, opts) => {
+      const job = sendChain.then(async () => {
+        try {
+          const qts = Number(opts && opts.quoted && opts.quoted.messageTimestamp) || 0;
+          if (qts && Date.now() / 1000 - qts > STALE_S) {
+            sendState.skipped++;
+            console.log('[ERIN-SEND] skip stale reply', jid, 'age', Math.round(Date.now() / 1000 - qts) + 's', 'skipped=' + sendState.skipped);
+            return null;
+          }
+        } catch {}
+        const wait = Math.max(0, sendState.nextAt - Date.now());
+        if (wait) await new Promise((r) => setTimeout(r, wait));
+        sendState.nextAt = Date.now() + SEND_GAP_MS;
+        const out = await rawSend(jid, content, opts);
+        sendState.sent++;
+        return out;
+      });
+      sendChain = job.then(() => {}, () => {});
+      return job;
+    };
+    console.log('[ERIN-SEND] queue on gap=' + SEND_GAP_MS + 'ms stale=' + STALE_S + 's');
+  } catch (e) { console.error('[ERIN-ERR] send queue wrap', e?.message); }
   try { sock.ev.on('connection.update', (u) => { noteConnection(u); guardSession(u).catch(() => {}); }); } catch {}
   try { sock.ev.on('messaging-history.set', (h) => noteHistory(((h && h.messages) || []).length)); } catch {}
   try {
