@@ -44,6 +44,9 @@ const sameThing = (a, b) => {
 
 const LOG = (tag, msg) => console.log('[ERIN-SONG]', tag, String(msg || '').slice(0, 220));
 const ERR = (tag, e) => console.error('[ERIN-ERR] song', tag, String(e?.message || e || '').slice(0, 200));
+/* بوت الأغاني على تليجرام بقى بيرفض أي حد مش مشترك في قناته؛ بنفتكر الرفض ساعة
+   بدل ما نضيّع محاولة معروفة النتيجة على كل أغنية. */
+let tgGatedUntil = 0;
 
 /* ffmpeg من ffmpeg-static زي باقي الأوامر */
 let FF = 'ffmpeg';
@@ -315,11 +318,13 @@ const song = async (m, { conn, command, text }) => {
 
     const title = hit.title;
     const media = await coverBuffer(hit.art);
-    const token = newToken({ sc: hit.url || '', yt: ytUrl || '', title: hit.title });
+    /* pick() بيرجّع sc (لينك ساوندكلود) وyt؛ كان مكتوب hit.url اللي مش موجود،
+       فالكود كان بيتخزن فاضي ومسار ساوندكلود المباشر مبيتجربش أصلاً. */
+    const token = newToken({ sc: hit.sc || '', yt: ytUrl || '', title: hit.title });
     const audioId = `.اغنية_صوت ${token}`;
     const videoId = `.اغنية_فيديو ${token}`;
     const lyricsId = `.اغنية_كلمات ${token}`;
-    LOG('card', `${title} | ${hit.url} | yt=${ytUrl ? 'yes' : 'no'} | idlen=${audioId.length}/${videoId.length}/${lyricsId.length}`);
+    LOG('card', `${title} | ${hit.sc || '-'} | yt=${ytUrl ? 'yes' : 'no'} | idlen=${audioId.length}/${videoId.length}/${lyricsId.length}`);
 
     const payload = {
       caption: `*🎵 ${title}*\n> اختار تحب تسمعها ولا تشوفها ولا تقرا كلماتها 👇`,
@@ -382,19 +387,24 @@ const audioCmd = async (m, { conn, text }) => {
       } catch (e) { ERR('audio-sc', e); continue; }
     }
     /* (أ) بوت يوتيوب المجاني من جلسة تليجرام: بنبعت اللينك وندوس MP3 ونستنى الملف */
-    try {
-      const { tgBotAudio } = await import('../../lib/numbers/telegram.js');
-      const a = await tgBotAudio(url);
-      if (rec?.title && titleMismatch(rec.title, a.title)) {
-        throw new Error('mismatch: want "' + String(rec.title).slice(0, 40) + '" got "' + String(a.title || '').slice(0, 40) + '"');
+    if (Date.now() >= tgGatedUntil) {
+      try {
+        const { tgBotAudio } = await import('../../lib/numbers/telegram.js');
+        const a = await tgBotAudio(url);
+        if (rec?.title && titleMismatch(rec.title, a.title)) {
+          throw new Error('mismatch: want "' + String(rec.title).slice(0, 40) + '" got "' + String(a.title || '').slice(0, 40) + '"');
+        }
+        const tmpFile = `/tmp/erin_tgaudio_${Date.now()}.${a.ext || 'm4a'}`;
+        fs.writeFileSync(tmpFile, a.buffer);
+        await sendFile(conn, m.chat, m, { file: tmpFile, title: a.title, ext: a.ext || 'm4a', mime: a.mime, noEncode: true }, 'audio');
+        LOG('audio-ok', `tg ${String(a.title || '').slice(0, 50)} ${Math.round(a.buffer.length / 1048576)}MB`);
+        try { m.react('✅'); } catch {}
+        return;
+      } catch (e) {
+        if (/requires channel subscription/i.test(String(e?.message || e))) tgGatedUntil = Date.now() + 60 * 60 * 1000;
+        ERR('audio-tg', e);
       }
-      const tmpFile = `/tmp/erin_tgaudio_${Date.now()}.${a.ext || 'm4a'}`;
-      fs.writeFileSync(tmpFile, a.buffer);
-      await sendFile(conn, m.chat, m, { file: tmpFile, title: a.title, ext: a.ext || 'm4a', mime: a.mime, noEncode: true }, 'audio');
-      LOG('audio-ok', `tg ${String(a.title || '').slice(0, 50)} ${Math.round(a.buffer.length / 1048576)}MB`);
-      try { m.react('✅'); } catch {}
-      return;
-    } catch (e) { ERR('audio-tg', e); }
+    }
     /* (ب) الاحتياط: yt-dlp بالكوكيز على السيرفر */
     try {
       const r = await fetchMedia(url, 'audio');

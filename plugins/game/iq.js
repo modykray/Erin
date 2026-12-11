@@ -95,11 +95,28 @@ const TIMEOUT_MS = 60000, MAX_WRONG = 5, HINT_AFTER = 2, BASE_PTS = 10, HINT_PTS
 if (!global.iqActive) global.iqActive = {};
 const numOf = (j) => (j || '').split(':')[0].split('@')[0];
 
+/* المقارنة بين رد الموديل اللي بيحل والإجابات المقبولة. لو كانت صارمة أوي بنرمي أسئلة سليمة
+   واللعبة تنزل على بنك ثابت. التوسيع هنا: كلمات الإجابة كلها موجودة في الرد (أو العكس)،
+   ولو الإجابة رقم بنقارن الأرقام نفسها (٤٠ = 40)، والحرف الواحد بيتقبل لو الرد كتب اسمه (ص = صاد). */
+const digits = (s) => String(s || '').replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[^0-9]/g, '');
 const isRight = (text, g) => {
   const n = norm(text);
   if (!n) return false;
+  const nt = n.split(' ');
   const padded = ' ' + n + ' ';
-  return g.n.some(a => a && (n === a || padded.includes(' ' + a + ' ') || (n.length >= 5 && !n.includes(' ') && a.length >= 5 && lev(n, a) <= 1)));
+  const near = (x, t) => x === t || (t.length >= 4 && x.length >= 4 && lev(x, t) <= 1);
+  const hit = (a) => {
+    if (!a) return false;
+    if (n === a || padded.includes(' ' + a + ' ')) return true;
+    const at = a.split(' ');
+    if (at.every((t) => nt.some((x) => near(x, t)))) return true;
+    if (nt.length <= 4 && nt.every((x) => at.some((t) => near(x, t)))) return true;
+    const na = digits(n), aa = digits(a);
+    if (aa && na && (na === aa || nt.includes(aa))) return true;
+    if (a.length === 1 && nt.some((x) => x.length >= 3 && x.startsWith(a))) return true;
+    return n.length >= 5 && !n.includes(' ') && a.length >= 5 && lev(n, a) <= 1;
+  };
+  return g.n.some(hit);
 };
 
 /* ===== unlimited questions: AI generates, a second AI call must solve it, history in /data prevents repeats ===== */
@@ -204,7 +221,18 @@ const generate = async (avoid) => {
   if (q.length < 12 || q.length > 400 || !a.length || a[0].length > 40) throw new Error('bad format');
   const g = { q, a, n: a.map(norm), gen: true };
   // verification: a second independent call must solve it and match an accepted answer
-  const solved = await ai('حل السؤال التالي. رد بالإجابة النهائية فقط، كلمة أو كلمتين أو رقم، بدون شرح.', q, false, 40);
+  const VSYS = 'حل السؤال التالي. رد بالإجابة النهائية فقط، كلمة أو كلمتين أو رقم، بدون شرح.';
+  let solved = '';
+  try {
+    solved = await ai(VSYS, q, false, 40);
+  } catch (e) {
+    /* التحقق نفسه وقع (السلسلة كلها واقفة): محاولة واحدة على المزودين المجانيين،
+       ولو برضه مفيش، السؤال بيترمي وبنك الأسئلة الثابتة بيشتغل.
+       مش بنقبل سؤال من غير تحقق: سؤال بإجابة غلط بيخسر عضو نقاط. */
+    console.log('[ERIN-IQ] verify unavailable:', String(e?.message || e).slice(0, 60));
+    try { solved = await ai(VSYS, q, false, 40, { skipGemini: true }); } catch { solved = ''; }
+  }
+  if (!solved) throw new Error('verify unavailable: ai');
   if (!isRight(solved, g)) throw new Error('verify failed');
   return g;
 };
@@ -219,7 +247,7 @@ const refill = async (chat) => {
         const avoid = pool.map(p => p.q);
         const g = await generate(avoid);
         if (!seen(chat, g.q) && !pool.some(p => sim(toks(p.q), toks(g.q)) > 0.6)) pool.push(g);
-      } catch (e) { console.log('[ERIN-IQ] gen skipped:', e?.message); if (/no key|ai empty/.test(e?.message || '')) { failUntil = Date.now() + 60000; break; } }
+      } catch (e) { console.log('[ERIN-IQ] gen skipped:', e?.message); if (/no key|ai empty|ai unavailable|quota|verify unavailable/.test(e?.message || '')) { failUntil = Date.now() + 60000; break; } }
     }
   } finally { refilling = false; }
 };
@@ -232,7 +260,7 @@ const pick = async (chat) => {
     try {
       await withBudget((async () => {
         for (let t = 0; t < 3 && !g; t++) {
-          try { const c = await generate([]); if (!seen(chat, c.q)) g = c; } catch (e) { console.log('[ERIN-IQ] gen failed:', String(e?.message || e).slice(0, 80)); if (/ai unavailable/.test(e?.message || '')) { failUntil = Date.now() + 60000; break; } }
+          try { const c = await generate([]); if (!seen(chat, c.q)) g = c; } catch (e) { console.log('[ERIN-IQ] gen failed:', String(e?.message || e).slice(0, 80)); if (/ai unavailable|verify unavailable/.test(e?.message || '')) { failUntil = Date.now() + 60000; break; } }
         }
       })(), 25000, 'gen');
     } catch (e) { console.log('[ERIN-IQ] gen budget:', String(e?.message || e).slice(0, 60)); failUntil = Date.now() + 60000; }
