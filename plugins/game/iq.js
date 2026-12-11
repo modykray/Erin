@@ -99,25 +99,29 @@ const numOf = (j) => (j || '').split(':')[0].split('@')[0];
    واللعبة تنزل على بنك ثابت. التوسيع هنا: كلمات الإجابة كلها موجودة في الرد (أو العكس)،
    ولو الإجابة رقم بنقارن الأرقام نفسها (٤٠ = 40)، والحرف الواحد بيتقبل لو الرد كتب اسمه (ص = صاد). */
 const digits = (s) => String(s || '').replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[^0-9]/g, '');
-const isRight = (text, g) => {
+const matchKind = (text, g) => {
   const n = norm(text);
-  if (!n) return false;
+  if (!n) return null;
   const nt = n.split(' ');
   const padded = ' ' + n + ' ';
   const near = (x, t) => x === t || (t.length >= 4 && x.length >= 4 && lev(x, t) <= 1);
+  let kind = null;
   const hit = (a) => {
     if (!a) return false;
-    if (n === a || padded.includes(' ' + a + ' ')) return true;
+    if (n === a || padded.includes(' ' + a + ' ')) { kind = kind || 'exact'; return true; }
     const at = a.split(' ');
-    if (at.every((t) => nt.some((x) => near(x, t)))) return true;
-    if (nt.length <= 4 && nt.every((x) => at.some((t) => near(x, t)))) return true;
+    if (at.every((t) => nt.some((x) => near(x, t)))) { kind = kind || 'loose'; return true; }
+    if (nt.length <= 4 && nt.every((x) => at.some((t) => near(x, t)))) { kind = kind || 'loose'; return true; }
     const na = digits(n), aa = digits(a);
-    if (aa && na && (na === aa || nt.includes(aa))) return true;
-    if (a.length === 1 && nt.some((x) => x.length >= 3 && x.startsWith(a))) return true;
-    return n.length >= 5 && !n.includes(' ') && a.length >= 5 && lev(n, a) <= 1;
+    if (aa && na && (na === aa || nt.includes(aa))) { kind = kind || 'loose'; return true; }
+    if (a.length === 1 && nt.some((x) => x.length >= 3 && x.startsWith(a))) { kind = kind || 'loose'; return true; }
+    if (n.length >= 5 && !n.includes(' ') && a.length >= 5 && lev(n, a) <= 1) { kind = kind || 'loose'; return true; }
+    return false;
   };
-  return g.n.some(hit);
+  g.n.some(hit);
+  return kind;
 };
+const isRight = (text, g) => !!matchKind(text, g);
 
 /* ===== unlimited questions: AI generates, a second AI call must solve it, history in /data prevents repeats ===== */
 const HIST_FILE = DATA_DIR + '/erin_quiz_hist.json';
@@ -346,7 +350,11 @@ handler.before = async (m, { conn }) => {
     if (!m.quoted || !m.text || m.key?.fromMe) return;
     const game = global.iqActive?.[m.chat];
     if (!game || m.quoted.id !== game.msgId) return;
-    if (isRight(m.text, game.g)) {
+    const kind = matchKind(m.text, game.g);
+    if (kind) {
+      /* تسجيل المطابقة اللينة بس: هي الحاجة الوحيدة اللي اتوسّعت، وبنراجعها من اللوج
+         لو حد جاوب صح بالمعنى واتحسب غلط أو العكس */
+      if (kind === 'loose') console.log('[ERIN-IQ] right(loose) got=' + String(m.text).slice(0, 40) + ' accepted=' + String(game.g.a[0]).slice(0, 40) + ' gen=' + (game.g.gen ? 1 : 0));
       clearTimeout(game.timeout); delete global.iqActive[m.chat];
       const pts = game.hint ? HINT_PTS : BASE_PTS;
       scores[m.chat] = scores[m.chat] || {};
