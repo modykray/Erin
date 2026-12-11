@@ -146,21 +146,36 @@ const isOwnerMsg = (m) => {
 const CMD_DEV_NUMS = new Set(['201213986134']);
 const CMD_DEV_LIDS = new Set(['92836456300546']); // user confirmed: ♡Bebo♡💋 = +201213986134
 const CMD_DEV_DENY = new Set(['كود', 'getcode', 'cat', 'اضافه_ملف', 'حذف_ملف', 'ضيف_مطور', 'اضافه_مطور']);
-const devLidCache = new Map();
+const devLidCache = new Map();      /* chat -> { t, ids } */
+const devLidPending = new Map();    /* chat -> النداء الشغال دلوقتي */
+/* ليه pending: الدفعة اللي بتيجي مرة واحدة (24-67 رسالة) كانت بتخلي كل رسالة تبدأ نداء
+   groupMetadata لوحدها قبل ما أي واحدة تخلص وتكتب الكاش، فواتساب كان بيرد rate-overlimit
+   والسوكيت بيسكت. دلوقتي النداء واحد لكل جروب، والباقي بيستنى نفس النتيجة. */
+const DEV_LIDS_TTL = 60 * 1000;     /* نداء واحد لكل جروب في الدقيقة */
+const DEV_LIDS_FAIL_TTL = 10 * 1000; /* فشل: بنستنى 10 ثواني قبل ما نعيد */
 const devLidsIn = async (chat) => {
-  let e = devLidCache.get(chat);
-  if (e && Date.now() - e.t < 5 * 60 * 1000) return e.ids;
-  const ids = new Set();
-  try {
-    const md = await client.sock.groupMetadata(chat);
-    for (const p of md.participants || []) {
-      const pn = numOf(p.phoneNumber || (String(p.jid || '').endsWith('@s.whatsapp.net') ? p.jid : ''));
-      if (CMD_DEV_NUMS.has(pn)) [p.id, p.lid].forEach((x) => x && ids.add(numOf(x)));
+  const e = devLidCache.get(chat);
+  if (e && Date.now() - e.t < DEV_LIDS_TTL) return e.ids;
+  const inflight = devLidPending.get(chat);
+  if (inflight) return inflight;
+  const run = (async () => {
+    const ids = new Set();
+    try {
+      const md = await client.sock.groupMetadata(chat);
+      for (const p of md.participants || []) {
+        const pn = numOf(p.phoneNumber || (String(p.jid || '').endsWith('@s.whatsapp.net') ? p.jid : ''));
+        if (CMD_DEV_NUMS.has(pn)) [p.id, p.lid].forEach((x) => x && ids.add(numOf(x)));
+      }
+      devLidCache.set(chat, { t: Date.now(), ids });
+      console.log('[ERIN-DEV] dev lids in', chat, JSON.stringify([...ids]));
+    } catch (err) {
+      console.error('[ERIN-ERR] devLids', chat, err?.message);
+      devLidCache.set(chat, { t: Date.now() - DEV_LIDS_TTL + DEV_LIDS_FAIL_TTL, ids: (e && e.ids) || ids });
     }
-  } catch (err) { console.error('[ERIN-ERR] devLids', err?.message); if (e) return e.ids; }
-  devLidCache.set(chat, { t: Date.now(), ids });
-  console.log('[ERIN-DEV] dev lids in', chat, JSON.stringify([...ids]));
-  return ids;
+    return ids;
+  })();
+  devLidPending.set(chat, run);
+  try { return await run; } finally { devLidPending.delete(chat); }
 };
 const cmdDevHook = async (m, a) => {
   try {
