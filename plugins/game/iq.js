@@ -349,7 +349,9 @@ handler.before = async (m, { conn }) => {
     if (kind) {
       /* تسجيل المطابقة اللينة بس: هي الحاجة الوحيدة اللي اتوسّعت، وبنراجعها من اللوج
          لو حد جاوب صح بالمعنى واتحسب غلط أو العكس */
-      if (kind === 'loose') console.log('[ERIN-IQ] right(loose) got=' + String(m.text).slice(0, 40) + ' accepted=' + String(game.g.a[0]).slice(0, 40) + ' gen=' + (game.g.gen ? 1 : 0));
+      /* بنطبع كل صيغ الإجابة المقبولة مش أول واحدة بس: السطر القديم كان مضلّل في المراجعة
+         (مثال: العضو كتب «كبايه» والسطر يقول accepted=مج مع إن اللي طابق فعلاً صيغة تانية) */
+      if (kind === 'loose') console.log('[ERIN-IQ] right(loose) got=' + String(m.text).slice(0, 40) + ' accepted=[' + game.g.a.slice(0, 6).map(x => String(x).slice(0, 20)).join('|') + '] gen=' + (game.g.gen ? 1 : 0));
       clearTimeout(game.timeout); delete global.iqActive[m.chat];
       const pts = game.hint ? HINT_PTS : BASE_PTS;
       scores[m.chat] = scores[m.chat] || {};
