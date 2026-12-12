@@ -152,6 +152,9 @@ export const searchSC = async (q, n = 6) => {
 };
 
 // kind: 'audio' | 'video'. Returns { file, title, ext }
+/* أي ملف صوت أصغر من ده بنعتبره فاشل ومابنعتوش */
+const MIN_AUDIO_BYTES = 100 * 1024;
+
 export const fetchMedia = async (url, kind) => {
   const bin = await ensureBin();
   const id = Date.now() + '-' + Math.random().toString(36).slice(2, 7);
@@ -182,6 +185,18 @@ export const fetchMedia = async (url, kind) => {
       if (!/youtu/i.test(url) && hardStop.test(e.message)) break;
     }
   }
+  /* بعض فيديوهات يوتيوب بترفض صيغة mp4 المحددة («Requested format is not available»)
+     وكانت بترجع فشل تام؛ بنجرب مرة أخيرة بـ«أي صيغة متاحة» */
+  if (lastErr && kind === 'video' && /format is not available|Requested format/i.test(String(lastErr.message || ''))) {
+    try {
+      const argsBest = args.map((a) => (a === fmt ? 'best' : a));
+      stdout = await run(bin, [...ck, ...argsBest], { timeout: 90000 });
+      lastErr = null;
+    } catch (e) {
+      lastErr = e;
+      console.error('[ERIN-ERR] yt-dlp best try', String(e.message || '').replace(/\s+/g, ' ').slice(0, 220));
+    }
+  }
   if (lastErr) throw lastErr;
   const line = stdout.trim().split('\n').pop();
   const [title, file, art] = line.split('\t');
@@ -210,17 +225,32 @@ export const sendFile = async (conn, chat, m, r, kind) => {
       /* الملف الكبير بيتخطى إعادة الترميز (بتاخد وقت وذاكرة) وبيروح على تليجرام زي ما هو */
       let rawSize = 0;
       try { rawSize = fs.statSync(r.file).size; } catch {}
+      /* ملف أقل من 100 كيلو = مصدر فاضي أو تحميل مقطوع: ما يتبعتش خالص */
+      if (rawSize < MIN_AUDIO_BYTES) {
+        console.log('[ERIN-SONG] skip small', `raw ${rawSize}B ext=${r.ext || '?'} chat=…${String(chat || '').slice(-6)}`);
+        const e = new Error(`audio too small (${rawSize} bytes)`);
+        e.code = 'ERIN_SMALL_AUDIO';
+        throw e;
+      }
       if (rawSize <= 15 * 1024 * 1024 && !r.noEncode) {
         try { const enc = await toSeekableMp3(r.file, r.title); extra = enc.file; file = enc.file; dur = enc.dur; }
         catch (e) { console.error('[ERIN-ERR] mp3 encode', e?.message); }
       }
       const buf = fs.readFileSync(file);
+      /* نفس الحماية بعد إعادة الترميز: الترميز ساعات بيطلع ملف شبه فاضي */
+      if (buf.length < MIN_AUDIO_BYTES) {
+        console.log('[ERIN-SONG] skip small', `enc ${buf.length}B ext=${encoded ? 'mp3' : (r.ext || 'm4a')} chat=…${String(chat || '').slice(-6)}`);
+        const e = new Error(`audio too small (${buf.length} bytes)`);
+        e.code = 'ERIN_SMALL_AUDIO';
+        throw e;
+      }
       /* لو إعادة الترميز فشلت، الملف لسه m4a: لازم الاسم والنوع يتبعوه، وإلا واتساب بياخد
          ملف مش صالح ويطلع صوت مش بيتشغل */
       const encoded = !!(extra && file === extra);
       const outExt = encoded ? 'mp3' : (r.ext || 'm4a');
       const outMime = encoded ? 'audio/mpeg' : (r.mime || (outExt === 'm4a' ? 'audio/mp4' : 'audio/mpeg'));
-      console.log('[ERIN-SONG] send', `${kind} ${Math.round(buf.length / 1048576)}MB ext=${outExt} encoded=${encoded} chat=…${String(chat || '').slice(-6)}`);
+      const sizeLabel = buf.length < 1048576 ? `${Math.round(buf.length / 1024)}kB` : `${Math.round(buf.length / 1048576)}MB`;
+      console.log('[ERIN-SONG] send', `${kind} ${sizeLabel} ext=${outExt} encoded=${encoded} chat=…${String(chat || '').slice(-6)}`);
       /* واتساب بيسقّف الصوت المستقل حوالي 16MB: الملفات الأكبر بتتبعت على تليجرام
          من حساب إيرين نفسه (الرسائل المحفوظة)، ولو فشل بنبعتها كملف على واتساب */
       if (buf.length > 15 * 1024 * 1024) {
