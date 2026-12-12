@@ -148,8 +148,10 @@ const AI_CALL_MS = 25000;   /* أقصى وقت لنداء واحد */
 /* موديلات لعبة الذكاء: gemini-3-flash-preview الأول وflash-lite كاحتياطي */
 const IQ_MODELS = [process.env.IQ_GEMINI_MODEL || 'gemini-3-flash-preview', process.env.GEMINI_MODEL_FAST || 'gemini-flash-lite-latest'];
 let lastAiVia = '?';
+let aiCalls = 0;   /* عدد نداءات الموديل في الأمر الواحد — بنطبعه في اللوج عشان نقيس الاستهلاك */
 let lastAiKey = '?';
 const ai = async (system, user, json, maxTokens, extra = {}) => {
+  aiCalls++;
   try {
     /* مفتاح لعبة الذكاء لوحده (IQ_GEMINI_KEY) بحصة وكولداون مستقلين عن مفتاح البوت */
     const g = await geminiText({ system, user, json, maxTokens, temperature: json ? 1 : 0, timeout: AI_CALL_MS, apiKey: process.env.IQ_GEMINI_KEY, keyTag: 'iq', models: IQ_MODELS, ...extra });
@@ -226,7 +228,6 @@ const generate = async (avoid) => {
   const g = { q, a, n: a.map(norm), gen: true };
   // verification: a second independent call must solve it and match an accepted answer
   const VSYS = 'حل السؤال التالي. رد بالإجابة النهائية فقط، كلمة أو كلمتين أو رقم، بدون شرح.';
-  const VSYS2 = 'حل السؤال التالي في كلمة واحدة بسيطة أو رقم. اكتبها زي ما حد مصري هيقولها في الشات، من غير «ال» التعريف ومن غير شرح.';
   let solved = '';
   try {
     solved = await ai(VSYS, q, false, 40);
@@ -238,42 +239,26 @@ const generate = async (avoid) => {
     try { solved = await ai(VSYS, q, false, 40, { skipGemini: true }); } catch { solved = ''; }
   }
   if (!solved) throw new Error('verify unavailable: ai');
-  if (!isRight(solved, g)) {
-    /* محاولة تحقق تانية بصياغة تطلب أبسط صورة للإجابة قبل ما نرمي السؤال.
-       أكتر المحاولات الضايعة كانت هنا، والسؤال نفسه ساعات بيكون سليم والموديل بس بيجاوب بصيغة تانية. */
-    let solved2 = '';
-    try { solved2 = await ai(VSYS2, q, false, 40); } catch { solved2 = ''; }
-    if (!solved2 || !isRight(solved2, g)) throw new Error('verify failed');
-  }
+  /* التحقق نداء واحد بس. لو الإجابة ما طابقتش، بنرمي السؤال ومش بنعمل نداء تاني:
+     المطابقة نفسها متسامحة أصلاً (اختلاف حرف واحد، ال بدون، أرقام بالحروف)،
+     ونداء التحقق التاني كان بيضاعف الاستهلاك مقابل مكسب صغير. */
+  if (!isRight(solved, g)) throw new Error('verify failed');
   return g;
 };
-const pool = [];
-let refilling = false, failUntil = 0, failStreak = 0;
+let failUntil = 0, failStreak = 0;
 /* السلسلة واقعة: بنبعد بين المحاولات بدل ما نعيد كل دقيقة — 1، 2، 3، 4، 5 دقايق */
 const coolDown = () => { failStreak = Math.min(failStreak + 1, 5); failUntil = Date.now() + Math.min(60000 * failStreak, 300000); return failStreak; };
-const refill = async (chat) => {
-  if (refilling || Date.now() < failUntil || pool.length >= 3) return;
-  refilling = true;
-  try {
-    for (let tries = 0; pool.length < 3 && tries < 6; tries++) {
-      try {
-        const avoid = pool.map(p => p.q);
-        const g = await generate(avoid);
-        failStreak = 0;
-        if (!seen(chat, g.q) && !pool.some(p => sim(toks(p.q), toks(g.q)) > 0.6)) pool.push(g);
-      } catch (e) { console.log('[ERIN-IQ] gen skipped:', e?.message); if (/no key|ai empty|ai unavailable|quota|verify unavailable/.test(e?.message || '')) { coolDown(); break; } }
-    }
-  } finally { refilling = false; }
-};
-setTimeout(() => { refill('').catch(() => {}); }, 20000);
+/* مفيش تعبئة خلفية للأسئلة: كل أمر بيولّد سؤال واحد بس لما يحتاج،
+   بدل ما يفضل يولّد ٣ أسئلة في الخلفية كل مرة ويحرق الكوتا على أسئلة ممكن ماتستخدمش. */
 const pick = async (chat) => {
-  // 1) a generated question nobody in this group has seen; 2) generate one now; 3) unused static; 4) any static
+  // 1) generate one now; 2) unused static; 3) any static
   let g = null;
-  for (let i = 0; i < pool.length && !g; i++) if (!seen(chat, pool[i].q)) g = pool.splice(i, 1)[0];
-  if (!g && Date.now() >= failUntil) {
+  aiCalls = 0;
+  if (Date.now() >= failUntil) {
     try {
       await withBudget((async () => {
-        for (let t = 0; t < 3 && !g; t++) {
+        /* محاولتين بالكتير للأمر الواحد (كل محاولة = نداء توليد + نداء تحقق)، مش ٣ */
+        for (let t = 0; t < 2 && !g; t++) {
           try { const c = await generate([]); failStreak = 0; if (!seen(chat, c.q)) g = c; } catch (e) { console.log('[ERIN-IQ] gen failed:', String(e?.message || e).slice(0, 80)); if (/ai unavailable|verify unavailable/.test(e?.message || '')) { coolDown(); break; } }
         }
       })(), 25000, 'gen');
@@ -286,8 +271,7 @@ const pick = async (chat) => {
     (hist[chat] = hist[chat] || []).push('S:' + idx); saveHist();
     console.log('[ERIN-IQ] bank question (ai ' + (Date.now() < failUntil ? 'cooling' : 'failed') + ')');
     g = BANK[idx];
-  } else { remember(chat, g.q); console.log('[ERIN-IQ] gen ok via=' + lastAiVia); }
-  refill(chat).catch(() => {});
+  } else { remember(chat, g.q); console.log('[ERIN-IQ] gen ok via=' + lastAiVia + ' calls=' + aiCalls); }
   return g;
 };
 
@@ -335,7 +319,8 @@ const handler = async (m, { conn, text }) => {
     return m.reply('*⏳ فيه سؤال لسه مستني إجابة، رد على رسالة السؤال*');
   }
   global.iqActive[m.chat] = { pending: true, timeout: null };
-  if (!pool.length) { try { await conn.sendPresenceUpdate('composing', m.chat); } catch {} }
+  /* مفيش مخزون أسئلة جاهز: التوليد بيحصل جوه pick، فبنوري «بيكتب» طول ما إحنا مستنيين */
+  try { await conn.sendPresenceUpdate('composing', m.chat); } catch {}
   let g;
   try { g = await withBudget(pick(m.chat), 60000, 'pick'); }
   catch (e) {
