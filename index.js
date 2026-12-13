@@ -10,6 +10,7 @@ import { startAdhan, todayTimes, sendTest as adhanTest, nextPrayer, ADHAN_CHAT }
 import { startDhikr } from './system/dhikr.js';
 import { guardSession } from './lib/session_guard.js';
 import { startWatchdog } from './lib/watchdog.js';
+import { startReconnect, markOpen } from './lib/reconnect.js';
 import "./lib/ludo_web.js";
 import { Client } from 'meowsab';
 import { group, access } from "./system/control.js";
@@ -1458,8 +1459,15 @@ const bumpAct = (chat, jid, name, pn) => {
 };
 globalThis.erinAct = { ACT, bumpAct, actSave, path: ACT_PATH };
 
-/* حارس الموت الصامت: كل 10 دقايق probe على السيرفر، ولو فشل مرتين ورا بعض البوت يطلع والريستارت يرجّعه */
-try { startWatchdog(() => client.sock); } catch (e) { console.error('[ERIN-ERR] watchdog start', e?.message); }
+/* حارس الموت الصامت: كل 10 دقايق probe على السيرفر، ولو فشل مرتين ورا بعض نعمل reconnect جوه العملية */
+try {
+  startWatchdog(() => client.sock, {
+    onDead: (r) => {
+      console.log('[ERIN-WD] socket looks dead -> reconnect requested (no exit)', JSON.stringify(r?.errors || null));
+      startReconnect({ client, reason: 'watchdog' });
+    },
+  });
+} catch (e) { console.error('[ERIN-ERR] watchdog start', e?.message); }
 
 /* تجربة: الاستقبال الحي واقف والإرسال شغال. المكتبة بتتصل بـ markOnlineOnConnect=false،
    فبنبعت presence "available" بعد الاتصال وكل 4 دقايق عشان واتساب يبعت الرسايل الحية للجهاز ده */
@@ -1515,7 +1523,7 @@ const wrapTimer = setInterval(() => {
     };
     console.log('[ERIN-SEND] queue on gap=' + SEND_GAP_MS + 'ms stale=' + STALE_S + 's');
   } catch (e) { console.error('[ERIN-ERR] send queue wrap', e?.message); }
-  try { sock.ev.on('connection.update', (u) => { noteConnection(u); guardSession(u).catch(() => {}); }); } catch {}
+  try { sock.ev.on('connection.update', (u) => { noteConnection(u); if (u?.connection === 'open') markOpen(); guardSession(u, client).catch(() => {}); }); } catch {}
   try { sock.ev.on('messaging-history.set', (h) => noteHistory(((h && h.messages) || []).length)); } catch {}
   try {
     sock.ev.on('messages.upsert', async ({ messages, type }) => {
