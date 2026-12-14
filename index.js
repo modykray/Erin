@@ -11,6 +11,11 @@ import { startDhikr } from './system/dhikr.js';
 import { guardSession, sessionRegistered } from './lib/session_guard.js';
 import { startWatchdog } from './lib/watchdog.js';
 import { startReconnect, markOpen, startDeadSocketWatch, noteCloseCode } from './lib/reconnect.js';
+import { installSessionImportRoute } from './lib/session_import.js';
+import { setReconnectPaused } from './lib/reconnect.js';
+/* وضع السكون: مفيش أي محاولة إعادة اتصال لحد ما نقول. بيترجع false بس لما نبقى عايزين
+   محاولة اقتران واحدة أو بعد استيراد جلسة جاهزة (مسار /session-import بيفتحه لوحده). */
+setReconnectPaused(true);
 import "./lib/ludo_web.js";
 import { Client } from 'meowsab';
 import { group, access } from "./system/control.js";
@@ -751,6 +756,7 @@ setTimeout(async () => {
 try {
   installLastInRoute();
   installHealthRoute();
+  installSessionImportRoute({ getClient: () => client });
 global.webRoutes.push({
     prefix: '/gemtest',
     handler: async (req, res) => {

@@ -1,0 +1,9 @@
+{
+  "name": "erin-pair",
+  "private": true,
+  "type": "module",
+  "description": "pairing from outside Railway, then upload the session to the bot",
+  "dependencies": {
+    "@whiskeysockets/baileys": "7.0.0-rc14"
+  }
+}
