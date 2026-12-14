@@ -10,7 +10,7 @@ import { startAdhan, todayTimes, sendTest as adhanTest, nextPrayer, ADHAN_CHAT }
 import { startDhikr } from './system/dhikr.js';
 import { guardSession, sessionRegistered } from './lib/session_guard.js';
 import { startWatchdog } from './lib/watchdog.js';
-import { startReconnect, markOpen, startDeadSocketWatch } from './lib/reconnect.js';
+import { startReconnect, markOpen, startDeadSocketWatch, noteCloseCode } from './lib/reconnect.js';
 import "./lib/ludo_web.js";
 import { Client } from 'meowsab';
 import { group, access } from "./system/control.js";
@@ -1529,7 +1529,7 @@ const wrapTimer = setInterval(() => {
     };
     console.log('[ERIN-SEND] queue on gap=' + SEND_GAP_MS + 'ms stale=' + STALE_S + 's');
   } catch (e) { console.error('[ERIN-ERR] send queue wrap', e?.message); }
-  try { sock.ev.on('connection.update', (u) => { noteConnection(u); if (u?.connection === 'open') markOpen(); guardSession(u, client).catch(() => {}); }); } catch {}
+  try { sock.ev.on('connection.update', (u) => { noteConnection(u); if (u?.connection === 'open') markOpen(); if (u?.connection === 'close') noteCloseCode(u?.lastDisconnect?.error?.output?.statusCode); guardSession(u, client).catch(() => {}); }); } catch {}
   try { sock.ev.on('messaging-history.set', (h) => noteHistory(((h && h.messages) || []).length)); } catch {}
   try {
     sock.ev.on('messages.upsert', async ({ messages, type }) => {
