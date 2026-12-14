@@ -1,6 +1,10 @@
 /* اقتران واتساب من عملية تانية (GitHub Actions مثلاً) بعنوان IP مختلف عن Railway.
    بيطبع الكود في ملخص التشغيل، وبعد ما الموبايل يدخله بيبعت ملفات الجلسة للبوت مباشرة.
 
+   ملاحظة مهمة: بعد نجاح الاقتران واتساب بيقفل الاتصال بكود 515 (restart required).
+   في الحالة دي الـcreds بتتكتب بـregistered=true، فبنعتبر ده نجاح وبنرفع الجلسة على طول
+   بدل ما نستنى 'open'. ولو القفل حصل قبل الاقتران (كود منتهي/مرفوض) بنعيد المحاولة بكود جديد.
+
    المتغيرات:
      PAIR_PHONE      رقم الموبايل بصيغة دولية من غير + (مثال 201554302724)
      ERIN_BASE_URL   عنوان البوت (مثال https://erin-production-11ef7f8a.up.railway.app)
@@ -20,6 +24,7 @@ const TIMEOUT_MS = Number(process.env.PAIR_TIMEOUT_MS) || 9 * 60 * 1000;
 const CROCK = '123456789ABCDEFGHJKLMNPQRSTVWXYZ';
 
 const randCode = () => Array.from({ length: 8 }, () => CROCK[Math.floor(Math.random() * CROCK.length)]).join('');
+const clock = () => new Date().toISOString().slice(11, 19);
 
 const summary = (text) => {
   console.log(text);
@@ -36,22 +41,11 @@ if (!TOKEN) fail('ERIN_ADMIN_TOKEN مش متظبط');
 
 fs.mkdirSync(AUTH, { recursive: true });
 
-const code = randCode();
 const { state, saveCreds } = await useMultiFileAuthState(AUTH);
 const { version } = await fetchLatestBaileysVersion();
 
-const sock = makeWASocket({
-  version,
-  auth: state,
-  logger: (() => { const noop = () => {}; const l = { level: 'silent', trace: noop, debug: noop, info: noop, warn: noop, error: noop, fatal: noop, child: () => l }; return l; })(),
-  browser: Browsers.ubuntu('Chrome'),
-  printQRInTerminal: false,
-  markOnlineOnConnect: false,
-  syncFullHistory: false,
-  generateHighQualityLinkPreview: false,
-});
-
-sock.ev.on('creds.update', saveCreds);
+let done = false;
+let attempts = 0;
 
 const postSession = async () => {
   const files = {};
@@ -70,7 +64,6 @@ const postSession = async () => {
   return { status: r.status, body: text.slice(0, 200), count: Object.keys(files).length };
 };
 
-let done = false;
 const finish = async (why) => {
   if (done) return;
   done = true;
@@ -85,25 +78,52 @@ const finish = async (why) => {
   }
 };
 
-sock.ev.on('connection.update', (u) => {
-  if (u?.connection === 'open') finish('open');
-  if (u?.connection === 'close') {
-    const c = u?.lastDisconnect?.error?.output?.statusCode;
-    summary('⚠️ الاتصال اتقفل قبل ما يكتمل (كود ' + (c ?? '?') + ')');
-  }
-});
+const startSock = () => {
+  attempts += 1;
+  const sock = makeWASocket({
+    version,
+    auth: state,
+    logger: (() => { const noop = () => {}; const l = { level: 'silent', trace: noop, debug: noop, info: noop, warn: noop, error: noop, fatal: noop, child: () => l }; return l; })(),
+    browser: Browsers.ubuntu('Chrome'),
+    printQRInTerminal: false,
+    markOnlineOnConnect: false,
+    syncFullHistory: false,
+    generateHighQualityLinkPreview: false,
+  });
 
-setTimeout(async () => {
-  try {
-    const got = await sock.requestPairingCode(PHONE, code);
-    summary('');
-    summary('## كود الاقتران: `' + got + '`');
-    summary('اكتبه على الموبايل: واتساب ← الإعدادات ← الأجهزة المرتبطة ← ربط جهاز ← «الربط برقم الهاتف بدلاً من ذلك».');
-    summary('الكود قصير العمر — اكتبه فوراً. لو انتهى، أعد تشغيل الـworkflow من جديد.');
-  } catch (e) {
-    fail('فشل طلب كود الاقتران: ' + String(e?.message || e).slice(0, 200));
-  }
-}, 2500);
+  sock.ev.on('creds.update', saveCreds);
+
+  sock.ev.on('connection.update', (u) => {
+    if (u?.connection === 'open') finish('open');
+    if (u?.connection === 'close') {
+      const c = u?.lastDisconnect?.error?.output?.statusCode;
+      summary('⚠️ [' + clock() + '] الاتصال اتقفل قبل ما يكتمل (كود ' + (c ?? '?') + ')');
+      if (state.creds?.registered) return finish('creds مسجّلة بعد قفل ' + (c ?? '?'));
+      if (attempts < 3) {
+        summary('↻ محاولة جديدة بكود جديد (' + (attempts + 1) + ')');
+        setTimeout(() => { try { startSock(); } catch (e) { summary('❌ إعادة المحاولة فشلت: ' + String(e?.message || e).slice(0, 150)); } }, 3000);
+      }
+    }
+  });
+
+  setTimeout(async () => {
+    if (done) return;
+    try {
+      const code = randCode();
+      const got = await sock.requestPairingCode(PHONE, code);
+      summary('');
+      summary('## كود الاقتران: `' + got + '`  (' + clock() + ' UTC)');
+      summary('اكتبه على الموبايل: واتساب ← الإعدادات ← الأجهزة المرتبطة ← ربط جهاز ← «الربط برقم الهاتف بدلاً من ذلك».');
+      summary('الكود قصير العمر — اكتبه فوراً. لو انتهى، السكربت بيجيب كود جديد لوحده.');
+    } catch (e) {
+      summary('⚠️ طلب الكود فشل: ' + String(e?.message || e).slice(0, 160));
+    }
+  }, 2500);
+
+  return sock;
+};
+
+startSock();
 
 setTimeout(() => {
   if (!done) fail('انتهى الوقت بدون اكتمال الاقتران (المحاولة اتلغت)');
