@@ -43,7 +43,7 @@ const { version } = await fetchLatestBaileysVersion();
 const sock = makeWASocket({
   version,
   auth: state,
-  logger: { level: 'silent', child: () => ({ level: 'silent', child: () => ({ level: 'silent' }) }) },
+  logger: (() => { const noop = () => {}; const l = { level: 'silent', trace: noop, debug: noop, info: noop, warn: noop, error: noop, fatal: noop, child: () => l }; return l; })(),
   browser: Browsers.ubuntu('Chrome'),
   printQRInTerminal: false,
   markOnlineOnConnect: false,
