@@ -4,7 +4,20 @@ async function sub(client) {
 
   global.subBots = new SubBots(client.commandSystem)
   
-  SubBots.pariCode("ABCD1234") // Pairing
+  /* مفيش كود اقتران ثابت: المكتبة بتستخدم globalPairCode في requestPairingCode،
+     فأي قيمة ثابتة (كانت ABCD1234، والافتراضي في المكتبة VENI1234) معناها إن أي حد
+     يعرف الكود يقدر يربط. بنولّد كود عشوائي جديد لكل عملية تنصيب. */
+  const randomPairCode = () => {
+    const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let out = '';
+    for (let i = 0; i < 8; i++) out += A[Math.floor(Math.random() * A.length)];
+    return out;
+  };
+  globalThis.erinNewPairCode = () => {
+    const code = randomPairCode();
+    try { SubBots.pariCode(code); } catch {}
+    return code;
+  };
  
   const { config } = client;
 

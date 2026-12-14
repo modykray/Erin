@@ -55,6 +55,8 @@ if (subBots.list().length >= 30) {
     sub.on('ready', handlers.ready);
     sub.on('error', handlers.error);
 
+    /* كود اقتران جديد لكل تنصيب — مش ثابت ومش مشترك */
+    try { globalThis.erinNewPairCode?.(); } catch {}
     state.uid = await sub.add(num);
 
     if (state.pending?.id === state.uid && !state.pairDone) {
