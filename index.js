@@ -1441,7 +1441,14 @@ const directTimer = setInterval(async () => {
 }, 4000);
 
 /* =========== Start ========== */
-client.start();
+/* مفيش أي اتصال قبل ما يكون في جلسة مسجّلة: أي فتح اتصال من غير جلسة بيطلب كود اقتران
+   من Railway وبياخد 405 في أقل من ثانية. الاقتران بيتم من GitHub، وبعد الاستيراد
+   /session-import هو اللي بيشغّل الاتصال. */
+if (sessionRegistered()) {
+  client.start();
+} else {
+  console.log('[ERIN-BOOT] no registered session — connection NOT opened (pair from GitHub, /session-import will connect)');
+}
 
 /* LID -> phone-number JID for replies, plus send logging */
 /* ===== group activity counter (used by .ترتيب and the intro card) ===== */
