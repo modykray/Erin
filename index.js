@@ -14,9 +14,9 @@ import { startReconnect, markOpen, startDeadSocketWatch, noteCloseCode } from '.
 import { installSessionImportRoute } from './lib/session_import.js';
 import { installDataRoutes } from './lib/data_ops.js';
 import { setReconnectPaused } from './lib/reconnect.js';
-/* وضع السكون: مفيش أي محاولة إعادة اتصال لحد ما نقول. بيترجع false بس لما نبقى عايزين
-   محاولة اقتران واحدة أو بعد استيراد جلسة جاهزة (مسار /session-import بيفتحه لوحده). */
-setReconnectPaused(true);
+/* وضع السكون: مفيش إعادة اتصال تلقائي طول ما مفيش جلسة مسجّلة (وقت الاقتران). أول ما تبقى
+   في جلسة مسجّلة، الإعادة تشتغل عادي — وإلا أي 401/515 بيسيب البوت ميت من غير ما يحاول. */
+setReconnectPaused(false);
 import "./lib/ludo_web.js";
 import { Client } from 'meowsab';
 import { group, access } from "./system/control.js";
