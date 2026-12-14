@@ -1,0 +1,28 @@
+name: pair
+# Pair WhatsApp from a GitHub runner (a different egress IP than Railway), then upload the session to the bot.
+on:
+  workflow_dispatch:
+    inputs:
+      phone:
+        description: 'phone in international format without + (e.g. 201554302724)'
+        required: true
+        type: string
+
+jobs:
+  pair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: install
+        run: npm install --prefix scripts/pair --no-audit --no-fund
+      - name: pair
+        working-directory: scripts/pair
+        env:
+          PAIR_PHONE: ${{ inputs.phone }}
+          ERIN_BASE_URL: ${{ vars.ERIN_BASE_URL }}
+          ERIN_ADMIN_TOKEN: ${{ secrets.ERIN_ADMIN_TOKEN }}
+        run: node pair.mjs
