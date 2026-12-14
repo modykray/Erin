@@ -8,9 +8,9 @@ import { pickEmoji } from './system/emojis.js';
 import { startRound, onReaction, rankingText, purgeBot } from './system/tafaul.js';
 import { startAdhan, todayTimes, sendTest as adhanTest, nextPrayer, ADHAN_CHAT } from './system/adhan.js';
 import { startDhikr } from './system/dhikr.js';
-import { guardSession } from './lib/session_guard.js';
+import { guardSession, sessionRegistered } from './lib/session_guard.js';
 import { startWatchdog } from './lib/watchdog.js';
-import { startReconnect, markOpen } from './lib/reconnect.js';
+import { startReconnect, markOpen, startDeadSocketWatch } from './lib/reconnect.js';
 import "./lib/ludo_web.js";
 import { Client } from 'meowsab';
 import { group, access } from "./system/control.js";
@@ -1468,6 +1468,9 @@ try {
     },
   });
 } catch (e) { console.error('[ERIN-ERR] watchdog start', e?.message); }
+
+/* أي close بكود مش 401/500 بيسيب السوكت مقفول من غير محاولة — الحارس ده يغطيه */
+try { startDeadSocketWatch({ client, canReconnect: sessionRegistered }); } catch (e) { console.error('[ERIN-ERR] dead-socket watch', e?.message); }
 
 /* تجربة: الاستقبال الحي واقف والإرسال شغال. المكتبة بتتصل بـ markOnlineOnConnect=false،
    فبنبعت presence "available" بعد الاتصال وكل 4 دقايق عشان واتساب يبعت الرسايل الحية للجهاز ده */
