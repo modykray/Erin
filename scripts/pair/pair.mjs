@@ -98,7 +98,15 @@ const startSock = () => {
     if (u?.connection === 'close') {
       const c = u?.lastDisconnect?.error?.output?.statusCode;
       summary('⚠️ [' + clock() + '] الاتصال اتقفل قبل ما يكتمل (كود ' + (c ?? '?') + ')');
-      if (state.creds?.registered) return finish('creds مسجّلة بعد قفل ' + (c ?? '?'));
+      if (state.creds?.registered) {
+        /* الاقتران تم: 515 معناه لازم نعيد الاتصال بالcreds الجديدة. إعادة الاتصال هي اللي
+           بتكتب ملفات المفاتيح كاملة، وبعد 'open' بنرفع المجلد كله — رفع creds لوحدها بيرجع 401. */
+        if (attempts < 4) {
+          summary('↻ الاقتران تم — إعادة اتصال بالجلسة الجديدة (' + attempts + ')');
+          setTimeout(() => { try { startSock(); } catch (e) { summary('❌ إعادة الاتصال فشلت: ' + String(e?.message || e).slice(0, 150)); } }, 2500);
+        }
+        return;
+      }
       if (attempts < 3) {
         summary('↻ محاولة جديدة بكود جديد (' + (attempts + 1) + ')');
         setTimeout(() => { try { startSock(); } catch (e) { summary('❌ إعادة المحاولة فشلت: ' + String(e?.message || e).slice(0, 150)); } }, 3000);
@@ -107,7 +115,7 @@ const startSock = () => {
   });
 
   setTimeout(async () => {
-    if (done) return;
+    if (done || state.creds?.registered) return;
     try {
       const code = randCode();
       const got = await sock.requestPairingCode(PHONE, code);
@@ -126,5 +134,7 @@ const startSock = () => {
 startSock();
 
 setTimeout(() => {
-  if (!done) fail('انتهى الوقت بدون اكتمال الاقتران (المحاولة اتلغت)');
+  if (done) return;
+  if (state.creds?.registered) return finish('انتهى الوقت والجلسة مسجّلة');
+  fail('انتهى الوقت بدون اكتمال الاقتران (المحاولة اتلغت)');
 }, TIMEOUT_MS);
