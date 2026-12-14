@@ -12,6 +12,7 @@ import { guardSession, sessionRegistered } from './lib/session_guard.js';
 import { startWatchdog } from './lib/watchdog.js';
 import { startReconnect, markOpen, startDeadSocketWatch, noteCloseCode } from './lib/reconnect.js';
 import { installSessionImportRoute } from './lib/session_import.js';
+import { installDataRoutes } from './lib/data_ops.js';
 import { setReconnectPaused } from './lib/reconnect.js';
 /* وضع السكون: مفيش أي محاولة إعادة اتصال لحد ما نقول. بيترجع false بس لما نبقى عايزين
    محاولة اقتران واحدة أو بعد استيراد جلسة جاهزة (مسار /session-import بيفتحه لوحده). */
@@ -757,6 +758,7 @@ try {
   installLastInRoute();
   installHealthRoute();
   installSessionImportRoute({ getClient: () => client });
+  installDataRoutes({ getClient: () => client });
 global.webRoutes.push({
     prefix: '/gemtest',
     handler: async (req, res) => {
