@@ -1,6 +1,6 @@
 import './lib/relink.js';
 import './lib/logredact.js';
-import { noteInbound, noteDrop, noteSend, noteUpsert, noteConnection, noteHistory, installLastInRoute } from './lib/lastin.js';
+import { noteInbound, noteDrop, noteSend, noteUpsert, noteConnection, noteHistory, installLastInRoute, installHealthRoute } from './lib/lastin.js';
 import "./lib/web.js";
 import { installErrorLog } from './lib/errlog.js';
 installErrorLog();
@@ -750,6 +750,7 @@ setTimeout(async () => {
 /* ===== /gemtest: is Gemini reachable from this host, and which model answers ===== */
 try {
   installLastInRoute();
+  installHealthRoute();
 global.webRoutes.push({
     prefix: '/gemtest',
     handler: async (req, res) => {
