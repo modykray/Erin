@@ -1494,13 +1494,16 @@ const wrapTimer = setInterval(() => {
   if (!sock || sock.__erinWrapped || typeof sock.sendMessage !== 'function') return;
   sock.__erinWrapped = true;
   /* ===== الإرسال تحت سيطرة =====
-     (أ) أي رد على رسالة أقدم من دقيقة بيتجاهل: ده رد على دفعة رسائل متكدسة من وقت الاتصال،
+     (أ) أي رد على رسالة أقدم من 15 دقيقة بيتجاهل: ده رد على دفعة رسائل متكدسة من وقت الاتصال،
          مش رد على حد مستني دلوقتي.
      (ب) طابور إرسال بمسافة ~2.5 ثانية بين الرسايل بدل ما نرمي عشرات الردود في ثانية،
          وهو اللي بيولّع rate-overlimit من واتساب ويخلي البوت يبان ميت. */
   try {
     const SEND_GAP_MS = Math.max(1000, Number(process.env.ERIN_SEND_GAP_MS || 2500));
-    const STALE_S = Math.max(10, Number(process.env.ERIN_STALE_S || 60));
+    /* كان 60 ثانية: أي رد على رسالة أقدم من دقيقة يتلغي. مع سوكت بيقفل ويفتح، الرسايل بتوصل
+       متأخرة دقايق فالردود كلها كانت بتتلغي (مثال حقيقي: رد .تنصيب اتلغي وعمر الرسالة 306 ثانية).
+       15 دقيقة بتسمح بالردود المتأخرة وتمنع دفعة الـbacklog الكبيرة (ساعات) في نفس الوقت. */
+    const STALE_S = Math.max(10, Number(process.env.ERIN_STALE_S || 900));
     const rawSend = sock.sendMessage.bind(sock);
     const sendState = { nextAt: 0, skipped: 0, sent: 0 };
     let sendChain = Promise.resolve();
