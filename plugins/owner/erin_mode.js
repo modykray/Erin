@@ -1,9 +1,10 @@
 const handler = async (m) => {
-  // handled by the global hook in index.js (owner only, toggles admin-only mode)
+  // handled by the global hook in index.js (owner/admin, toggles admin-only mode)
+// الاسم القديم .ايرن بقى للمساعد — التحكم هنا باسم .بلوك
   return m.reply('*✅ تمام*');
 };
-handler.usage = ["ايرن", "عام"];
+handler.usage = ["بلوك", "عام"];
 handler.category = "owner";
-handler.command = ["ايرن", "إيرن", "ايرين", "إيرين", "عام"];
+handler.command = ["بلوك", "block"];
 handler.owner = true;
 export default handler;

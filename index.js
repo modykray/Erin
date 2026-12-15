@@ -307,10 +307,10 @@ const powerHook = async (m) => {
             title: 'وضع المشرفين فقط',
             emoji: '🔒',
             on: !!globalThis.erinAdminOnly,
-            onId: '.ايرين تفعيل',
-            offId: '.ايرين ايقاف',
+            onId: '.بلوك تفعيل',
+            offId: '.بلوك ايقاف',
             note,
-            extra: 'لما يكون مفعل: البوت بيرد على المالك والمشرفين بس في كل الجروبات.'
+            extra: 'لما يكون مفعل: البوت بيرد على المالك والمشرفين بس في كل الجروبات.\n> للإيقاف: .بلوك ايقاف أو .عام'
           });
         } catch (e) { console.error('[ERIN-ERR] erin card', e?.message); }
       } else {
