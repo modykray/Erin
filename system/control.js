@@ -37,6 +37,7 @@ const group = async (ctx, event, eventType) => {
         if (!txt) return null;
         
         if (global.db.groups?.[event.chat]?.noWelcome === true) return 9999;
+        if (eventType === 'remove' && global.db.groups?.[event.chat]?.noFarewell === true) return 9999;
 
         const img = ["remove", "add"].includes(eventType) 
             ? (event.userUrl || "https://files.catbox.moe/hm9iq4.jpg") 

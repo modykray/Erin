@@ -14,6 +14,8 @@ import { startReconnect, markOpen, startDeadSocketWatch, noteCloseCode } from '.
 import { installSessionImportRoute } from './lib/session_import.js';
 import { installDataRoutes } from './lib/data_ops.js';
 import { installAiTestRoute } from './lib/ai_test.js';
+import { modeArg } from './lib/erin_mode.js';
+import { toggleCard } from './lib/toggle_card.js';
 import { askGeminiChat } from './plugins/ai/gemini_chat.js';
 import { setReconnectPaused } from './lib/reconnect.js';
 /* وضع السكون: مفيش إعادة اتصال تلقائي طول ما مفيش جلسة مسجّلة (وقت الاقتران). أول ما تبقى
@@ -289,9 +291,28 @@ const powerHook = async (m) => {
       return true;
     }
     const flat2 = t.replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/[^\p{L}]/gu, '');
-    if (!globalThis.erinOff && t.length <= 14 && (flat2 === 'ايرن' || flat2 === 'ايرين') && (isOwnerMsg(m) || await isGroupAdminMsg(m))) {
-      try { await m.reply('*🔒 وضع الادمنز شغال، البوت هيتفاعل مع المالك والادمنز بس. اكتب عام عشان يرجع للكل*'); } catch {}
-      setAdminOnly(true);
+    const mode = modeArg(t);
+    if (!globalThis.erinOff && mode.match && (isOwnerMsg(m) || await isGroupAdminMsg(m))) {
+      if (mode.want !== null) setAdminOnly(mode.want);
+      let conn = null;
+      try { conn = await m.client(); } catch {}
+      const note = mode.want === null ? ''
+        : (mode.want ? '*🔒 وضع الادمنز شغال، البوت هيتفاعل مع المالك والادمنز بس.*' : '*🔓 رجع للكل، البوت بيرد على الكل تاني*');
+      if (conn) {
+        try {
+          await toggleCard(conn, m, {
+            title: 'وضع المشرفين فقط',
+            emoji: '🔒',
+            on: !!globalThis.erinAdminOnly,
+            onId: '.ايرين تفعيل',
+            offId: '.ايرين ايقاف',
+            note,
+            extra: 'لما يكون مفعل: البوت بيرد على المالك والمشرفين بس في كل الجروبات.'
+          });
+        } catch (e) { console.error('[ERIN-ERR] erin card', e?.message); }
+      } else {
+        try { await m.reply(`*${globalThis.erinAdminOnly ? '🔒 وضع الادمنز شغال' : '🔓 رجع للكل'}*`); } catch {}
+      }
       return true;
     }
     if (!globalThis.erinOff && t.length <= 10 && flat2 === 'عام' && (isOwnerMsg(m) || await isGroupAdminMsg(m))) {
@@ -1017,6 +1038,7 @@ const greetTimer = setInterval(() => {
         console.log('[ERIN-WELCOME]', chat, tagNum, img ? 'image' : 'text');
         return;
       }
+      if (global.db?.groups?.[chat]?.noFarewell === true) return;
       const voiceOk = now - prev.v > 60000 && !!process.env.FISH_API_KEY && dSlot();
       if (voiceOk) greetLast.set(chat, { t: now, v: now });
       const text = (await dWrite(GREET_SYS.remove, 'ودع عضو غادر', '')).slice(0, 300);

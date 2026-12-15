@@ -1,5 +1,7 @@
-/* .بيتا: تشغيل/إيقاف كشف سرقة الاستيكرات في الجروب (للمشرفين بس) */
-const handler = async (m) => {
+/* .بيتا — كارت حالة كشف سرقة الاستيكرات + زرين تفعيل/إيقاف (للمشرفين بس). */
+import { parseToggle, toggleCard, noteFor } from '../../lib/toggle_card.js';
+
+const handler = async (m, { conn, args }) => {
   const chat = m.chat;
   if (!String(chat).endsWith('@g.us')) return m.reply('*الأمر ده للجروبات بس*');
   const B = globalThis.erinBeta;
@@ -7,15 +9,25 @@ const handler = async (m) => {
   let ok = false;
   try { ok = (globalThis.erinIsOwnerMsg && globalThis.erinIsOwnerMsg(m)) || (await globalThis.erinSwear.isGroupAdmin(m)); } catch {}
   if (!ok) return m.reply('*🔒 الأمر ده للمشرفين بس*');
-  if (B.isOn(chat)) {
-    B.setOn(chat, false);
-    return m.reply('*🔕 بيتا اتقفل*\n> مش هبلّغ عن سرقة استيكرات في الجروب ده تاني');
-  }
-  B.setOn(chat, true);
+
+  const want = parseToggle(args && args[0]);
+  const before = B.isOn(chat);
+  if (want !== null) B.setOn(chat, want);
+  const note = want === null ? '' : noteFor(B.isOn(chat), before, 'كشف سرقة الاستيكرات');
   const n = B.count(chat);
-  return m.reply(`*🕵️ بيتا اتفتح*\n> أول واحد يبعت استيكر بيتسجل اسمه، وأي حد يبعته بعده بيتقال عليه إنه سرقه.\n> ${n ? `عندي ${n} استيكر متسجلين من قبل` : 'لسه مفيش استيكرات مسجلة'}\n> اكتب *.بيتا* تاني عشان تقفله`);
+
+  await toggleCard(conn, m, {
+    title: 'كشف سرقة الاستيكرات',
+    emoji: '🕵️',
+    on: B.isOn(chat),
+    onId: '.بيتا تفعيل',
+    offId: '.بيتا ايقاف',
+    note,
+    extra: `> أول واحد يبعت استيكر بيتسجل اسمه، وأي حد يبعته بعده بيتقال عليه إنه سرقه.\n> عندي ${n ? `${n} استيكر متسجلين من قبل` : 'لسه مفيش استيكرات مسجلة'}`
+  });
 };
-handler.usage = ['بيتا'];
+
+handler.usage = ['بيتا', 'بيتا تفعيل', 'بيتا ايقاف'];
 handler.category = 'admin';
 handler.command = ['بيتا'];
 export default handler;
