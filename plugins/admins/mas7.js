@@ -51,7 +51,7 @@ const report = (m, r, label) => {
 
 const sendCard = async (conn, m, p, note) => {
   const body = `⚙️ *إيرن ييغر* 〈\n\n🧹 *مسح الرسايل*\n\n📌 *هلمس ${p.count} رسالة* — آخر الرسايل قبل الأمر\n`
-    + (p.requested !== p.count ? `> طلبت ${p.requested}، والموجود قبل الأمر ${p.count} بس.\n` : '')
+    + (p.requested !== p.count ? `> طلبت ${p.requested}، والموجود في ذاكرة البوت قبل الأمر ${p.count} بس (الذاكرة بتبدأ من آخر تشغيل).\n` : '')
     + (note ? note + '\n' : '')
     + `\n⏱️ الكارت صالح دقيقة ونص، وبيمسح مرة واحدة بس.\nاختار من الأزرار:`;
   await conn.sendButton(m.chat, {
@@ -83,7 +83,8 @@ const handler = async (m, { conn, args }) => {
     if (Date.now() > p.exp) { pending.delete(chat); return m.reply('*⏱️ التأكيد انتهت مدته. اكتب .مسح N من جديد*'); }
     pending.delete(chat); /* مرة واحدة بس: ضغطة تانية مش هتلاقي حاجة */
     const r = await runDeletes(conn, chat, p.entries);
-    return report(m, r, 'المسح');
+    const label = p.requested > p.count ? `المسح (طُلب ${p.requested}، والموجود كان ${p.count})` : 'المسح';
+    return report(m, r, label);
   }
 
   if (a0 === 'تعديل') {
