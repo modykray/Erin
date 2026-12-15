@@ -1,6 +1,7 @@
 /* .ملصقات <اسم أو موضوع> — يجيب ملصقات واتساب مطابقة للكلمة وبيبعتهم في الشات.
    الكلمة اللي بعد الأمر هي البحث: .ملصقات جورجينا / .ملصقات كريستيانو / .ملصقات مضحكة */
 import { buildPack } from '../../lib/stickers.js';
+import { toPn, knownPn } from '../../lib/member.js';
 
 const MAX_Q = 60;
 const COOLDOWN_MS = 20000;
@@ -18,16 +19,31 @@ const isOwnerOnly = (m) => {
 
 /* عنوان التسليم: الخاص بتاع المالك بس. لو مش قادرين نحدد رقمه، مفيش إرسال خالص —
    ممنوع أي fallback للجروب اللي اتكتب فيه الأمر. */
-const ownerDm = (m) => {
-  const cands = [m.sender, m.key?.senderPn, m.key?.participantAlt, m.key?.remoteJidAlt, m.key?.participant];
-  for (const j of cands) if (j && /@s\.whatsapp\.net$/.test(j)) return j;
-  return null;
+const ownerDm = async (m, conn) => {
+  const k = m.key || {};
+  const cands = [m.sender, k.senderPn, k.participantAlt, k.remoteJidAlt, k.participant].filter(Boolean);
+  for (const j of cands) if (/@s\.whatsapp\.net$/.test(j)) return { jid: j, via: 'direct' };
+  /* LID: بنحاول نعرف الرقم الحقيقي من الكاش اللي البوت اتعلمه، وبعده من بيانات الرسالة/الجروب */
+  for (const j of cands) { const p = knownPn(j); if (p && /@s\.whatsapp\.net$/.test(p)) return { jid: p, via: 'known' }; }
+  for (const j of cands) {
+    try { const p = await toPn(conn, m, j); if (p && /@s\.whatsapp\.net$/.test(p)) return { jid: p, via: 'toPn' }; } catch {}
+  }
+  return { jid: null, via: 'none', n: cands.length };
 };
 
 const run = async (m, { conn, text }) => {
-  if (!isOwnerOnly(m)) return;
-  const dm = ownerDm(m);
-  if (!dm) return; /* مفيش خاص = مفيش إرسال، ومفيش أي حاجة في الجروب */
+  /* بنحدد الرقم الحقيقي الأول، وبعدين بنفحص المالك بالرقم ده — لأن الرسالة بتيجي
+     من جروب بـLID، والفحص بالـLID كان بيرجع false للمالك نفسه. */
+  const res = await ownerDm(m, conn);
+  const ownerNow = isOwnerOnly(res.jid ? { ...m, sender: res.jid } : m);
+  if (!ownerNow) return;
+  if (!res.jid) {
+    /* مفيش رقم خاص اتحدد: بنسجل بصوت عالي ومبنبعتش حاجة للجروب */
+    console.log('[ERIN-STK] dm-fail', JSON.stringify({ via: res.via, cands: res.n }));
+    return;
+  }
+  console.log('[ERIN-STK] dm-ok', JSON.stringify({ via: res.via }));
+  const dm = res.jid;
   const say = (t) => conn.sendMessage(dm, { text: t }, { quoted: m });
 
   const term = String(text || '').trim().replace(/\s+/g, ' ');

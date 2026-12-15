@@ -10,7 +10,7 @@ const OWNER = '201044013292@s.whatsapp.net';
 const mkM = (o = {}) => ({ chat: GROUP, sender: OWNER, text: '', reply: () => {}, react: () => {}, ...o });
 const mkConn = () => { const sent = []; return { sent, sendMessage: async (jid, payload) => { sent.push({ jid, payload }); } }; };
 
-globalThis.erinIsOwnerMsg = (m) => m.isOwner === true;
+globalThis.erinIsOwnerMsg = (m) => m.isOwner === true || (typeof m.sender === 'string' && m.sender === OWNER);
 
 const { default: handler } = await import('../plugins/tools/stickers.js');
 
@@ -24,9 +24,11 @@ const { default: handler } = await import('../plugins/tools/stickers.js');
   check('owner: nothing at all to the group', () => assert.equal(conn.sent.filter((x) => x.jid === GROUP).length, 0));
 }
 
-/* مالك ومفيهوش jid نصي صالح (LID): لازم يلاقي الـPN من الـkey، وميسقطش للجروب */
+/* مالك بيبعت من جروب والرسالة جاية بـLID (زي الواقع): لازم يتحل للرقم ويوصل للخاص */
 {
-  const m = mkM({ isOwner: true, sender: '168659775398062@lid', key: { participantAlt: OWNER } });
+  const { learnLidPn } = await import('../lib/member.js');
+  learnLidPn('168659775398062@lid', OWNER);
+  const m = mkM({ isOwner: false, sender: '168659775398062@lid', key: { participant: '168659775398062@lid', remoteJid: GROUP } });
   const conn = mkConn();
   await handler(m, { conn, text: '' });
   check('lid owner: resolved to PN dm', () => assert.ok(conn.sent.every((x) => x.jid === OWNER)));
@@ -35,7 +37,7 @@ const { default: handler } = await import('../plugins/tools/stickers.js');
 
 /* مالك من غير أي jid قابل للتحديد: مفيش إرسال خالص (ممنوع fallback للجروب) */
 {
-  const m = mkM({ isOwner: true, sender: '168659775398062@lid' });
+  const m = mkM({ isOwner: true, sender: '999999999999999@lid' });
   const conn = mkConn();
   await handler(m, { conn, text: 'ضحك' });
   check('no dm resolvable: zero sends', () => assert.equal(conn.sent.length, 0));
@@ -43,9 +45,9 @@ const { default: handler } = await import('../plugins/tools/stickers.js');
 
 /* غير المالك: صفر إرسال في أي مكان */
 for (const [name, m] of [
-  ['admin', mkM({ isAdmin: true })],
-  ['developer', mkM({ isDeveloper: true })],
-  ['member', mkM({})],
+  ['admin', mkM({ isAdmin: true, sender: '201111111111@s.whatsapp.net' })],
+  ['developer', mkM({ isDeveloper: true, sender: '201111111111@s.whatsapp.net' })],
+  ['member', mkM({ sender: '201111111111@s.whatsapp.net' })],
 ]) {
   const conn = mkConn();
   await handler(m, { conn, text: 'ضحك' });
