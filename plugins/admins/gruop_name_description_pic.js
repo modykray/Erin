@@ -1,3 +1,4 @@
+import { politeError } from "../../lib/err_reply.js";
 const handler = async (m, { conn, text, command }) => {
     if (!m.isGroup) return m.reply('❌ الأمر ده للجروبات بس');
 
@@ -35,7 +36,7 @@ const handler = async (m, { conn, text, command }) => {
         await action();
     } catch (e) {
         console.error(e);
-        m.reply(e.message);
+        politeError(m, e, 'ADMIN-PIC');
     }
 };
 

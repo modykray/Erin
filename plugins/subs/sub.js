@@ -1,3 +1,4 @@
+import { politeError } from "../../lib/err_reply.js";
 const run = async (m, { args, conn, bot }) => {
 /*
 if (subBots.list().length >= 30) {
@@ -72,7 +73,7 @@ if (subBots.list().length >= 30) {
     }, 120000);
 
   } catch (error) {
-    await m.reply(error.message);
+    await politeError(m, error, 'SUB');
   }
 };
 

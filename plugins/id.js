@@ -1,3 +1,4 @@
+import { politeError } from "../lib/err_reply.js";
 let user = async (m, { args, command, text, conn }) => {
     
     try {
@@ -21,7 +22,7 @@ let user = async (m, { args, command, text, conn }) => {
         m.reply(JSON.stringify(user, null, 2));
 
     } catch (err) {
-        m.reply(err.message);
+        politeError(m, err, 'ID');
     }
 };
 

@@ -1,3 +1,4 @@
+import { politeError } from "../../lib/err_reply.js";
 const jidOf = (r) => (r && (r.jid || r.lid || r.phone_number || r.phoneNumber || r.id)) || "";
 
 const handler = async (m, { conn }) => {
@@ -17,7 +18,7 @@ const handler = async (m, { conn }) => {
     await m.reply(`✅ تم قبول ${ok} ريكوست${fail ? `\n❌ فشل ${fail}` : ""}`);
   } catch (e) {
     console.log('[ERIN-REQ] approve error:', e?.message);
-    await m.reply(`*❌ مش قادر أقبل الريكوستات*\n${e?.message || 'خطأ غير معروف'}`);
+    await politeError(m, e, 'RES2');
   }
 };
 

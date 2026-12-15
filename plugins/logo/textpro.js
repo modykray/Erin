@@ -1,6 +1,9 @@
+import { politeError } from "../../lib/err_reply.js";
 import axios from "axios";
 
 let handler = async (m, { conn, text, command }) => {
+  /* القائمة بتعرض الأسماء بشرطة (-) والأوامر متسجلة بشرطة تحت (_) — بنوحّدهم هنا */
+  command = String(command || "").replace(/-/g, "_");
   if (!text) return m.reply(`🍭 مثال:\n.${command} venom`);
 
   let effect = "";
@@ -109,7 +112,7 @@ let handler = async (m, { conn, text, command }) => {
       caption: `✅ done — *(${text})*`,
     }, { quoted: global.reply_status });
   } catch (error) {
-    m.reply(error.message);
+    politeError(m, error, 'textpro');
   }
 };
 
@@ -137,7 +140,7 @@ const logos = [
   "منقوش",
 ];
 
-handler.command = logos;
+handler.command = logos.concat(logos.filter((x) => x.includes("_")).map((x) => x.replace(/_/g, "-")));
 handler.category = "logos";
 handler.usage = logos;
 

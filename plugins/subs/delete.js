@@ -1,3 +1,4 @@
+import { politeError } from "../../lib/err_reply.js";
 const run = async (m, { args, conn, bot }) => {
   const sub = global.subBots;
   if (!sub) return m.reply("❌ نظام البوتات الفرعية غير متاح");
@@ -15,7 +16,7 @@ const run = async (m, { args, conn, bot }) => {
       await sub.removeByIndex(idx);
       deleted = true;
     } catch (e) {
-      return m.reply(`❌ فشل: ${e.message}`);
+      return politeError(m, e, 'SUB-DEL');
     }
   } 
   else if (/^\d+$/.test(input)) {
