@@ -18,19 +18,6 @@ const allowed = async (m) => {
   return false;
 };
 
-const short = (jid) => {
-  const s = String(jid || '');
-  const at = s.indexOf('@');
-  const u = at < 0 ? s : s.slice(0, at);
-  return u ? '…' + u.slice(-3) : '؟';
-};
-
-const lines = (entries) => entries.slice(-8).map((e, i) => {
-  const who = e.fromMe ? 'البوت' : short(e.participant);
-  const what = e.preview ? e.preview : `[${e.type}]`;
-  return `${i + 1}) ${who}: ${what}`;
-}).join('\n');
-
 const delOne = async (conn, chat, e) => {
   try {
     await conn.sendMessage(chat, { delete: keyOf(chat, e) });
@@ -63,9 +50,9 @@ const report = (m, r, label) => {
 
 const sendCard = async (conn, m, p, note) => {
   const body = `⚙️ *إيرن ييغر* 〈\n\n🧹 *مسح الرسايل*\n\n📌 *هلمس ${p.count} رسالة* — آخر الرسايل قبل الأمر\n`
-    + (p.requested !== p.count ? `> طلبت ${p.requested}، والموجود في ذاكرتي ${p.count} بس.\n` : '')
+    + (p.requested !== p.count ? `> طلبت ${p.requested}، والموجود قبل الأمر ${p.count} بس.\n` : '')
     + (note ? note + '\n' : '')
-    + `\n${lines(p.entries)}\n\n⏱️ الكارت صالح دقيقة ونص، وبيمسح مرة واحدة بس.\nاختار من الأزرار:`;
+    + `\n⏱️ الكارت صالح دقيقة ونص، وبيمسح مرة واحدة بس.\nاختار من الأزرار:`;
   await conn.sendButton(m.chat, {
     bodyText: body,
     footerText: 'إيرن ييغر',
@@ -119,16 +106,17 @@ const handler = async (m, { conn, args }) => {
   }
 
   const raw = String((args && args[0]) || '').trim();
-  let n = 1;
-  if (raw) {
-    if (!/^\d{1,2}$/.test(raw)) return m.reply('*❌ اكتب: .مسح 1 أو .مسح 30*');
-    n = parseInt(raw, 10);
-    if (n < 1) return m.reply('*❌ أقل عدد 1*');
-    if (n > MAX_N) return m.reply(`*❌ أقصى عدد ${MAX_N}*`);
+  if (!raw) {
+    return m.reply('*🧹 مسح الرسايل*\n> *.مسح 1* — يمسح آخر رسالة قبل الأمر\n> *.مسح 30* — يمسح آخر ٣٠ بعد تأكيد\n> المشرفين والمطورين بس، ومفيش أي مسح من غير رقم صريح.');
   }
+  if (!/^\d{1,2}$/.test(raw)) return m.reply('*❌ اكتب: .مسح 1 أو .مسح 30*');
+  const n = parseInt(raw, 10);
+  if (n < 1) return m.reply('*❌ أقل عدد 1*');
+  if (n > MAX_N) return m.reply(`*❌ أقصى عدد ${MAX_N}*`);
 
   const cmdId = m.key?.id;
-  const all = snapshot(chat).filter((x) => x.id !== cmdId);
+  const cutoffAt = Date.now(); /* نقطة القطع: أي رسالة بعد كده مش داخلة في أي دفعة */
+  const all = snapshot(chat).filter((x) => x.id !== cmdId && x.ts <= cutoffAt);
   const take = all.slice(-n);
   if (!take.length) return m.reply('*❌ مفيش رسايل قبل الأمر في ذاكرتي. الذاكرة بتبدأ من آخر تشغيل للبوت*');
 
@@ -138,7 +126,7 @@ const handler = async (m, { conn, args }) => {
   }
 
   const token = crypto.randomBytes(4).toString('hex');
-  const fresh = { token, who: m.sender, entries: take, count: take.length, requested: n, exp: Date.now() + TTL_MS, stage: 'confirm', promptId: null };
+  const fresh = { token, who: m.sender, entries: take, count: take.length, requested: n, cutoffAt, exp: Date.now() + TTL_MS, stage: 'confirm', promptId: null };
   pending.set(chat, fresh);
   console.log('[ERIN-MAS7] card', chat, 'requested=', n, 'frozen=', take.length);
   await sendCard(conn, m, fresh, '');
@@ -162,15 +150,15 @@ handler.before = async (m, { conn }) => {
   if (n < 1) { await m.reply('*❌ أقل عدد 1*'); return true; }
 
   if (n > p.count) {
-    /* التوسيع مش بيحصل بصمت: دفعة جديدة بتتقفل وبتتعرض بتأكيد جديد */
-    const cmdId = m.key?.id;
-    const exclude = new Set([cmdId, p.promptId].filter(Boolean));
-    const take = snapshot(chat).filter((x) => !exclude.has(x.id)).slice(-Math.min(n, MAX_N));
+    /* التوسيع مش بيحصل بصمت: دفعة جديدة بتتقفل من نفس نقطة القطع الأصلية، مش من رسايل جديدة */
+    const cut = Number(p.cutoffAt) || Date.now();
+    const exclude = new Set([m.key?.id, p.promptId].filter(Boolean));
+    const take = snapshot(chat).filter((x) => !exclude.has(x.id) && x.ts <= cut).slice(-Math.min(n, MAX_N));
+    if (!take.length) { pending.delete(chat); await m.reply('*❌ مفيش رسايل قبل نقطة القطع الأصلية في ذاكرتي*'); return true; }
     const token = crypto.randomBytes(4).toString('hex');
-    const fresh = { token, who: m.sender, entries: take, count: take.length, requested: n, exp: Date.now() + TTL_MS, stage: 'confirm', promptId: null };
+    const fresh = { token, who: m.sender, entries: take, count: take.length, requested: n, cutoffAt: cut, exp: Date.now() + TTL_MS, stage: 'confirm', promptId: null };
     pending.set(chat, fresh);
-    if (!take.length) { await m.reply('*❌ مفيش رسايل في ذاكرتي*'); return true; }
-    await sendCard(conn, m, fresh, `> العدد الجديد (${n}) أكبر من الدفعة اللي اتقفلت (${p.count})، دي دفعة جديدة ومحتاجة تأكيد.`);
+    await sendCard(conn, m, fresh, `> العدد الجديد (${n}) أكبر من الدفعة اللي اتقفلت (${p.count})، دي دفعة جديدة من نفس نقطة القطع الأصلية ومحتاجة تأكيد.`);
     return true;
   }
 
