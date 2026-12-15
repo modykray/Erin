@@ -103,7 +103,10 @@ const uptimeFormatted = `${String(hours).padStart(2, '0')}:${String(minutes).pad
     }
 
     const cmds = await bot.getAllCommands();
-    const categoryCmds = cmds.filter(c => c.category === cat[2]);
+    /* أوامر المالك (ownerOnly) مش بتظهر في القائمة لحد غير المالك */
+    let iAmOwner = false;
+    try { iAmOwner = typeof globalThis.erinIsOwnerMsg === 'function' ? !!globalThis.erinIsOwnerMsg(m) : !!m.isOwner; } catch {}
+    const categoryCmds = cmds.filter(c => c.category === cat[2]).filter(c => !c.ownerOnly || iAmOwner);
     
     if (!categoryCmds.length) {
         await conn.sendMessage(m.chat, { text: '*❌ القسم فاضي*' }, { quoted: global.reply_status || m, keepLid: true });
