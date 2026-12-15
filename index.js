@@ -556,7 +556,8 @@ const handleKashf = async (sock, wm) => {
   const rec = kashfCache(chat).get(pm.key.id);
   /* إشعار + نص بس: مفيش تنزيل ولا إعادة إرسال ميديا */
   await sock.sendMessage(chat, { text: noticeFor(who, rec), mentions: who.mentions });
-  console.log('[ERIN-KASHF] revoke', chat.slice(-8), num, rec ? (rec.k || 'text') : 'miss', (rec?.t || '').slice(0, 40));
+  /* مفيش أي نص رسالة في اللوج — النوع والطول بس */
+  console.log('[ERIN-KASHF] revoke', chat.slice(-8), num, rec ? (rec.k || 'text') : 'miss', 'len=' + String(rec?.t || '').length);
 };
 const kashfTimer = setInterval(() => {
   const sock = client.sock;
@@ -617,7 +618,7 @@ const cmdFixHook = async (m) => {
       }
     }
     const mt = raw.match(/^([./!])\s*(\S+)([\s\S]*)$/);
-    if (!mt) { if (raw && /^[^./!A-Za-z0-9ء-ي\s]/.test(raw[0]) && raw.codePointAt(0) < 0x2000) console.log('[ERIN-NOPREFIX]', origHex + '|' + hexs(raw, 4), JSON.stringify(raw.slice(0, 30))); return false; }
+    if (!mt) { if (raw && /^[^./!A-Za-z0-9ء-ي\s]/.test(raw[0]) && raw.codePointAt(0) < 0x2000) console.log('[ERIN-NOPREFIX]', origHex + '|' + hexs(raw, 4), 'len=' + raw.length); return false; }
     const pfx = mt[1], tok = mt[2], rest = mt[3] || '';
     const clean = stripAr(tok);
     const byNorm = () => {
@@ -701,7 +702,7 @@ const powerTimer = setInterval(() => {
       let t = String(m.body || m.text || '').trim();
       if (!/^[./!]/.test(t)) return true;
       m.isOwner = true; if (a) a.isOwner = true;
-      console.log('[ERIN-SELFCMD]', JSON.stringify(t.slice(0, 40)));
+      console.log('[ERIN-SELFCMD]', JSON.stringify(String(t.split(/\s+/)[0] || '')), 'len=' + t.length);
       return false;
     } catch { return true; }
   });
