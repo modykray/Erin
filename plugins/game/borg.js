@@ -77,7 +77,7 @@ const SYS = `أنت عرّاف مصري دمه خفيف بيكتب برج الي
 قواعد صارمة: ده هزار وترفيه بس، مش تنبؤ حقيقي ومش علم. متهددش حد ومتتكلمش في الموت أو المرض أو الدين أو السياسة أو الفلوس الجدية (قروض، خسارة، استقالة). متقولش نصايح طبية أو قانونية. مفيش هاشتاجات، وأقل من 500 حرف.`;
 
 const MODEL = process.env.GEMINI_MODEL || 'gemini-3-flash-preview';
-import { byIndex, pageText, isPageCmd, parsePage, traitsText } from '../../lib/zodiac.js';
+import { SIGNS as ZSIGNS, byIndex, pageText, listText, isPageCmd, parsePage, traitsText } from '../../lib/zodiac.js';
 import { setPending, getPending, clearPending } from '../../lib/zodiac_pick.js';
 
 const FALLBACK = 'gemini-flash-lite-latest';
@@ -90,13 +90,48 @@ const call = async (text, system) => {
 
 const normArg = (x) => String(x || '').normalize('NFKC').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').trim();
 
-const handler = async (m, { text }) => {
+/* كارت بأزرار quick_reply: الـid نفسه أمر، فالمكتبة بترجّع الاختيار كرسالة عادية
+   واللورد بيوجّهه للأمر على طول — مفيش أي هوك جديد ولا أي حاجة خاصة. */
+const CARD_IMG = 'https://i.pinimg.com/originals/11/26/97/11269786cdb625c60213212aa66273a9.png';
+const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+const btn = (text, id) => ({ name: 'quick_reply', params: { display_text: text, id } });
+
+const signButtons = (page = 1) => {
+  const idx = Math.max(1, Math.min(4, Number(page) || 1)) - 1;
+  return ZSIGNS.slice(idx * 3, idx * 3 + 3).map((s) => btn(`${s.emoji} ${s.name}`, `.برجي ${s.i}`));
+};
+
+const sendCard = async (conn, m, { caption, buttons, footer }) => {
+  const base = { caption, footer, buttons, media: CARD_IMG, mediaType: 'image' };
+  try {
+    return await conn.sendButtonNormal(m.chat, base, m);
+  } catch (e) {
+    console.log('[ERIN-BORGI] card-media-fallback', String(e?.message || e).slice(0, 80));
+    return conn.sendButtonNormal(m.chat, { ...base, media: PIXEL }, m);
+  }
+};
+
+/* بيعرض صفحة بأزرارها؛ لو الأزرار وقعت بيرجع لقائمة نصية عادية (فشل مقفول) */
+const showPage = async (conn, m, page = 1) => {
+  const p = Math.max(1, Math.min(4, Number(page) || 1));
+  const tail = p < 4 ? `\n\n> صفحة ${p} من 4 — اكتب *.برجي صفحة ${p + 1}* للباقي.` : '\n\n> دي آخر صفحة.';
+  try {
+    if (!conn?.sendButtonNormal) throw new Error('no-button-sender');
+    await sendCard(conn, m, { caption: listText() + tail, footer: 'ترفيه بس — مش وصف حقيقي لشخصية حد', buttons: signButtons(p) });
+  } catch (e) {
+    console.log('[ERIN-BORGI] card-fail', String(e?.message || e).slice(0, 80));
+    await m.reply(pageText('🔮 اختار برجك', p <= 2 ? p : 2));
+  }
+};
+
+const handler = async (m, { text, conn }) => {
   const arg = (text || '').trim();
   const flat = normArg(arg);
 
   /* ===== اختيار البرج بالقائمة والصفات (ترفيه) — من غير أي نداء شبكة ===== */
-  if (!arg) return m.reply(pageText('🔮 اختار برجك', 1));
-  if (isPageCmd(arg)) return m.reply(pageText('🔮 اختار برجك', parsePage(arg)));
+  if (!arg) return showPage(conn, m, 1);
+  if (isPageCmd(arg)) return showPage(conn, m, parsePage(arg));
+  if (/^صفح[هة]\s*[34]$/.test(flat)) return showPage(conn, m, Number(flat.replace(/\D/g, '')));
   if (flat === 'تحديد') {
     const sign = getPending(m);
     if (!sign) return m.reply('*مفيش اختيار محفوظ*\n> اكتب *.برجي* واختار رقم برجك الأول.');
@@ -107,7 +142,14 @@ const handler = async (m, { text }) => {
     const sign = byIndex(flat);
     if (!sign) return m.reply('*❌ الرقم لازم يكون من ١ لـ١٢*\n> اكتب *.برجي* تشوف القائمة.');
     setPending(m, sign);
-    return m.reply(`*${sign.emoji} ${sign.name}*\n\nاكتب *.برجي تحديد* تشوف الصفات، أو *.برجي* تغيّر اختيارك.`);
+    const caption = `*${sign.emoji} ${sign.name}*\n_${sign.dates}_\n\nتأكد من اختيارك؟`;
+    try {
+      if (!conn?.sendButtonNormal) throw new Error('no-button-sender');
+      return await sendCard(conn, m, { caption, footer: 'ترفيه بس', buttons: [btn('✅ تحديد', '.برجي تحديد'), btn('🔄 تغيير', '.برجي')] });
+    } catch (e) {
+      console.log('[ERIN-BORGI] confirm-card-fail', String(e?.message || e).slice(0, 80));
+      return m.reply(`${caption}\n\nاكتب *.برجي تحديد* تشوف الصفات، أو *.برجي* تغيّر اختيارك.`);
+    }
   }
 
   const now = Date.now();
