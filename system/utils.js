@@ -7,6 +7,7 @@ import FormData from 'form-data';
 import { fileTypeFromBuffer } from "file-type";
 import { Sticker } from "wa-sticker-formatter";
 import cheerio from "cheerio";
+import ffmpegStatic from "ffmpeg-static";
 
 const execAsync = promisify(exec);
 const tmp = path.join(process.cwd(), "tmp");
@@ -37,7 +38,10 @@ async function gifToMp4(url) {
   res.data.pipe(writer);
   await new Promise(r => writer.on('finish', r));
   
-  await execAsync(`ffmpeg -i "${gifPath}" -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" -c:v libx264 -pix_fmt yuv420p "${mp4Path}"`);
+  /* ffmpeg مش مضمون إنه على PATH في الحاوية — بنستخدم النسخة اللي جوه ffmpeg-static،
+     ولو مش موجودة بنرجع لـffmpeg العادي. -y عشان ميسألش، و-loglevel error عشان اللوج يفضل نضيف. */
+  const bin = ffmpegStatic || "ffmpeg";
+  await execAsync(`"${bin}" -y -loglevel error -i "${gifPath}" -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" -c:v libx264 -pix_fmt yuv420p -movflags +faststart "${mp4Path}"`);
   
   const buffer = fs.readFileSync(mp4Path);
   fs.unlinkSync(gifPath);
