@@ -15,6 +15,7 @@ import { installSessionImportRoute } from './lib/session_import.js';
 import { installDataRoutes } from './lib/data_ops.js';
 import { installAiTestRoute } from './lib/ai_test.js';
 import { modeArg } from './lib/erin_mode.js';
+import { push as recentPush } from './lib/recent_msgs.js';
 import { toggleCard } from './lib/toggle_card.js';
 import { askGeminiChat } from './plugins/ai/gemini_chat.js';
 import { setReconnectPaused } from './lib/reconnect.js';
@@ -1571,7 +1572,14 @@ const wrapTimer = setInterval(() => {
     console.log('[ERIN-SEND] queue on gap=' + SEND_GAP_MS + 'ms stale=' + STALE_S + 's');
   } catch (e) { console.error('[ERIN-ERR] send queue wrap', e?.message); }
   try { sock.ev.on('connection.update', (u) => { noteConnection(u); if (u?.connection === 'open') markOpen(); if (u?.connection === 'close') noteCloseCode(u?.lastDisconnect?.error?.output?.statusCode); guardSession(u, client).catch(() => {}); }); } catch {}
-  try { sock.ev.on('messaging-history.set', (h) => noteHistory(((h && h.messages) || []).length)); } catch {}
+  try {
+    sock.ev.on('messaging-history.set', (h) => {
+      const arr = (h && h.messages) || [];
+      noteHistory(arr.length);
+      /* بنملأ ذاكرة آخر الرسايل من الهيستوري لو إتاح لنا، عشان .مسح يلاقي أقدم من لحظة التشغيل */
+      for (const wm of arr) { try { recentPush(wm.key, wm.message, wm.messageTimestamp); } catch (e) {} }
+    });
+  } catch {}
   try {
     sock.ev.on('messages.upsert', async ({ messages, type }) => {
       noteUpsert((messages || []).length, type);
@@ -1586,6 +1594,7 @@ const wrapTimer = setInterval(() => {
           const f0 = txt ? txt[0] : '';
           const oddHex = (f0 && !/[./!A-Za-z0-9ء-ي]/.test(f0)) ? [...txt.slice(0, 4)].map((c) => c.codePointAt(0).toString(16)).join(' ') : undefined;
           noteInbound({ chat: k.remoteJid, fromMe: !!k.fromMe });
+          try { recentPush(k, m.message, m.messageTimestamp); } catch (e) { console.error('[ERIN-ERR] recent push', e?.message); }
           console.log('[ERIN-IN]', JSON.stringify({ id: k.id, remoteJid: k.remoteJid, participant: k.participant, remoteJidAlt: k.remoteJidAlt, participantAlt: k.participantAlt, fromMe: !!k.fromMe, ownNumberInvolved: own, botUser: sock.user?.id, botLid: sock.user?.lid, push: m.pushName, hex: oddHex, text: txt.slice(0, 40) }));
         } catch (e) { console.log('[ERIN-IN] log failed', e?.message); }
         try {
