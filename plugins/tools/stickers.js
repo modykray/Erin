@@ -1,6 +1,6 @@
 /* .ملصقات <اسم أو موضوع> — يجيب ملصقات واتساب مطابقة للكلمة وبيبعتهم في الشات.
    الكلمة اللي بعد الأمر هي البحث: .ملصقات جورجينا / .ملصقات كريستيانو / .ملصقات مضحكة */
-import { buildPack } from '../../lib/stickers.js';
+import { buildNewPack } from '../../lib/stickers.js';
 import { toPn, knownPn } from '../../lib/member.js';
 
 const MAX_Q = 60;
@@ -50,7 +50,10 @@ const run = async (m, { conn, text }) => {
   const dm = res.jid;
   const say = (t) => conn.sendMessage(dm, { text: t }, { quoted: m });
 
-  const term = String(text || '').trim().replace(/\s+/g, ' ');
+  let term = String(text || '').trim().replace(/\s+/g, ' ');
+  /* .ملصقات <كلمة> من_جديد — يصفّر ذاكرة الكلمة دي لو عايز يشوفها تاني من الأول */
+  let forceReset = false;
+  if (/\s+من_جديد$/.test(term)) { forceReset = true; term = term.replace(/\s+من_جديد$/, '').trim(); }
   if (!term) {
     return say('*اكتب الاسم أو الموضوع بعد الأمر:*\n.ملصقات جورجينا\n.ملصقات كريستيانو\n.ملصقات مضحكة');
   }
@@ -67,19 +70,22 @@ const run = async (m, { conn, text }) => {
   let pack = null;
   try {
     pack = await Promise.race([
-      buildPack(term),
+      buildNewPack(term, { forceReset }),
       new Promise((_, rej) => setTimeout(() => rej(new Error('budget')), BUDGET_MS)),
     ]);
   } catch (e) {
     console.log('[ERIN-STK] build-fail', String(e?.message || e).slice(0, 120));
   } finally { busy.delete(dm); }
 
+  if (pack && pack.exhausted) {
+    return say(`*خلصت الملصقات الجديدة للكلمة دي*\n> بعتلك ${pack.seen || 0} ملصق قبل كده، ومفيش جديد دلوقتي.\n> جرّب كلمة تانية، أو اكتب:\n> .ملصقات ${term} من_جديد`);
+  }
   if (!pack || !pack.buffers.length) {
     return say('❌ مالقيتش ملصقات للكلمة دي. جرّب كلمة تانية أو أبسط.');
   }
 
   try {
-    await say(`🔍 *${term}* — ${pack.buffers.length} ملصقات (${pack.anim?.length || 0} متحرك)`);
+    await say(`🔍 *${term}* — ${pack.buffers.length} ملصقات جديدة (${pack.anim?.length || 0} متحرك)`);
     for (const buf of pack.buffers) {
       await conn.sendMessage(dm, { sticker: buf });
     }
