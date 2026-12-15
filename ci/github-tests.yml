@@ -1,0 +1,28 @@
+# ملاحظة: الملف ده جاهز لكن مش متسجلش في .github/workflows لأن التوكن الحالي مالوش صلاحية workflow.
+# عشان يشتغل: انسخه لـ .github/workflows/tests.yml من حساب عنده صلاحية workflow، أو اعمل push بتوكن فيه scope اسمه workflow.
+name: tests
+# اختبارات بس: مفيش نشر، مفيش أسرار، مفيش أي اتصال بواتساب أو أي خدمة خارجية.
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: install (no scripts, no audit)
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: syntax check every module
+        run: |
+          find . -name '*.js' -not -path './node_modules/*' -print0 | xargs -0 -n1 node --check
+      - name: offline test suites
+        run: node tests/run-all.mjs
