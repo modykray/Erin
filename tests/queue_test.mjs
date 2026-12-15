@@ -72,6 +72,73 @@ const Q = await import(new URL('../lib/cmd_queue.js', import.meta.url).href);
   ok(Q.HEAVY_DEFAULT.size > 0 && Q.HEAVY_DEFAULT.has('ارسم'), 'default heavy list is a small explicit set, not whole categories');
 }
 
+/* ===== الربط: المسار الخفيف مايتغيّرش ===== */
+{
+  const pushed = [];
+  const queue = { push: (chat, fn) => { pushed.push(chat); return { ok: true, promise: fn() }; } };
+  const calls = [];
+  const light = async (m, ctx) => { calls.push(['light', m.chat, ctx]); return 'light-ok'; };
+  light.command = ['خفيف'];
+  light.category = 'tools';
+  const wrapped = Q.wrapCommandFunction(light, { queue, heavy: new Set(['ثقيل']), enabled: true });
+  const out = await wrapped({ chat: 'g1' }, { a: 1 });
+  ok(out === 'light-ok', 'lightweight command returns exactly what it returned before');
+  ok(pushed.length === 0, 'lightweight command never touches the queue');
+  ok(calls.length === 1 && calls[0][2]?.a === 1, 'lightweight command receives the same arguments');
+  ok(wrapped.command === light.command && wrapped.category === 'tools', 'wrapped command keeps its metadata');
+}
+{
+  /* الطابور مقفول: صفر إعادة تسجيل وصفر تغيير */
+  const calls = [];
+  const fakeClient = {
+    getAllCommands: () => { calls.push('getAll'); return []; },
+    registerCommand: () => calls.push('register'),
+    unregisterCommand: () => calls.push('unregister'),
+  };
+  const res = Q.installQueue({ client: fakeClient, queue: { push: () => ({ ok: true }) }, heavy: new Set(['ثقيل']), enabled: false });
+  ok(res.enabled === false && res.wrapped.length === 0, 'queue off: nothing is wrapped');
+  ok(calls.length === 0, 'queue off: the registry is never touched');
+}
+{
+  /* الطابور مفعّل: بيلف التقيل بس */
+  const registered = [];
+  const heavyFn = async () => 'heavy'; heavyFn.command = ['ثقيل'];
+  const lightFn = async () => 'light'; lightFn.command = ['خفيف'];
+  const client = {
+    getAllCommands: () => [heavyFn, lightFn],
+    registerCommand: (fn) => registered.push(Array.isArray(fn.command) ? fn.command[0] : fn.command),
+    unregisterCommand: () => {},
+  };
+  const queue = { push: (chat, fn) => ({ ok: true, promise: fn() }) };
+  const res = Q.installQueue({ client, queue, heavy: new Set(['ثقيل']), enabled: true });
+  ok(res.wrapped.join(',') === 'ثقيل', `only the heavy command is wrapped (${res.wrapped.join(',')})`);
+  ok(registered.join(',') === 'ثقيل', 'the lightweight command is not re-registered');
+}
+{
+  /* طابور مليان: رد مؤدب ومفيش تنفيذ */
+  const queue = { push: () => ({ ok: false, reason: 'busy' }) };
+  let ran = false;
+  const heavy = async () => { ran = true; }; heavy.command = ['ثقيل'];
+  const wrapped = Q.wrapCommandFunction(heavy, { queue, heavy: new Set(['ثقيل']), enabled: true });
+  const replies = [];
+  await wrapped({ chat: 'g1', reply: async (t) => replies.push(t) });
+  ok(ran === false, 'busy queue does not run the command');
+  ok(replies.length === 1 && /شغل تاني|مشغول/.test(replies[0]), 'busy queue answers politely');
+}
+{
+  /* القياس من غير أي لمس للتسجيل */
+  const cs = { beforeHandlers: [], afterHandlers: [] };
+  const okM = Q.installMetrics({ cs });
+  ok(okM === true && cs.beforeHandlers.length === 1 && cs.afterHandlers.length === 1, 'metrics hooks installed without touching commands');
+  Q.resetTiming();
+  const m = { key: { id: 'msg-1' }, chat: 'g1' };
+  await cs.beforeHandlers[0](m);
+  await cs.afterHandlers[0](m, { command: ['ثقيل'] });
+  const snap = Q.timingSnapshot();
+  ok(snap.length === 1 && snap[0].cmd === 'ثقيل', 'duration is recorded under the command name');
+  ok(Q.installMetrics({ cs: { beforeHandlers: [] } }) === false, 'metrics install is a no-op when the shape is unexpected');
+}
+
 /* ===== المفاتيح ===== */
 {
   global.db = { groups: {} };

@@ -767,6 +767,33 @@ setTimeout(() => {
   } catch (e) { console.log('[ERIN-HOOK] wrap failed', e?.message); }
 }, 9500);
 
+/* ===== طابور الأوامر التقيلة + قياس الأزمنة (الطابور مقفول افتراضياً) ===== */
+setTimeout(async () => {
+  try {
+    const { createQueue, installMetrics, installQueue, HEAVY_DEFAULT, timingSnapshot } = await import('./lib/cmd_queue.js');
+    const cs = client.commandSystem;
+    const metricsOn = !/^(0|false|off|no)$/i.test(String(process.env.ERIN_CMD_METRICS || '1'));
+    if (metricsOn && cs) {
+      const okM = installMetrics({ cs });
+      console.log('[ERIN-Q] metrics', okM ? 'on' : 'off');
+    }
+    const queueOn = /^(1|true|on|yes)$/i.test(String(process.env.ERIN_CMD_QUEUE || ''));
+    const q = createQueue({
+      maxConcurrent: Math.max(1, Number(process.env.ERIN_CMD_QUEUE_MAX || 2)),
+      maxQueue: Math.max(1, Number(process.env.ERIN_CMD_QUEUE_LEN || 12)),
+      timeoutMs: Math.max(2000, Number(process.env.ERIN_CMD_QUEUE_TIMEOUT_MS || 25000)),
+    });
+    const heavy = new Set(HEAVY_DEFAULT);
+    const res = installQueue({ client, queue: q, heavy, enabled: queueOn });
+    console.log('[ERIN-Q] queue', queueOn ? 'on' : 'off', 'wrapped=' + res.wrapped.length, 'skipped=' + res.skipped);
+    globalThis.erinQueue = {
+      on: queueOn,
+      snapshot: () => q.snapshot(),
+      timings: (opts) => timingSnapshot(opts),
+    };
+  } catch (e) { console.log('[ERIN-Q] install failed', String(e?.message || e).slice(0, 120)); }
+}, 9700);
+
 /* ===== registry probe: what the running build actually loaded ===== */
 const WATCH_CMDS = ['توقع', 'التوقع', 'نجدة', 'النجدة', 'منتج', 'بنك', 'تحدي', 'الشخصية السرية'];
 setTimeout(async () => {
