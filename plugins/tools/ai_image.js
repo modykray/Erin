@@ -29,6 +29,8 @@ const build = (tag, label, run) => {
     if (!cooldown('ai_' + tag, m.chat, 8000)) return;
     if (isUnsafePrompt(desc)) return fail(m, { code: 'UNSAFE' });
     if (isBusy()) return fail(m, { code: 'BUSY' });
+    /* المزوّد المجاني ممكن ياخد من ثواني لدقيقة — بنقول للمستخدم بدل ما يفضل ساكت */
+    try { await m.reply('*⏳ الصورة بتتعمل…*\n> المزوّد المجاني ممكن ياخد من ١٠ ثواني لدقيقة.'); } catch {}
     try {
       const out = await run(m, desc);
       await conn.sendMessage(m.chat, { image: out.buf, caption: `${label}\n\n_صورة متولّدة بالذكاء الاصطناعي — مجاني، مش من حسابك._` }, { quoted: m });
@@ -47,13 +49,13 @@ const ai = build('ai', '🎨 *صورة بالذكاء الاصطناعي*', (m, 
 const pencil = build('pencil', '✏️ *رصاص* (تحويل بالذكاء الاصطناعي)', async (m) => {
   const buf = await quotedImage(m);
   if (!buf) { const e = new Error('no-image'); e.code = 'NOIMG'; throw e; }
-  return restyle(PROMPTS.pencil, buf, { denoise: 0.5 });
+  return restyle(PROMPTS.pencil, buf, { denoise: 0.4 });
 });
 
 const cartoon = build('cartoon', '🖍️ *كرتون* (تحويل بالذكاء الاصطناعي)', async (m) => {
   const buf = await quotedImage(m);
   if (!buf) { const e = new Error('no-image'); e.code = 'NOIMG'; throw e; }
-  return restyle(PROMPTS.cartoon, buf, { denoise: 0.55 });
+  return restyle(PROMPTS.cartoon, buf, { denoise: 0.45 });
 });
 
 ai.command = ['ai'];
