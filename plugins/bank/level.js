@@ -1,13 +1,13 @@
 import { getUser, knownName } from '../../lib/member.js';
 import { LEVELS, levelIndexFor, rankFor, FIRST_RANK } from '../../lib/levels.js';
-import { awardXp } from '../../lib/xp.js';
+import { award } from '../../lib/xp.js';
 
 export default async function before(m, { conn }) {
     const { key, user } = await getUser(m, conn);
     if (!user) return false;
 
-    /* نقطة لكل رسالة جروب مع كول داون — بتتحفظ في سجل العضو نفسه */
-    try { awardXp(user, m.chat, key, knownName(key, m.chat)); } catch (e) { console.error('[ERIN-ERR] xp award', e?.message); }
+    /* نقطة لكل رسالة جروب، بس لو الجروب مفعّل النقط والعضو مش مخفي */
+    try { award(m.chat, key, knownName(key, m.chat)); } catch (e) { console.error('[ERIN-ERR] xp award', e?.message); }
 
     const xp = Number(user.xp || 0);
     const level = Number(user.level || 0);
