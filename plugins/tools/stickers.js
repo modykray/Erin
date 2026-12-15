@@ -28,6 +28,10 @@ const ownerDm = async (m, conn) => {
   for (const j of cands) {
     try { const p = await toPn(conn, m, j); if (p && /@s\.whatsapp\.net$/.test(p)) return { jid: p, via: 'toPn' }; } catch {}
   }
+  /* لو الرسالة نفسها في شات خاص (مش جروب) ومقدرناش نجيب الرقم، الشات نفسه هو الخاص بتاعه —
+     آمن إننا نبعت فيه لأنه مش جروب. الجروب عمره ما هيرجع من هنا. */
+  const chat = String(m.chat || '');
+  if (chat && !chat.endsWith('@g.us')) return { jid: chat, via: 'dm-chat' };
   return { jid: null, via: 'none', n: cands.length };
 };
 

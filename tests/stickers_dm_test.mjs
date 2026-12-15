@@ -54,6 +54,32 @@ for (const [name, m] of [
   check(`${name}: zero sends anywhere`, () => assert.equal(conn.sent.length, 0));
 }
 
+/* المالك بيكتب من الخاص بتاعه (PN) — التسليم في نفس الشات */
+{
+  const m = { chat: OWNER, sender: OWNER, text: '', reply: () => {}, react: () => {}, key: {} };
+  const conn = mkConn();
+  await handler(m, { conn, text: '' });
+  check('owner DM (PN): replies into the same DM', () => assert.ok(conn.sent.length >= 1 && conn.sent.every((x) => x.jid === OWNER)));
+}
+
+/* المالك بيكتب من الخاص والرسالة بـLID — لازم يبعت في الخاص برضه، مش جروب */
+{
+  const LID = '168659775398062@lid';
+  const m = { chat: LID, sender: LID, text: '', reply: () => {}, react: () => {}, key: { remoteJid: LID } };
+  const conn = mkConn();
+  await handler(m, { conn, text: '' });
+  check('owner DM (LID): sends into a private chat', () => assert.ok(conn.sent.length >= 1 && conn.sent.every((x) => !String(x.jid).endsWith('@g.us')), JSON.stringify(conn.sent.map((x) => x.jid))));
+}
+
+/* غير المالك في الخاص: صفر إرسال */
+{
+  const STRANGER = '201111111111@s.whatsapp.net';
+  const m = { chat: STRANGER, sender: STRANGER, text: 'ضحك', reply: () => {}, react: () => {}, key: {} };
+  const conn = mkConn();
+  await handler(m, { conn, text: 'ضحك' });
+  check('non-owner in DM: zero sends', () => assert.equal(conn.sent.length, 0));
+}
+
 /* مفيش مسار إرسال للجروب في الكود أصلاً */
 {
   const src = (await import('node:fs')).readFileSync(new URL('../plugins/tools/stickers.js', import.meta.url), 'utf8');
