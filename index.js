@@ -38,6 +38,7 @@ const maskId = (jid) => { const s2 = String(jid || ''); const at = s2.indexOf('@
 import { handleNotOk } from './lib/notok.js';
 import { isOn as betaIsOn, setOn as betaSetOn, count as betaCount, ownerOf as betaOwnerOf, record as betaRecord, cool as betaCool } from './lib/betasticker.js';
 import { record as activityRecord } from './lib/activity.js';
+import rateLimitHook from './plugins/group/rate_limit_hook.js';
 import { isLost } from './lib/lost.js';
 import { downloadContentFromMessage } from '@whiskeysockets/baileys';
 import { installDecoder, webpReport, SOUND_INFO, logChunks, webpCompact, digestB64 } from './lib/soundsticker.js';
@@ -677,6 +678,7 @@ const powerTimer = setInterval(() => {
   cs.beforeHandlers.push(pvtHook);
   cs.beforeHandlers.push(notokHook);
   cs.beforeHandlers.push(nickHook);
+  cs.beforeHandlers.push(rateLimitHook);
   cs.beforeHandlers.push(goodnightHook);
   cs.beforeHandlers.push(qalbiHook);
   cs.beforeHandlers.push(mathalHook);

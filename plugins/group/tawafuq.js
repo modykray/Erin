@@ -55,7 +55,7 @@ export default make('tawafuq', 6000, async (m, { conn }) => {
     const meta = await conn.groupMetadata(m.chat);
     participants = meta?.participants || [];
   } catch (e) {
-    console.log('[ERIN-TWF] metadata-fail', String(e?.message || e).slice(0, 120));
+    console.log('[ERIN-TWF] metadata-fail');
     return m.reply('*مش قادر أقرأ أعضاء الجروب دلوقتي. جرّب تاني*');
   }
 
@@ -78,13 +78,14 @@ export default make('tawafuq', 6000, async (m, { conn }) => {
 
   /* قفل أمان: مفيش إرسال بأي ID خام */
   if (!isMentionJid(a) || !isMentionJid(b)) {
-    console.log('[ERIN-TWF] bad-mention', JSON.stringify({ a: String(a).slice(0, 20), b: String(b).slice(0, 20) }));
+    console.log('[ERIN-TWF] bad-mention', JSON.stringify({ a: isMentionJid(a) ? 'jid' : 'raw', b: isMentionJid(b) ? 'jid' : 'raw' }));
     return m.reply('*مش قادر أعمل منشن صح دلوقتي. جرّب تاني*');
   }
 
   const key = [numOf(a), numOf(b)].sort().join('|');
   const pct = 5 + hashN('twf|' + key, 96);
   const text = `💞 *نسبة التوافق*\n\n@${numOf(a)} 💚 @${numOf(b)}\n\`${bar(pct)}\` *${pct}%*\n\n${verdict(pct)}\n\n> نسبة هزار، ملهاش أي حساب حقيقي 🙂`;
-  console.log('[ERIN-TWF] send', JSON.stringify({ mentions: [a, b], pct }));
+  /* لوج من غير أي معرّفات: عدد المنشنز وعدد الـjids الصالحة بس */
+  console.log('[ERIN-TWF] ok', JSON.stringify({ mentions: [a, b].length, valid: [a, b].filter(isMentionJid).length }));
   await say(conn, m, text, [a, b]);
 }, ['توافق']);
