@@ -1,6 +1,6 @@
 import { getUser, knownName } from '../../lib/member.js';
 import { LEVELS, levelIndexFor, rankFor, FIRST_RANK } from '../../lib/levels.js';
-import { award } from '../../lib/xp.js';
+import { award } from '../../lib/group_xp.js';
 
 export default async function before(m, { conn }) {
     const { key, user } = await getUser(m, conn);

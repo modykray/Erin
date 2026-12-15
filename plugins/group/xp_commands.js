@@ -6,7 +6,7 @@ import { rankFor, levelIndexFor, nextLevelXp, LEVELS } from '../../lib/levels.js
 import {
   award, xpOf, topWeek, topMonth, weekKey, monthKey, getLang, setLang,
   isEnabled, setEnabled, isOptedOut, setOptOut, resetGroup,
-} from '../../lib/xp.js';
+} from '../../lib/group_xp.js';
 
 const T = {
   ar: {
