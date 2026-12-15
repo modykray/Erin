@@ -30,11 +30,11 @@ const build = (tag, label, fn) => {
   return handler;
 };
 
-const rassas = build('SKETCH', '✏️ *رسم رصاص*', (b) => pencil(b));
+const rassas = build('SKETCH', '✏️ *رسم رصاص* (فلتر محلي على صورتك)', (b) => pencil(b));
 rassas.command = ['رصاص'];
 rassas.usage = ['رصاص'];
 
-const carton = build('TOON', '🖍️ *كرتون*', (b) => cartoon(b));
+const carton = build('TOON', '🖍️ *كرتون* (فلتر محلي على صورتك)', (b) => cartoon(b));
 carton.command = ['كرتون'];
 carton.usage = ['كرتون'];
 
