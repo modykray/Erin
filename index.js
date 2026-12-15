@@ -14,6 +14,7 @@ import { startReconnect, markOpen, startDeadSocketWatch, noteCloseCode } from '.
 import { installSessionImportRoute } from './lib/session_import.js';
 import { installDataRoutes } from './lib/data_ops.js';
 import { installAiTestRoute } from './lib/ai_test.js';
+import { installRasmTestRoute } from './lib/rasm_test.js';
 import { modeArg } from './lib/erin_mode.js';
 import { push as recentPush } from './lib/recent_msgs.js';
 import { toggleCard } from './lib/toggle_card.js';
@@ -784,6 +785,7 @@ try {
   installSessionImportRoute({ getClient: () => client });
   installDataRoutes({ getClient: () => client });
   installAiTestRoute({ ask: askGeminiChat });
+  installRasmTestRoute();
 global.webRoutes.push({
     prefix: '/gemtest',
     handler: async (req, res) => {
