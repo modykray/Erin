@@ -30,7 +30,8 @@ import UltraDB from "./system/UltraDB.js";
 import sub from './sub.js';
 import { mentionMap, displayMember, mentionTag } from './lib/member.js';
 import { createHash } from 'node:crypto';
-import { recordOf, noticeFor } from './lib/kashf.js';
+import { recordOf, noticeFor, textOf } from './lib/kashf.js';
+import { isDreamCommand, redactToken } from './lib/dreams.js';
 /* بصمة قصيرة للّوج: مفيش نص ولا رقم كامل */
 const shortHash = (x) => { try { return createHash('sha1').update(String(x || '')).digest('hex').slice(0, 8); } catch { return 'x'; } };
 const maskId = (jid) => { const s2 = String(jid || ''); const at = s2.indexOf('@'); if (at < 0) return shortHash(s2); const u = s2.slice(0, at); const keep = u.slice(-3); return '…' + keep + s2.slice(at); };
@@ -533,7 +534,9 @@ const handleKashf = async (sock, wm) => {
   const pm = wm?.message?.protocolMessage;
   const isRevoke = pm && (pm.type === 0 || pm.type === 'REVOKE') && pm.key?.id;
   if (!isRevoke) {
-    if (on && wm?.key?.id && wm.message && !wm.message.protocolMessage) kashfStore(chat, wm.key.id, wm);
+    /* نص الحلم ميتخزنش في كاش الكشف ولا أي مسار احتفاظ — باقي الأوامر زي ما هي */
+    const keepText = !isDreamCommand((() => { try { return textOf(wm); } catch { return ''; } })());
+    if (on && keepText && wm?.key?.id && wm.message && !wm.message.protocolMessage) kashfStore(chat, wm.key.id, wm);
     return;
   }
   if (!on) return;
@@ -640,7 +643,7 @@ const cmdFixHook = async (m) => {
       if (typeof canon === 'string' && canon) {
         m.body = pfx + canon + rest;
         if (m.text) m.text = pfx + canon + rest;
-        console.log('[ERIN-CMDFIX]', JSON.stringify(tok), '->', JSON.stringify(canon));
+        console.log('[ERIN-CMDFIX]', JSON.stringify(redactToken(tok)), '->', JSON.stringify(canon));
         return false;
       }
     }
@@ -651,12 +654,12 @@ const cmdFixHook = async (m) => {
       if (typeof canonAlt === 'string' && canonAlt) {
         m.body = pfx + canonAlt + rest;
         if (m.text) m.text = pfx + canonAlt + rest;
-        console.log('[ERIN-CMDFIX] norm', JSON.stringify(tok), '->', JSON.stringify(canonAlt));
+        console.log('[ERIN-CMDFIX] norm', JSON.stringify(redactToken(tok)), '->', JSON.stringify(canonAlt));
         return false;
       }
     }
-    console.log('[ERIN-CMD]', JSON.stringify(tok).slice(0, 40), 'sender=', m.sender, 'owner=', !!m.isOwner, 'admin=', !!m.isAdmin, 'cmd=', hit ? 'ok' : 'none');
-    if (!hit) console.log('[ERIN-NOCMD]', JSON.stringify(tok).slice(0, 60));
+    console.log('[ERIN-CMD]', JSON.stringify(redactToken(tok)).slice(0, 40), 'sender=', m.sender, 'owner=', !!m.isOwner, 'admin=', !!m.isAdmin, 'cmd=', hit ? 'ok' : 'none');
+    if (!hit) console.log('[ERIN-NOCMD]', JSON.stringify(redactToken(tok)).slice(0, 60));
   } catch (e) { console.error('[ERIN-ERR] cmdFix', e?.message); }
   return false;
 };
@@ -702,7 +705,7 @@ const powerTimer = setInterval(() => {
       let t = String(m.body || m.text || '').trim();
       if (!/^[./!]/.test(t)) return true;
       m.isOwner = true; if (a) a.isOwner = true;
-      console.log('[ERIN-SELFCMD]', JSON.stringify(String(t.split(/\s+/)[0] || '')), 'len=' + t.length);
+      console.log('[ERIN-SELFCMD]', JSON.stringify(redactToken(String(t.split(/\s+/)[0] || ''))), 'len=' + t.length);
       return false;
     } catch { return true; }
   });

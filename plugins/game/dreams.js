@@ -5,7 +5,13 @@ import { cooldown } from '../../lib/funlib.js';
 
 const MAX = 600;
 
+const isPrivate = (m) => !String(m.chat || '').endsWith('@g.us');
+
 const handler = async (m, { text }) => {
+  /* الحلم كلام خاص: الأمر بيشتغل في الخاص بس، ومفيش أي معالجة في الجروبات */
+  if (!isPrivate(m)) {
+    return m.reply('*🌙 الأمر ده في الخاص بس*\n> ابعتلي *.تفسير* في شات خاص بيني وبينك، عشان كلامك ميبقاش قدام جروب.');
+  }
   const dream = String(text || '').trim();
   if (!dream) {
     return m.reply('*🌙 اكتب الحلم بعد الأمر*\n> مثال: *.تفسير حلمت إني بطير فوق البحر*\n\n_قراءة احتمالية للهزار والتأمل، مش تنبؤ ولا تشخيص._');
