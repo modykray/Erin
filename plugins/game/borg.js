@@ -77,6 +77,9 @@ const SYS = `أنت عرّاف مصري دمه خفيف بيكتب برج الي
 قواعد صارمة: ده هزار وترفيه بس، مش تنبؤ حقيقي ومش علم. متهددش حد ومتتكلمش في الموت أو المرض أو الدين أو السياسة أو الفلوس الجدية (قروض، خسارة، استقالة). متقولش نصايح طبية أو قانونية. مفيش هاشتاجات، وأقل من 500 حرف.`;
 
 const MODEL = process.env.GEMINI_MODEL || 'gemini-3-flash-preview';
+import { byIndex, pageText, isPageCmd, parsePage, traitsText } from '../../lib/zodiac.js';
+import { setPending, getPending, clearPending } from '../../lib/zodiac_pick.js';
+
 const FALLBACK = 'gemini-flash-lite-latest';
 
 /* نفس سلسلة lib/gemini.js: مفاتيح متعددة وموديلات ومزودين مجانيين قبل ما نسكت */
@@ -85,13 +88,30 @@ const call = async (text, system) => {
   return r.text;
 };
 
+const normArg = (x) => String(x || '').normalize('NFKC').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').trim();
+
 const handler = async (m, { text }) => {
+  const arg = (text || '').trim();
+  const flat = normArg(arg);
+
+  /* ===== اختيار البرج بالقائمة والصفات (ترفيه) — من غير أي نداء شبكة ===== */
+  if (!arg) return m.reply(pageText('🔮 اختار برجك', 1));
+  if (isPageCmd(arg)) return m.reply(pageText('🔮 اختار برجك', parsePage(arg)));
+  if (flat === 'تحديد') {
+    const sign = getPending(m);
+    if (!sign) return m.reply('*مفيش اختيار محفوظ*\n> اكتب *.برجي* واختار رقم برجك الأول.');
+    clearPending(m);
+    return m.reply(traitsText(sign));
+  }
+  if (/^\d{1,2}$/.test(flat)) {
+    const sign = byIndex(flat);
+    if (!sign) return m.reply('*❌ الرقم لازم يكون من ١ لـ١٢*\n> اكتب *.برجي* تشوف القائمة.');
+    setPending(m, sign);
+    return m.reply(`*${sign.emoji} ${sign.name}*\n\nاكتب *.برجي تحديد* تشوف الصفات، أو *.برجي* تغيّر اختيارك.`);
+  }
+
   const now = Date.now();
   if (now - (last.get(m.sender) || 0) < COOLDOWN) return;
-  const arg = (text || '').trim();
-  if (!arg) {
-    return m.reply('*🔮 اكتب برجك*\nمثال: .ابراج السرطان أو .برج السرطان\n\nالابراج: الحمل، الثور، الجوزاء، السرطان، الأسد، العذراء، الميزان، العقرب، القوس، الجدي، الدلو، الحوت');
-  }
   const sign = findSign(arg);
   if (!sign) {
     return m.reply('*❓ مش عارف البرج ده*\nجرب: .برج السرطان\nالابراج: الحمل، الثور، الجوزاء، السرطان، الأسد، العذراء، الميزان، العقرب، القوس، الجدي، الدلو، الحوت');
