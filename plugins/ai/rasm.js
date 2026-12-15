@@ -79,5 +79,7 @@ const handler = async (m, { conn, args }) => {
 handler.usage = ['ارسم قطة على كرسي أزرق'];
 handler.category = 'ai';
 handler.command = ['ارسم'];
+/* مخفي من قوائم الأوامر لحد ما يتفعّل فعلاً — مش بنعلن عن أمر مش شغال */
+handler.hidden = true;
 
 export default handler;
