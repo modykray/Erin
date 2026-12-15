@@ -13,8 +13,7 @@ import { startWatchdog } from './lib/watchdog.js';
 import { startReconnect, markOpen, startDeadSocketWatch, noteCloseCode } from './lib/reconnect.js';
 import { installSessionImportRoute } from './lib/session_import.js';
 import { installDataRoutes } from './lib/data_ops.js';
-import { installAiTestRoute, installStickerTestRoute } from './lib/ai_test.js';
-import { buildPack } from './lib/stickers.js';
+import { installAiTestRoute } from './lib/ai_test.js';
 import { askGeminiChat } from './plugins/ai/gemini_chat.js';
 import { setReconnectPaused } from './lib/reconnect.js';
 /* وضع السكون: مفيش إعادة اتصال تلقائي طول ما مفيش جلسة مسجّلة (وقت الاقتران). أول ما تبقى
@@ -763,7 +762,6 @@ try {
   installSessionImportRoute({ getClient: () => client });
   installDataRoutes({ getClient: () => client });
   installAiTestRoute({ ask: askGeminiChat });
-  installStickerTestRoute({ build: buildPack });
 global.webRoutes.push({
     prefix: '/gemtest',
     handler: async (req, res) => {
