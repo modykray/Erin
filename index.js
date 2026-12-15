@@ -15,7 +15,6 @@ import { installSessionImportRoute } from './lib/session_import.js';
 import { installDataRoutes } from './lib/data_ops.js';
 import { installAiTestRoute } from './lib/ai_test.js';
 import { installRasmTestRoute } from './lib/rasm_test.js';
-import { installXoxoTestRoute } from './lib/xoxo_test.js';
 import { modeArg } from './lib/erin_mode.js';
 import { push as recentPush } from './lib/recent_msgs.js';
 import { toggleCard } from './lib/toggle_card.js';
@@ -793,7 +792,6 @@ try {
   installDataRoutes({ getClient: () => client });
   installAiTestRoute({ ask: askGeminiChat });
   installRasmTestRoute();
-  installXoxoTestRoute();
 global.webRoutes.push({
     prefix: '/gemtest',
     handler: async (req, res) => {
