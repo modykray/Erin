@@ -1,5 +1,5 @@
-import { Scrapy } from "meowsab";
 import { gifToMp4 } from "../../system/utils.js";
+import { fetchAnimeGif } from "../../lib/anime_gif.js";
 
 let handler = async (m, { conn }) => {
     try {
@@ -15,9 +15,8 @@ let handler = async (m, { conn }) => {
             return m.reply(`*🕸️ ~ العضو مش في الجروب*`);
         }
 
-        const res = await Scrapy.AnimeGif("slap");
-        const { url, anime_name } = res.results[0];
-        const video = await gifToMp4(url);
+        const { url, anime: anime_name } = await fetchAnimeGif("slap");
+                const video = await gifToMp4(url);
         
         await conn.sendMessage(m.chat, {
             caption: `*_@${m.sender.split('@')[0]} صفع @${target.split('@')[0]}_*\n> *_الانمي: ${anime_name}_*`,
