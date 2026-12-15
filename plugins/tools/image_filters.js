@@ -31,7 +31,7 @@ const handler = async (m, { conn, args }) => {
 };
 
 handler.usage = ['فلاتر', 'فلاتر ضباب'];
-handler.category = 'tools';
+handler.category = 'media';
 handler.command = ['فلاتر', 'فلتر'];
 
 export default handler;

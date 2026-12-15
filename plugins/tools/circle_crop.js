@@ -22,7 +22,7 @@ const handler = async (m, { conn }) => {
 };
 
 handler.usage = ['قص'];
-handler.category = 'tools';
+handler.category = 'media';
 handler.command = ['قص', 'دايري', 'دائري'];
 
 export default handler;

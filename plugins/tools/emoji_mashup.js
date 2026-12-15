@@ -20,7 +20,7 @@ const handler = async (m, { conn, args }) => {
 };
 
 handler.usage = ['دمج 😂 🐱'];
-handler.category = 'tools';
+handler.category = 'media';
 handler.command = ['دمج', 'مزج'];
 
 export default handler;

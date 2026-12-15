@@ -32,7 +32,7 @@ const handler = async (m, { conn }) => {
 };
 
 handler.usage = ['pdf'];
-handler.category = 'tools';
+handler.category = 'other';
 handler.command = ['pdf', 'بي_دي_اف'];
 
 export default handler;
