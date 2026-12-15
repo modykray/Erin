@@ -4,7 +4,11 @@ import { gifToMp4 } from "../../system/utils.js";
 let handler = async (m, { conn }) => {
     try {
         let target = m.mentionedJid?.[0] || m.quoted?.sender;
-        if (!target) return m.reply(`*~ 💙 منشن شخص مثل /${command} @${m.sender.split('@')[0]} ❤️ ~*`);
+        if (!target) {
+            const mm = String(m.text || '').match(/@(\d{6,})/);
+            if (mm) target = mm[1] + '@s.whatsapp.net';
+        }
+        if (!target) return m.reply(`*~ 💙 منشن شخص مثل /${handler.command[0]} @${m.sender.split('@')[0]} ❤️ ~*`);
 
         let group = await conn.groupMetadata(m.chat);
         if (!group.participants.find(p => p.id === target)) {
@@ -23,7 +27,8 @@ let handler = async (m, { conn }) => {
         });
 
     } catch (e) {
-        m.reply(e.message);
+        console.error('[GIF]', handler.command[0], e?.message || e);
+        m.reply('*⚠️ حصلت مشكلة في الطلب، جرب تاني بعد شوية*');
     }
 }
 handler.usage = ["ابكي @منشن"];
