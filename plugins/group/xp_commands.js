@@ -2,7 +2,7 @@
    و .اخفاء_نقط / .اظهار_نقط للعضو، و .لغة للتفضيل الشخصي.
    التتبع مقفول افتراضياً في كل جروب، والتخزين أعداد بس. */
 import { getUser, numOf } from '../../lib/member.js';
-import { rankFor, levelIndexFor, nextLevelXp, LEVELS } from '../../lib/levels.js';
+import { groupRank, nextGroupRank } from '../../lib/group_ranks.js';
 import {
   award, xpOf, topWeek, topMonth, weekKey, monthKey, getLang, setLang,
   isEnabled, setEnabled, isOptedOut, setOptOut, resetGroup,
@@ -118,10 +118,8 @@ const myLevel = async (m) => {
   if (!isEnabled(m.chat)) return m.reply(`${L.off}\n${L.offHint}`);
   if (isOptedOut(m.sender)) return m.reply(`${L.hidden}\n${L.hiddenHint}`);
   const xp = xpOf(m.chat, m.sender);
-  const idx = levelIndexFor(xp);
-  const rank = rankFor(xp);
-  const nextMin = nextLevelXp(idx);
-  const nextName = LEVELS[idx + 1]?.name || '';
+  const rank = groupRank(xp);
+  const nxt = nextGroupRank(xp);
   const week = topWeek(m.chat, 500);
   const pos = week.findIndex((r) => numOf(r.jid) === numOf(m.sender)) + 1;
   return m.reply([
@@ -129,7 +127,7 @@ const myLevel = async (m) => {
     '',
     `*${L.xp}:* ${xp}`,
     `*${L.rank}:* ${rank}`,
-    nextName ? `*${L.next}:* ${nextName} — ${L.toGo} ${Math.max(0, nextMin - xp)} ${L.pts}` : '',
+    nxt ? `*${L.next}:* ${nxt.name} — ${L.toGo} ${nxt.need} ${L.pts}` : '',
     pos ? `*${L.pos}:* #${pos}` : '',
   ].filter(Boolean).join('\n'));
 };
