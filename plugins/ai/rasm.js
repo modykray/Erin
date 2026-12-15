@@ -28,6 +28,10 @@ let lastAt = 0;
 let busy = false;
 
 const handler = async (m, { conn, args }) => {
+  /* مقفول للمستخدمين لحد ما يتأكد دعم المزوّد رسمياً ويتحط فحص محتوى مقفول على الصورة الناتجة نفسها */
+  if (process.env.ERIN_RASM_ENABLED !== '1') {
+    return m.reply('*⏸️ .ارسم لسه مقفول*\n> مش هبعت صور قبل ما يكون فيه فحص محتوى مقفول على الصورة نفسها. المسار التجريبي محمي للمطور بس.');
+  }
   const prompt = String((args || []).join(' ')).trim();
   if (!prompt) return m.reply('*🎨 ارسم*\n> اكتب وصف الصورة: *.ارسم قطة على كرسي أزرق*');
   if (prompt.length < 3) return m.reply('*❌ الوصف قصير جداً*');
