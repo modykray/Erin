@@ -1,0 +1,63 @@
+/* .ملصقات: للمالك بس، والتسليم في الخاص بتاعه فقط — الجروب اللي اتكتب فيه الأمر مبيستقبلش ولا رسالة. */
+import assert from 'node:assert';
+
+let pass = 0, fail = 0;
+const check = (n, fn) => { try { fn(); pass++; } catch (e) { fail++; console.log('FAIL', n, '-', e.message); } };
+
+const GROUP = '120363400000000000@g.us';
+const OWNER = '201044013292@s.whatsapp.net';
+
+const mkM = (o = {}) => ({ chat: GROUP, sender: OWNER, text: '', reply: () => {}, react: () => {}, ...o });
+const mkConn = () => { const sent = []; return { sent, sendMessage: async (jid, payload) => { sent.push({ jid, payload }); } }; };
+
+globalThis.erinIsOwnerMsg = (m) => m.isOwner === true;
+
+const { default: handler } = await import('../plugins/tools/stickers.js');
+
+/* مالك في جروب، من غير كلمة بحث: كل الردود في الخاص */
+{
+  const m = mkM({ isOwner: true });
+  const conn = mkConn();
+  await handler(m, { conn, text: '' });
+  check('owner: sends something', () => assert.ok(conn.sent.length >= 1));
+  check('owner: every message goes to his DM', () => assert.ok(conn.sent.every((x) => x.jid === OWNER), JSON.stringify(conn.sent.map((x) => x.jid))));
+  check('owner: nothing at all to the group', () => assert.equal(conn.sent.filter((x) => x.jid === GROUP).length, 0));
+}
+
+/* مالك ومفيهوش jid نصي صالح (LID): لازم يلاقي الـPN من الـkey، وميسقطش للجروب */
+{
+  const m = mkM({ isOwner: true, sender: '168659775398062@lid', key: { participantAlt: OWNER } });
+  const conn = mkConn();
+  await handler(m, { conn, text: '' });
+  check('lid owner: resolved to PN dm', () => assert.ok(conn.sent.every((x) => x.jid === OWNER)));
+  check('lid owner: group still empty', () => assert.equal(conn.sent.filter((x) => x.jid === GROUP).length, 0));
+}
+
+/* مالك من غير أي jid قابل للتحديد: مفيش إرسال خالص (ممنوع fallback للجروب) */
+{
+  const m = mkM({ isOwner: true, sender: '168659775398062@lid' });
+  const conn = mkConn();
+  await handler(m, { conn, text: 'ضحك' });
+  check('no dm resolvable: zero sends', () => assert.equal(conn.sent.length, 0));
+}
+
+/* غير المالك: صفر إرسال في أي مكان */
+for (const [name, m] of [
+  ['admin', mkM({ isAdmin: true })],
+  ['developer', mkM({ isDeveloper: true })],
+  ['member', mkM({})],
+]) {
+  const conn = mkConn();
+  await handler(m, { conn, text: 'ضحك' });
+  check(`${name}: zero sends anywhere`, () => assert.equal(conn.sent.length, 0));
+}
+
+/* مفيش مسار إرسال للجروب في الكود أصلاً */
+{
+  const src = (await import('node:fs')).readFileSync(new URL('../plugins/tools/stickers.js', import.meta.url), 'utf8');
+  check('no send to m.chat anywhere', () => assert.ok(!/sendMessage\(\s*m\.chat/.test(src)));
+  check('no m.reply to the group', () => assert.ok(!/m\.reply\(/.test(src)));
+}
+
+console.log(`${fail === 0 ? 'ALL PASS' : 'FAILURES'} — ${pass} passed, ${fail} failed`);
+process.exit(fail === 0 ? 0 : 1);

@@ -16,24 +16,34 @@ const isOwnerOnly = (m) => {
   return !!(m && m.isOwner === true);
 };
 
+/* عنوان التسليم: الخاص بتاع المالك بس. لو مش قادرين نحدد رقمه، مفيش إرسال خالص —
+   ممنوع أي fallback للجروب اللي اتكتب فيه الأمر. */
+const ownerDm = (m) => {
+  const cands = [m.sender, m.key?.senderPn, m.key?.participantAlt, m.key?.remoteJidAlt, m.key?.participant];
+  for (const j of cands) if (j && /@s\.whatsapp\.net$/.test(j)) return j;
+  return null;
+};
+
 const run = async (m, { conn, text }) => {
   if (!isOwnerOnly(m)) return;
+  const dm = ownerDm(m);
+  if (!dm) return; /* مفيش خاص = مفيش إرسال، ومفيش أي حاجة في الجروب */
+  const say = (t) => conn.sendMessage(dm, { text: t }, { quoted: m });
+
   const term = String(text || '').trim().replace(/\s+/g, ' ');
   if (!term) {
-    return m.reply('*اكتب الاسم أو الموضوع بعد الأمر:*\n.ملصقات جورجينا\n.ملصقات كريستيانو\n.ملصقات مضحكة');
+    return say('*اكتب الاسم أو الموضوع بعد الأمر:*\n.ملصقات جورجينا\n.ملصقات كريستيانو\n.ملصقات مضحكة');
   }
-  if (term.length > MAX_Q) return m.reply('*الكلمة طويلة قوي، اختصرها*');
+  if (term.length > MAX_Q) return say('*الكلمة طويلة قوي، اختصرها*');
 
-  const chat = m.chat;
-  if (busy.has(chat)) return m.reply('*استنى، لسه بجيب اللي قبله*');
+  if (busy.has(dm)) return say('*استنى، لسه بجيب اللي قبله*');
   const now = Date.now();
-  if (now - (last.get(chat) || 0) < COOLDOWN_MS) {
-    return m.reply('⏳ استنى ' + Math.ceil((COOLDOWN_MS - (now - last.get(chat))) / 1000) + ' ثانية');
+  if (now - (last.get(dm) || 0) < COOLDOWN_MS) {
+    return say('⏳ استنى ' + Math.ceil((COOLDOWN_MS - (now - last.get(dm))) / 1000) + ' ثانية');
   }
-  last.set(chat, now);
+  last.set(dm, now);
 
-  busy.add(chat);
-  try { m.react('🔎'); } catch {}
+  busy.add(dm);
   let pack = null;
   try {
     pack = await Promise.race([
@@ -42,23 +52,20 @@ const run = async (m, { conn, text }) => {
     ]);
   } catch (e) {
     console.log('[ERIN-STK] build-fail', String(e?.message || e).slice(0, 120));
-  } finally { busy.delete(chat); }
+  } finally { busy.delete(dm); }
 
   if (!pack || !pack.buffers.length) {
-    try { m.react('❌'); } catch {}
-    return m.reply('❌ مالقيتش ملصقات للكلمة دي. جرّب كلمة تانية أو أبسط.');
+    return say('❌ مالقيتش ملصقات للكلمة دي. جرّب كلمة تانية أو أبسط.');
   }
 
   try {
-    await conn.sendMessage(chat, { text: `🔍 *${term}* — ${pack.buffers.length} ملصقات` }, { quoted: m });
+    await say(`🔍 *${term}* — ${pack.buffers.length} ملصقات (${pack.anim?.length || 0} متحرك)`);
     for (const buf of pack.buffers) {
-      await conn.sendMessage(chat, { sticker: buf });
+      await conn.sendMessage(dm, { sticker: buf });
     }
-    try { m.react('✅'); } catch {}
-    console.log('[ERIN-STK] sent', JSON.stringify({ chat: '…' + String(chat).slice(-6), n: pack.buffers.length, term: term.slice(0, 24) }));
+    console.log('[ERIN-STK] sent', JSON.stringify({ dm: true, n: pack.buffers.length, anim: pack.anim?.length || 0 }));
   } catch (e) {
     console.log('[ERIN-STK] send-fail', String(e?.message || e).slice(0, 120));
-    try { m.react('❌'); } catch {}
   }
 };
 
