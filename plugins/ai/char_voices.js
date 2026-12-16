@@ -2,7 +2,7 @@
    كلهم على نفس المسار: نص بعد الأمر أو فويس نوت → تفريغ → جواب → فويس نوت واحد.
    الصوت: Fish s3-pro-free بالـreference_id بتاع الشخصية، وفولباك صوت افتراضي ثم Google TTS ثم نص. */
 import { make } from '../../lib/funlib.js';
-import { runVoiceCommand, ERIN_VOICE, SUKUNA_VOICE, GUMBALL_VOICE, FINN_VOICE, MARINETTE_VOICE, BASIT_VOICE, JAKE_VOICE, CLARENCE_VOICE, JEFF_VOICE, SUMO_VOICE, RIGBY_VOICE, MORDECAI_VOICE, SKIPS_VOICE, BOPS_VOICE, BENSON_VOICE } from '../../lib/voicebot.js';
+import { runVoiceCommand, ERIN_VOICE, SUKUNA_VOICE, GUMBALL_VOICE, FINN_VOICE, MARINETTE_VOICE, BASIT_VOICE, JAKE_VOICE, CLARENCE_VOICE, JEFF_VOICE, SUMO_VOICE, RIGBY_VOICE, MORDECAI_VOICE, SKIPS_VOICE, BOPS_VOICE, BENSON_VOICE, MUSCLE_VOICE, FIVES_VOICE } from '../../lib/voicebot.js';
 
 const RULES = 'ردّك بالعامية المصرية، جملة أو جملتين قصيرتين جدًا (أقصى ٢٦٠ حرف)، '
   + 'من غير إيموجي ولا هاشتاجات ولا وصف حركة، ومفيش مقدمات. جاوب على السؤال نفسه على طول. '
@@ -25,6 +25,8 @@ export const VOICES = [
   { tag: 'SKIPS',   label: 'سكيبس',  names: ['سكيبس', 'skips'],              voice: SKIPS_VOICE,   who: 'سكيبس: شخصية بتحكي وتشرح ببساطة وبطريقة مسلية، ودمها خفيف.' },
   { tag: 'BOPS',    label: 'بوبس',   names: ['بوبس', 'bops'],                voice: BOPS_VOICE,    who: 'بوبس: شاب صغير دمه خفيف وطاقته عالية، بيرد بسرعة وبساطة.' },
   { tag: 'BENSON',  label: 'بينسون', names: ['بينسون', 'benson'],            voice: BENSON_VOICE,  who: 'بينسون: شخصية كرتونية كبار شوية ودمها خفيف، بترد بجدعنة وبساطة.' },
+  { tag: 'MUSCLE',  label: 'مسل',    names: ['مسل', 'muscle'],                voice: MUSCLE_VOICE,  who: 'مسل: شخصية قوية وجسمها ضخم، دمها خفيف وبتتكلم بحماس وبساطة.' },
+  { tag: 'FIVES',   label: 'فايف',   names: ['فايف', 'fives'],                voice: FIVES_VOICE,   who: 'فايف: شخصية هادية وخفيفة الظل، بترد بجمل قصيرة وبطريقة مسلية.' },
 ];
 /* ================================== */
 
