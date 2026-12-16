@@ -125,6 +125,28 @@ const mk = ({ sender = OWNER, mention = [], chat = CHAT, isAdmin = false, noGrou
   check('rate-overlimit gets a clear Arabic reply', () => assert.ok(/جرّب بعد لحظة/.test((rl.sent[0] || {}).text || '')));
 }
 
+/* ٣ب) لو الإرسال نفسه فشل: التسجيل بينجح ومفيش خطأ بيطلع للمستخدم */
+{
+  const rec = [];
+  const conn = {
+    user: { id: BOT, lid: '999999999999999:3@lid' },
+    groupMetadata: async () => ({ participants: MEMBERS }),
+    sendMessage: async (c, p) => { rec.push(p); return { key: { id: 'R' } }; },
+  };
+  const m = {
+    chat: CHAT, sender: OWNER, key: { remoteJid: CHAT, id: 'M9' },
+    mentionedJid: ['201444444444@s.whatsapp.net', '201555555555@s.whatsapp.net', '201111111111@s.whatsapp.net'],
+    text: '', body: '',
+    reply: async () => { const e = new Error('rate-overlimit'); throw e; },
+  };
+  globalThis.erinIsOwnerMsg = () => true;
+  let threw = null;
+  try { await female(m, { conn, text: '' }); } catch (e) { threw = e; }
+  check('send failure does not throw', () => assert.equal(threw, null));
+  check('registration still happened', () => assert.equal(G.genderOf('201555555555@s.whatsapp.net'), 'f'));
+  check('fallback send attempted without quote', () => assert.ok(rec.length >= 1 && rec[0].text));
+}
+
 /* ٤) الأمرين مسجلين بالأسماء الصح */
 {
   check('female spellings covered', () => {

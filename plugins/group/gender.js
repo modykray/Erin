@@ -44,9 +44,32 @@ const isAdminIn = (parts, jid) => {
 
 const usage = (g) => `*❲ ${g === 'f' ? '♀️' : '♂️'} ❳* اكتب الأمر ومعاه منشن من ${MIN_MENTIONS} لـ${MAX_MENTIONS} عضو.\nمثال: \`.${g === 'f' ? 'أنثى' : 'ذكر'}\` + المنشنات`;
 
-export const makeGenderHandler = (g) => async (m, { conn }) => {
+/* الرد نفسه ممكن يفشل (rate-overlimit من واتساب على الإرسال) — وده اللي كان بيوصل
+   للمستخدم كـ"الأمر فيه خطأ، كلم المطورين" بعد ما التسجيل كان نجح فعلاً.
+   فبنلف الرد في حماية، ولو الفشل حصل بنحاول مرة تانية من غير اقتباس، وبنكتب السطر في اللوج. */
+const safeReply = async (m, conn, text) => {
+  try { return await m.reply(text); } catch (e) {
+    console.log('[ERIN-GEND] reply-fail', String(e?.message || e).slice(0, 60));
+    try { return await conn.sendMessage(m.chat || m.key?.remoteJid, { text }); } catch (e2) {
+      console.log('[ERIN-GEND] reply-fail-2', String(e2?.message || e2).slice(0, 60));
+      return null;
+    }
+  }
+};
+
+export const makeGenderHandler = (g) => async (m, ctx) => {
+  const conn = ctx?.conn;
+  try {
+    return await run(g, m, conn);
+  } catch (e) {
+    console.log('[ERIN-GEND] fail', String(e?.message || e).slice(0, 80));
+    return null;
+  }
+};
+
+const run = async (g, m, conn) => {
   const chat = m.chat || m.key?.remoteJid;
-  if (!String(chat).endsWith('@g.us')) return m.reply('*الأمر ده للجروبات بس*');
+  if (!String(chat).endsWith('@g.us')) return safeReply(m, conn, '*الأمر ده للجروبات بس*');
 
   const mentions = [...new Set((m.mentionedJid || m.mentions || []).map(clean).filter(isJid))];
 
@@ -54,14 +77,14 @@ export const makeGenderHandler = (g) => async (m, { conn }) => {
   const owner = !!(globalThis.erinIsOwnerMsg && globalThis.erinIsOwnerMsg(m));
   if (!owner) {
     const parts = await partsOf(conn, chat);
-    if (!parts) return m.reply('*مش قادر أتأكد من صلاحيتك دلوقتي، جرّب بعد لحظة*');
+    if (!parts) return safeReply(m, conn, '*مش قادر أتأكد من صلاحيتك دلوقتي، جرّب بعد لحظة*');
     const sender = m.sender || m.key?.participant;
-    if (!isAdminIn(parts, sender)) return m.reply('*🔒 الأمر ده للمالك والمشرفين بس*');
+    if (!isAdminIn(parts, sender)) return safeReply(m, conn, '*🔒 الأمر ده للمالك والمشرفين بس*');
   }
 
-  if (!mentions.length) return m.reply(usage(g));
-  if (mentions.length < MIN_MENTIONS) return m.reply(`*محتاج ${MIN_MENTIONS} منشن على الأقل — إنت عملت ${mentions.length}*`);
-  if (mentions.length > MAX_MENTIONS) return m.reply(`*الحد الأقصى ${MAX_MENTIONS} منشن — إنت عملت ${mentions.length}*`);
+  if (!mentions.length) return safeReply(m, conn, usage(g));
+  if (mentions.length < MIN_MENTIONS) return safeReply(m, conn, `*محتاج ${MIN_MENTIONS} منشن على الأقل — إنت عملت ${mentions.length}*`);
+  if (mentions.length > MAX_MENTIONS) return safeReply(m, conn, `*الحد الأقصى ${MAX_MENTIONS} منشن — إنت عملت ${mentions.length}*`);
 
   const parts = (await partsOf(conn, chat)) || [];
   let recorded = 0;
@@ -69,12 +92,12 @@ export const makeGenderHandler = (g) => async (m, { conn }) => {
     const ids = identitiesOf(findMember(parts, jid), jid);
     if (setGender(ids, g)) recorded++;
   }
-  if (!recorded) return m.reply('*مفيش حد اتسجل، جرّب تاني*');
+  if (!recorded) return safeReply(m, conn, '*مفيش حد اتسجل، جرّب تاني*');
 
   const c = genderCount();
   console.log('[ERIN-GEND]', JSON.stringify({ g, recorded, f: c.f, m: c.m }));
   const label = g === 'f' ? 'أنثى' : 'ذكر';
-  return m.reply(`*✅ اتسجل ${recorded} عضو ${label}*\n> الإجمالي: ${c.f} أنثى و${c.m} ذكر`);
+  return safeReply(m, conn, `*✅ اتسجل ${recorded} عضو ${label}*\n> الإجمالي: ${c.f} أنثى و${c.m} ذكر`);
 };
 
 const female = makeGenderHandler('f');
