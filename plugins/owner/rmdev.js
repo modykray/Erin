@@ -15,6 +15,9 @@ const handler = async (m, { conn }) => {
     ctx.participantAlt,
     ctx.participantPn,
     m.quoted?.sender,
+    m.key?.participantAlt,
+    m.key?.participantPn,
+    m.key?.remoteJidAlt,
     ...(ctx.mentionedJid || []),
   ]);
   const res = removeDev({ pn: ids.pn, lid: ids.lid });

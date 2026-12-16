@@ -38,6 +38,7 @@ const rawIds = (m) => {
   for (const x of [
     m.mentionedJid?.[0], ctx.participant, ctx.participantAlt, ctx.participantPn,
     q.sender, q.jid, q.key?.participant, q.key?.participantAlt, q.key?.participantPn,
+    m.key?.participantAlt, m.key?.participantPn, m.key?.remoteJidAlt,
     ...(ctx.mentionedJid || []),
   ]) push(x);
   return out;
