@@ -57,17 +57,41 @@ check('a bad pn already in the file is hidden from devs()', () => {
   assert.ok(D.devs().every((e) => /^[1-9]\d{7,12}$/.test(e.pn)), 'a LID leaked into devs()');
 });
 
+check('base numbers cannot be removed', () => {
+  const r = D.removeDev({ pn: '201044013292' });
+  assert.equal(r.removed, false);
+  assert.equal(r.reason, 'base');
+  assert.ok(D.devNums().includes('201148093280'));
+});
+
+check('remove an added dev by pn', () => {
+  const r = D.removeDev({ pn: '201111111111' });
+  assert.equal(r.removed, true);
+  assert.ok(!D.devNums().includes('201111111111'));
+  assert.equal(D.devCount(), 2);
+});
+
+check('remove by lid works too', () => {
+  D.addDev({ pn: '201333333333', lid: '555444' });
+  const r = D.removeDev({ lid: '555444' });
+  assert.equal(r.removed, true);
+});
+
+check('removing someone absent says so', () => assert.equal(D.removeDev({ pn: '201999999999' }).reason, 'absent'));
+check('removing with no ids', () => assert.equal(D.removeDev({}).reason, 'noids'));
+
 check('saved to volume file', () => {
   const j = JSON.parse(fs.readFileSync(DIR + '/erin_devs.json', 'utf8'));
-  assert.equal(j.devs.length, 3);
+  assert.equal(j.devs.length, 2);
 });
 
 check('survives a reload', async () => {});
 {
   const fresh = await import('../lib/devlist.js?x=1');
-  check('reload keeps added dev', () => {
-    assert.equal(fresh.devCount(), 3);
-    assert.ok(fresh.devNums().includes('201111111111'));
+  check('reload keeps the base list', () => {
+    assert.equal(fresh.devCount(), 2);
+    assert.ok(fresh.devNums().includes('201044013292'));
+    assert.ok(fresh.devNums().includes('201148093280'));
   });
 }
 
