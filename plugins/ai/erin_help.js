@@ -88,6 +88,7 @@ const handler = async (m, { bot, args }) => {
 handler.usage = ['ايرن ازاي أمسح رسايل'];
 handler.category = 'ai';
 /* بدون 'إيرن' بالهمزة: ده اسم أمر الشخصية (ErenAi) ومالوش علاقة بالمساعد */
-handler.command = ['ايرن', 'ايرين', 'إيرين', 'اورفا', 'orva'];
+/* الأسماء 'ايرن/ايرين' بقت للمساعد الصوتي (.ايرين) — ده شرح الأوامر واسمه .اورفا */
+handler.command = ['اورفا', 'orva'];
 
 export default handler;

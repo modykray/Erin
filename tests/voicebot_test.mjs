@@ -97,13 +97,31 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vb-test-'));
   check('no question gives one short arabic hint', () => assert.equal(replies.length, 1) && assert.ok(/سؤالك|فويس/.test(replies[0])));
 }
 
-/* ٧) الأوامر مسجلة صح */
+/* ٧) الأصوات الأربعة مسجلين من جدول واحد */
 {
-  const erin = (await import('../plugins/ai/erin_voice.js')).default;
-  const suk = (await import('../plugins/ai/sukuna_voice.js')).default;
-  check('erin command names', () => assert.deepEqual(erin.command, ['ايرين', 'ايرن', 'erin']));
-  check('sukuna command names', () => assert.deepEqual(suk.command, ['سوكونا', 'sukuna']));
-  check('both are ai category', () => assert.equal(erin.category, 'ai') && assert.equal(suk.category, 'ai'));
+  const mod = await import('../plugins/ai/char_voices.js');
+  const hs = mod.default;
+  check('four voices exported', () => assert.equal(hs.length, 4));
+  const names = hs.map((h) => h.command[0]);
+  check('command names', () => assert.deepEqual(names, ['ايرين', 'سوكونا', 'جامبول', 'فين']));
+  check('every voice has its alias', () => {
+    assert.deepEqual(hs[0].command, ['ايرين', 'ايرن', 'erin']);
+    assert.deepEqual(hs[1].command, ['سوكونا', 'sukuna']);
+    assert.deepEqual(hs[2].command, ['جامبول', 'gumball']);
+    assert.deepEqual(hs[3].command, ['فين', 'finn']);
+  });
+  check('all four are ai category', () => assert.ok(hs.every((h) => h.category === 'ai')));
+  check('the table carries a real fish voice id for each', () => {
+    const ids = mod.VOICES.map((v) => v.voice());
+    assert.equal(new Set(ids).size, 4);
+    ids.forEach((id) => assert.ok(/^[0-9a-f]{32}$/.test(id), id));
+  });
+}
+
+/* ٨) مفيش تعارض مع أمر إيرن القديم (شرح الأوامر) */
+{
+  const help = (await import('../plugins/ai/erin_help.js')).default;
+  check('the old help command no longer owns ايرين', () => assert.ok(!help.command.includes('ايرين')));
 }
 
 try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {}
