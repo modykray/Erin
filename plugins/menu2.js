@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { sendCircle } from '../lib/circle.js';
 const CATEGORIES = [
     [1, 'التـحـمـيـل', 'downloads', '📂'],
     [2, 'الـمـجـمـوعـات', 'group', '🐞'],
@@ -93,6 +94,8 @@ const uptimeFormatted = `${String(hours).padStart(2, '0')}:${String(minutes).pad
                 jid: globalThis.CH_JID
             }
         }, global.reply_status);
+        /* الدايرة اللي مع المنيو: تتبعت بعد المنيو على طول. مفيش أصل متسجل = مفيش دايرة ومفيش أي خطأ. */
+        try { await sendCircle(conn, m.chat, global.reply_status || m); } catch (e) { console.log('[ERIN-CIRCLE] hook-fail', String(e?.message || e).slice(0, 80)); }
         return;
     }
 
