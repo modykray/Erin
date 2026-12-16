@@ -97,24 +97,23 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vb-test-'));
   check('no question gives one short arabic hint', () => assert.equal(replies.length, 1) && assert.ok(/سؤالك|فويس/.test(replies[0])));
 }
 
-/* ٧) الأصوات الأربعة مسجلين من جدول واحد */
+/* ٧) كل الأصوات مسجلين من جدول واحد (الاختبار بيقرأ الجدول نفسه) */
 {
   const mod = await import('../plugins/ai/char_voices.js');
   const hs = mod.default;
-  check('four voices exported', () => assert.equal(hs.length, 4));
-  const names = hs.map((h) => h.command[0]);
-  check('command names', () => assert.deepEqual(names, ['ايرين', 'سوكونا', 'جامبول', 'فين']));
-  check('every voice has its alias', () => {
-    assert.deepEqual(hs[0].command, ['ايرين', 'ايرن', 'erin']);
-    assert.deepEqual(hs[1].command, ['سوكونا', 'sukuna']);
-    assert.deepEqual(hs[2].command, ['جامبول', 'gumball']);
-    assert.deepEqual(hs[3].command, ['فين', 'finn']);
+  check('one handler per table row', () => assert.equal(hs.length, mod.VOICES.length));
+  check('each handler carries its row names', () => {
+    mod.VOICES.forEach((v, i) => assert.deepEqual(hs[i].command, v.names));
   });
-  check('all four are ai category', () => assert.ok(hs.every((h) => h.category === 'ai')));
-  check('the table carries a real fish voice id for each', () => {
+  check('all are ai category', () => assert.ok(hs.every((h) => h.category === 'ai')));
+  check('every row has a unique real fish id', () => {
     const ids = mod.VOICES.map((v) => v.voice());
-    assert.equal(new Set(ids).size, 4);
+    assert.equal(new Set(ids).size, mod.VOICES.length);
     ids.forEach((id) => assert.ok(/^[0-9a-f]{32}$/.test(id), id));
+  });
+  check('the required five+ commands are present', () => {
+    const names = hs.map((h) => h.command[0]);
+    for (const n of ['ايرين', 'سوكونا', 'جامبول', 'فين', 'مارينت', 'بسيط']) assert.ok(names.includes(n), n);
   });
 }
 

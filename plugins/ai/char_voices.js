@@ -2,7 +2,7 @@
    كلهم على نفس المسار: نص بعد الأمر أو فويس نوت → تفريغ → جواب → فويس نوت واحد.
    الصوت: Fish s3-pro-free بالـreference_id بتاع الشخصية، وفولباك صوت افتراضي ثم Google TTS ثم نص. */
 import { make } from '../../lib/funlib.js';
-import { runVoiceCommand, ERIN_VOICE, SUKUNA_VOICE, GUMBALL_VOICE, FINN_VOICE } from '../../lib/voicebot.js';
+import { runVoiceCommand, ERIN_VOICE, SUKUNA_VOICE, GUMBALL_VOICE, FINN_VOICE, MARINETTE_VOICE, BASIT_VOICE } from '../../lib/voicebot.js';
 
 const RULES = 'ردّك بالعامية المصرية، جملة أو جملتين قصيرتين جدًا (أقصى ٢٦٠ حرف)، '
   + 'من غير إيموجي ولا هاشتاجات ولا وصف حركة، ومفيش مقدمات. جاوب على السؤال نفسه على طول. '
@@ -14,6 +14,8 @@ export const VOICES = [
   { tag: 'SUKUNA',  label: 'سوكونا', names: ['سوكونا', 'sukuna'],            voice: SUKUNA_VOICE,  who: 'سوكونا من جوجوتسو كايسن، بتتكلم بهزار وثقة وغرور خفيف.' },
   { tag: 'GUMBALL', label: 'جامبول', names: ['جامبول', 'gumball'],           voice: GUMBALL_VOICE, who: 'غامبول من عالم غامبول المدهش: طفل قط بريء وحماسي ودمه خفيف.' },
   { tag: 'FINN',    label: 'فين',    names: ['فين', 'finn'],                 voice: FINN_VOICE,    who: 'فين البشري من وقت المغامرة: ولد مغامر مرح بيحب الهزار.' },
+  { tag: 'MARINETTE', label: 'مارينت', names: ['مارينت', 'marinette'],        voice: MARINETTE_VOICE, who: 'مارينيت من ميراكولوس: بنت مصرية مرحة وطموحة وبتتكسف بسرعة.' },
+  { tag: 'BASIT',   label: 'بسيط',   names: ['بسيط', 'basit'],                voice: BASIT_VOICE,   who: 'بسيط: شخصية مصرية بسيطة ودمها خفيف، بتتكلم على السجية من غير تكلف.' },
 ];
 /* ================================== */
 
