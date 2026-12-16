@@ -108,6 +108,35 @@ const mk = () => {
   check('joined file is real ogg/opus', () => assert.equal(joined.slice(0, 4).toString(), 'OggS'));
 }
 
+{
+  /* الرد على ريك فويس: بنفرّغ الريك ونرد عليه، ولو التفريغ فشل منبعتش صوت غلط */
+  nextChat();
+  const chat = CHAT;
+  const sent = [];
+  const conn = { sendMessage: async (c, p) => { sent.push(p); return { key: { id: 'V' + sent.length } }; } };
+  const voiceQuoted = (buf) => ({ key: { id: 'Q1' }, audioMessage: {}, download: async () => buf });
+  const base = { chat, sender: '201111111111@s.whatsapp.net', key: { remoteJid: chat }, reply: async (t) => { sent.push({ text: t }); return {}; }, msg: {} };
+
+  /* ١) تفريغ ناجح → غوجو يرد على الكلام المتفَرّغ */
+  const heard = [];
+  const m1 = { ...base, quoted: voiceQuoted(Buffer.from('x'.repeat(1024))) };
+  await gojo(m1, { conn, text: 'رد عليه', hear: async () => 'انت فاشل يا غوجو' });
+  check('reply to a voice note produces audio', () => assert.ok(sent.some((p) => p.audio)));
+
+  /* ٢) تفريغ فاشل → رسالة قصيرة، ومفيش صوت */
+  nextChat();
+  const chat2 = CHAT;
+  const sent2 = [];
+  const conn2 = { sendMessage: async (c, p) => { sent2.push(p); return { key: { id: 'W' + sent2.length } }; } };
+  const base2 = { chat: chat2, sender: '201111111111@s.whatsapp.net', key: { remoteJid: chat2 }, reply: async (t) => { sent2.push({ text: t }); return {}; }, msg: {} };
+  const m2 = { ...base2, quoted: { key: { id: 'Q2' }, audioMessage: {}, download: async () => Buffer.alloc(0) } };
+  await gojo(m2, { conn: conn2, text: 'رد عليه', hear: async () => '' });
+  check('failed transcription: short line, no audio', () => {
+    assert.equal(sent2.filter((p) => p.audio).length, 0);
+    assert.match(JSON.stringify(sent2), /مش سامع الريك/);
+  });
+}
+
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

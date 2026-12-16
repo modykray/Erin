@@ -4,7 +4,8 @@
 import { make } from '../../lib/funlib.js';
 import { personaSystem } from '../../lib/persona_prompt.js';
 import { isOwnerJid } from '../../lib/owner_ids.js';
-import { startTurn, replyTurn, pendingOf } from '../../lib/duel.js';
+import { startTurn, replyTurn, pendingOf, lookupVoice } from '../../lib/duel.js';
+import { isVoice, transcribe } from '../../lib/voicebot.js';
 import { runVoiceCommand, ERIN_VOICE, SUKUNA_VOICE, GUMBALL_VOICE, FINN_VOICE, MARINETTE_VOICE, BASIT_VOICE, JAKE_VOICE, CLARENCE_VOICE, JEFF_VOICE, SUMO_VOICE, RIGBY_VOICE, MORDECAI_VOICE, SKIPS_VOICE, BOPS_VOICE, BENSON_VOICE, MUSCLE_VOICE, FIVES_VOICE, AMIRA_VOICE, ICEKING_VOICE, BIMO_VOICE, LEMON_VOICE, GOJO_VOICE } from '../../lib/voicebot.js';
 
 /* القواعد بقت في مكان واحد مشترك (lib/persona_prompt.js) عشان أي صوت جديد يرثها أوتوماتيك */
@@ -49,13 +50,50 @@ const TAG_OF_NAME = new Map();
 for (const v of VOICES) for (const n of v.names) TAG_OF_NAME.set(String(n).toLowerCase(), v.tag);
 
 const build = (v) => {
-  const handler = make(`voice_${v.tag.toLowerCase()}`, 20000, async (m, { conn, text }) => {
+  const handler = make(`voice_${v.tag.toLowerCase()}`, 20000, async (m, { conn, text, hear }) => {
     const system = personaSystem(v.who, { owner: senderIsOwner(m) });
     /* أسماء من كلمتين زي ".ملك الجليد": الكلمة التانية جزء من الاسم مش من النص */
     let t = String(text || '');
     for (const w of (v.strip || [])) {
       const s = t.trimStart();
       if (s.startsWith(w)) { t = s.slice(w.length).trimStart(); break; }
+    }
+
+    /* ===== الرد على ريك فويس =====
+       رد على فويس وكتب ".غوجو رد عليه" → بنفرّغ الريك ونعتبره آخر سطر، وغوجو يرد عليه.
+       ورد على ريك وكتب ".سوكونا <كلام>" → سوكونا يقول الكلام، والريك هو اللي بيرد عليه. */
+    const qv = m.quoted && (isVoice(m.quoted) || m.quoted.audioMessage || m.quoted.msg?.audioMessage);
+    if (qv) {
+      const qid = m.quoted.key?.id || m.quoted.id;
+      const known = lookupVoice(qid);
+      let line = known?.lastLine || '';
+      if (!line) {
+        try {
+          const buf = await m.quoted.download();
+          if (buf?.length) line = await (hear || transcribe)(buf);
+        } catch (e) { console.log('[ERIN-DUEL] dl-fail', String(e?.message || e).slice(0, 50)); }
+      }
+      line = String(line || '').trim();
+      if (!line || /مفيش كلام واضح/.test(line)) {
+        return m.reply('*مش سامع الريك ده* — ابعته مكتوب وأنا أرد عليه.');
+      }
+      const saysReplyQ = /^رد\s*عليه/.test(t.trim());
+      if (saysReplyQ || !t.trim()) {
+        const r = await replyTurn({ chat: m.chat, myTag: v.tag, line, fromTag: known?.tag || null, conn, m, system, voiceId: v.voice() });
+        if (!r.ok) {
+          if (r.reason === 'tts') return m.reply('*مش قادر أطلع الصوت دلوقتي 😕 جرّب تاني*');
+          if (r.reason === 'send') return m.reply('*مش قادر أبعت الفويس هنا، جرّب في شات تاني*');
+          if (r.reason === 'no-answer') return m.reply('*مش قادر أرد دلوقتي، جرّب تاني*');
+        }
+        return;
+      }
+      /* ".صوت <كلام>" كرد على ريك: الصوت يقول الكلام ده */
+      const r2 = await startTurn({ chat: m.chat, fromTag: v.tag, toTag: known?.tag || null, line: t.trim(), conn, m, system, voiceId: v.voice() });
+      if (!r2.ok) {
+        if (r2.reason === 'tts') return m.reply('*مش قادر أطلع الصوت دلوقتي 😕 جرّب تاني*');
+        if (r2.reason === 'send') return m.reply('*مش قادر أبعت الفويس هنا، جرّب في شات تاني*');
+      }
+      return;
     }
 
     /* ===== حوار بين صوتين =====
