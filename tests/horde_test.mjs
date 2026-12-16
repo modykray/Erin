@@ -81,10 +81,10 @@ ok(H.isUnsafePrompt('صورة عريانة') === true, 'arabic unsafe word is ca
 {
   const mods = await import(new URL('../plugins/tools/ai_image.js', import.meta.url).href);
   const hs = mods.default;
-  ok(Array.isArray(hs) && hs.length === 3, 'three commands exported');
-  const names = hs.map((h) => h.command[0]).join(',');
-  ok(names === 'ai,رصاص,كرتون', `commands are .ai .رصاص .كرتون (${names})`);
-  ok(hs.every((h) => h.category === 'media'), 'all three are media commands');
+  /* .رصاص/.كرتون متوقفين عن القصد (AI Horde مش بيلتزم بالستايل)، فالمتوقع المصدَّر هو .ai بس */
+  const names = (hs || []).map((h) => h.command[0]).join(',');
+  ok(Array.isArray(hs) && names === 'ai', `commands exported: .ai (${names})`);
+  ok((hs || []).every((h) => h.category === 'media'), 'media commands');
 }
 console.log(`\n${fail === 0 ? 'ALL PASS' : 'FAILURES'} — ${pass} passed, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);

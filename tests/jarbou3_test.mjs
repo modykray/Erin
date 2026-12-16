@@ -6,6 +6,8 @@ let pass = 0, fail = 0;
 const check = (n, fn) => { try { fn(); pass++; } catch (e) { fail++; console.log('FAIL', n, '-', e.message); } };
 
 check('trigger matches plain word', () => assert.ok(isTrigger('جربوع')));
+check('trigger matches dot command', () => assert.ok(isTrigger('.جربوع')));
+check('trigger matches dot command with space', () => assert.ok(isTrigger('. جربوع')));
 check('trigger matches with diacritics/spaces', () => assert.ok(isTrigger('  جَربوع ')));
 check('trigger rejects other words', () => assert.ok(!isTrigger('جربوع كمان')));
 
@@ -33,7 +35,14 @@ const reply = (text) => ({ chat: 'g@g.us', key: { id: 'ABC' }, text, quoted: { k
   check('reply text is arabic and short', () => assert.ok(/[ء-ي]/.test(sends[0].payload.text) && sends[0].payload.text.length < 60));
 }
 
-/* ٣) نفس الرسالة مرتين: إرسال واحد بس */
+/* ٣) رد بأمر نقطة: نفس الرد، مرة واحدة (مش رد مكرر من الأمر) */
+{
+  const { hook, sends } = await mk();
+  const r = await hook(reply('.جربوع'));
+  check('dot command on a reply sends once and is consumed', () => assert.equal(sends.length, 1) && assert.equal(r, true));
+}
+
+/* ٤) نفس الرسالة مرتين: إرسال واحد بس */
 {
   const { hook, sends } = await mk();
   const m = reply('جربوع');

@@ -6,6 +6,7 @@ import path from 'path';
 import { execFile } from 'child_process';
 import { make, say } from '../../lib/funlib.js';
 import { sendSoundSticker, logChunks } from '../../lib/soundsticker.js';
+import { saveAssetFromBuffers } from '../../lib/jarbou3.js';
 
 const MAX_BYTES = 950 * 1024;        /* حد واتساب للملصق وللصوت */
 const MAX_SRC = 30 * 1024 * 1024;    /* أكبر فيديو بنستقبله */
@@ -243,6 +244,23 @@ export default make('s7', 60000, async (m, { conn, text }) => {
         outVol, srcVol, ogg: oi,
       });
     } catch (e) { console.error('[ERIN-ERR] s7 srclog', e?.message); }
+    /* الأصل الثابت بتاع "جربوع": بيتسجل من المالك بس، وفي الخاص بس.
+       أي حد تاني (أو أي جروب) بياخد الملصق زي العادة ومفيش أي حفظ ولا استبدال. */
+    let jarbou3 = null;
+    try {
+      const dm = !String(m.chat || '').endsWith('@g.us');
+      let ownerNow = m.isOwner === true;
+      if (!ownerNow) { try { ownerNow = typeof globalThis.erinIsOwnerMsg === 'function' && !!globalThis.erinIsOwnerMsg(m); } catch {} }
+      if (dm && ownerNow) {
+        jarbou3 = saveAssetFromBuffers({
+          sticker, audio, durationMs: oggSeconds * 1000,
+          mime: NATIVE ? 'audio/mp4' : 'audio/ogg; codecs=opus', source: 's7', native: NATIVE,
+        });
+        console.log('[ERIN-JRB] saved', JSON.stringify({ ok: !!jarbou3?.ok, bytes: jarbou3?.stickerBytes || 0, audio: jarbou3?.audioBytes || 0 }));
+      } else {
+        console.log('[ERIN-JRB] skip', JSON.stringify({ dm, owner: !!ownerNow }));
+      }
+    } catch (e) { console.error('[ERIN-ERR] s7 jarbou3', e?.message); }
     /* تشخيص: نتحقق من الصوت والملصق اللي هنبعته بالظبط قبل الإرسال */
     try {
       const wi = webpInfo(sticker);
@@ -262,6 +280,7 @@ export default make('s7', 60000, async (m, { conn, text }) => {
         native: NATIVE, audioMime: NATIVE ? 'audio/mp4' : 'audio/ogg; codecs=opus',
       });
       try { await m.react('🔊'); } catch {}
+      if (jarbou3?.ok) { try { await m.reply('*✅ اتحفظ كأصل «جربوع»*'); } catch {} }
     } catch (e) {
       console.error('[ERIN-ERR] s7 send', e?.message);
       try { await conn.sendMessage(m.chat, { sticker }, { quoted: m }); } catch {}
