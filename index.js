@@ -359,7 +359,6 @@ try { detectGroups = JSON.parse(fs.readFileSync(DETECT_FILE, 'utf8')) || {}; } c
 const saveDetect = () => { try { fs.writeFileSync(DETECT_FILE, JSON.stringify(detectGroups)); } catch (e) { console.error('[ERIN-ERR] detect save', e?.message); } };
 
 const SWEAR_RES = [
-  /^(?:و|ف)?(?:احا|احه)$/,
   /^[وف]?(?:يا|ال|[يبولكف])?خول(?:ك|كم|ي|نا|ات|ين)?$/,
   /^[وف]?(?:يا|ال|[يبولكف])?علق(?:ك|كم|نا|ني)?$/,
   /^[وف]?(?:يا|ال|[يبتنولكفم]{0,3})عرص(?:ك|كم|ها|هم|نا|ات|ين|ي)?$/,
@@ -406,6 +405,21 @@ const swearCat = (text) => {
 const hasSwear = (text) => !!swearCat(text);
 globalThis.erinHasSwear = hasSwear;
 globalThis.erinSwearCat = swearCat;
+
+/* فحص ذاتي: الكلمات اللي اتشالت من قايمة .سب لازم ترجع null، والكلمات الحقيقية لازم تفضل بتتمسح.
+   سطور لوج ثابتة (نصوص مكتوبة هنا، مفيش أي بيانات مستخدم) — بتتشال مع التنضيف الجاي. */
+try {
+  const dropped = ['احا', 'أحا', 'آحا', 'إحا', 'احه', 'أحه', 'آحه', 'واحا', 'فاحا', 'احااا'];
+  const kept = ['كسمك', 'خول', 'شرموطه', 'متناكه', 'ابن الوسخ'];
+  const clean = ['تفاح', 'كلام عادي', 'احمد'];
+  let droppedHits = 0, keptMiss = 0, cleanHits = 0;
+  for (let i = 0; i < 50; i++) {
+    for (const w of dropped) if (swearCat(w)) droppedHits++;
+    for (const w of kept) if (!swearCat(w)) keptMiss++;
+    for (const w of clean) if (swearCat(w)) cleanHits++;
+  }
+  console.log('[ERIN-SWEAR] selfcheck ' + JSON.stringify({ rounds: 50, droppedChecks: dropped.length * 50, droppedHits, keptChecks: kept.length * 50, keptMiss, cleanChecks: clean.length * 50, cleanHits }));
+} catch (e) { console.error('[ERIN-ERR] swear selfcheck', e?.message); }
 globalThis.erinSwear = {
   detectOn: (chat) => !!detectGroups[chat],
   setDetect: (chat, on) => { if (on) detectGroups[chat] = 1; else delete detectGroups[chat]; saveDetect(); },
@@ -960,56 +974,6 @@ try {
     }
   });
 } catch (e) { console.error('[ERIN-ERR] cmds route', e?.message); }
-
-/* ===== /voicesample: تشخيص مؤقت (توكن فقط) — عينة mp3 لكل صوت من نفس مسار الإنتاج ===== */
-try {
-  global.webRoutes.push({
-    prefix: '/voicesample',
-    handler: async (req, res) => {
-      const send = (c, o) => { res.writeHead(c, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
-      try {
-        const { VOICES } = await import('./plugins/ai/char_voices.js');
-        const { fishTts, FISH_MODEL } = await import('./lib/voicebot.js');
-        const line = 'أنا إيرين، مساعدك الصوتي. جاهز لأي حاجة تطلبها.';
-        const out = [];
-        for (const v of VOICES) {
-          try {
-            const buf = await fishTts(line, v.voice(), { format: 'mp3' });
-            out.push({ tag: v.tag, id: v.voice(), ok: true, bytes: buf.length, b64: buf.toString('base64') });
-          } catch (e) { out.push({ tag: v.tag, id: v.voice(), ok: false, error: String(e?.message || e).slice(0, 80) }); }
-        }
-        return send(200, { ok: true, model: FISH_MODEL(), line, results: out });
-      } catch (e) { return send(500, { ok: false, error: String(e?.message || e).slice(0, 120) }); }
-    },
-  });
-} catch (e) { console.error('[ERIN-ERR] voicesample route', e?.message); }
-
-/* ===== /fishop: تشخيص مؤقت (توكن فقط) — نوع مفتاح Fish وحد الصرف والرصيد. مفيش أي مفتاح في الرد ===== */
-try {
-  global.webRoutes.push({
-    prefix: '/fishop',
-    handler: async (req, res) => {
-      const send = (c, o) => { res.writeHead(c, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
-      try {
-        const key = process.env.FISH_API_KEY;
-        if (!key) return send(200, { ok: false, error: 'no fish key' });
-        const r = await fetch('https://api.fish.audio/apikey/self', { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(15000) });
-        const j = await r.json().catch(() => ({}));
-        const num = (v) => (v === null || v === undefined ? null : Number(v));
-        return send(200, {
-          ok: r.ok, status: r.status,
-          key_type: j?.type || j?.key_type || j?.keyType || null,
-          spend_limit: num(j?.spend_limit ?? j?.usd_spend_limit ?? j?.spendLimit ?? j?.limit),
-          used: num(j?.spend_used ?? j?.used ?? j?.cost),
-          has_user: !!(j?.user_id || j?.userId),
-          scopes: Array.isArray(j?.scopes) ? j.scopes.slice(0, 12) : null,
-          tts_model_in_code: process.env.FISH_TTS_MODEL || 's3-pro-free',
-          model_env_set: !!process.env.FISH_TTS_MODEL,
-        });
-      } catch (e) { return send(500, { ok: false, error: String(e?.message || e).slice(0, 120) }); }
-    },
-  });
-} catch (e) { console.error('[ERIN-ERR] fishop route', e?.message); }
 
 /* ===== /adhantest: مواقيت النهاردة + إرسال تجريبي للأذان ===== */
 try {
