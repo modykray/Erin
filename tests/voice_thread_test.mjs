@@ -318,12 +318,13 @@ const mkMsg = ({ chat = CHAT, sender = ME, text = 'إيه الأخبار؟', quo
 
   const MEM = await import('../lib/persona_memory.js');
   for (const [i, v] of mod.VOICES.entries()) {
+    const chat = '1203630000' + String(100 + i) + '@g.us';
     MEM.setName(v.tag, [ME], 'مودي');
-    MEM.setSummary(v.tag, [ME], 'اتكلمنا في موضوع ' + v.tag);
+    /* الملخص بيتحط لنفس الشات اللي الرسالة جاية منه، وبيتجاهل في أي شات تاني */
+    MEM.setSummary(v.tag, [ME], 'اتكلمنا في موضوع ' + v.tag, chat);
     FETCH_BODIES.length = 0;
     const sent = [];
-    const conn = { sendMessage: async (chat, payload) => { sent.push(payload); return { key: { id: 'TH-' + v.tag } }; } };
-    const chat = '1203630000' + String(100 + i) + '@g.us';
+    const conn = { sendMessage: async (c, payload) => { sent.push(payload); return { key: { id: 'TH-' + v.tag } }; } };
     const m = {
       chat, sender: ME, key: { remoteJid: chat, id: 'T' + i },
       text: v.names[0], body: '.' + v.names[0],

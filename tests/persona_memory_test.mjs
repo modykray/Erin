@@ -14,6 +14,8 @@ const M = await import('../lib/persona_memory.js');
 const G = await import('../lib/gender.js');
 const VTH = await import('../lib/voice_thread.js');
 
+const CHAT_A = '120363000000000001@g.us';
+const CHAT_B = '120363000000000002@g.us';
 const A_PN = '201111111111@s.whatsapp.net';
 const A_LID = '111111111111111@lid';
 const B_PN = '201222222222@s.whatsapp.net';
@@ -51,8 +53,8 @@ const FILE = path.join(dir, 'erin_persona_memory.json');
 
 /* ٣) الملخص: لكل شخصية على حدة */
 {
-  M.setSummary('MARINETTE', [A_PN], 'اتكلمنا عن المدرسة');
-  M.setSummary('JAKE', [A_PN], 'اتكلمنا عن فري فاير');
+  M.setSummary('MARINETTE', [A_PN], 'اتكلمنا عن المدرسة', CHAT_A);
+  M.setSummary('JAKE', [A_PN], 'اتكلمنا عن فري فاير', CHAT_A);
   check('marinette summary', () => assert.equal(M.getSummary('MARINETTE', A_PN), 'اتكلمنا عن المدرسة'));
   check('jake summary separate', () => assert.equal(M.getSummary('JAKE', A_PN), 'اتكلمنا عن فري فاير'));
   check('unknown persona has no summary', () => assert.equal(M.getSummary('SUMO', A_PN), ''));
@@ -60,10 +62,14 @@ const FILE = path.join(dir, 'erin_persona_memory.json');
 
 /* ٤) البلوك: الاسم + الحقائق + الملخص، وبسقف */
 {
-  const b = M.memoryBlock('MARINETTE', A_PN);
+  const b = M.memoryBlock('MARINETTE', A_PN, CHAT_A);
   check('block has the name', () => assert.ok(b.includes('مودي')));
   check('block has facts', () => assert.ok(b.includes('حقيقة')));
   check('block has this persona summary', () => assert.ok(b.includes('المدرسة')));
+  check('the summary never leaks into another chat', () => {
+    const other = M.memoryBlock('MARINETTE', A_PN, CHAT_B);
+    assert.ok(!other.includes('المدرسة'), 'summary reused in a different chat');
+  });
   check('block has no other persona summary', () => assert.ok(!b.includes('فري فاير')));
   check('block capped', () => assert.ok(b.length <= M.LIMITS.block, String(b.length)));
 }
