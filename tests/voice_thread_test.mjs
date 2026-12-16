@@ -15,8 +15,10 @@ process.env.FISH_API_KEY = 'test-key';   /* مفتاح وهمي: الـfetch م�
 
 /* شبكة مقفولة: أي طلب بيروح لستَب، مفيش ولا نداء حقيقي في أي جزء من السويت */
 const realFetch = globalThis.fetch;
-globalThis.fetch = async (url) => {
+const FETCH_BODIES = [];   /* جسم كل نداء للموديل — بنتأكد منه إن الميموري وصل */
+globalThis.fetch = async (url, opts) => {
   const u = String(url);
+  if (u.includes('generativelanguage') || u.includes('pollinations') || u.includes('text.')) { try { FETCH_BODIES.push(JSON.parse(opts.body)); } catch {} }
   if (u.includes('api.fish.audio')) return { ok: true, status: 200, arrayBuffer: async () => new Uint8Array(2048).buffer, json: async () => ({}) };
   if (u.includes('generativelanguage')) return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: 'جواب قصير' }] } }] }), text: async () => '{}' };
   return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'جواب قصير' } }], answer: 'جواب قصير' }), text: async () => '{}' };
@@ -287,7 +289,11 @@ const mkMsg = ({ chat = CHAT, sender = ME, text = 'إيه الأخبار؟', quo
   });
   check('one handler per voice', () => assert.equal(handlers.length, mod.VOICES.length));
 
+  const MEM = await import('../lib/persona_memory.js');
+  MEM.setName([ME], 'مودي');
   for (const [i, v] of mod.VOICES.entries()) {
+    MEM.setSummary(v.tag, [ME], 'اتكلمنا في موضوع ' + v.tag);
+    FETCH_BODIES.length = 0;
     const sent = [];
     const conn = { sendMessage: async (chat, payload) => { sent.push(payload); return { key: { id: 'TH-' + v.tag } }; } };
     const chat = '1203630000' + String(100 + i) + '@g.us';
@@ -306,6 +312,12 @@ const mkMsg = ({ chat = CHAT, sender = ME, text = 'إيه الأخبار؟', quo
       assert.ok(rec.system.includes(v.who), 'persona text missing');
     });
     check(`voice ${v.tag} names are the table names`, () => assert.deepEqual(handlers[i].command, v.names));
+    check(`voice ${v.tag} prompt carries the memory block`, () => {
+      const sys = FETCH_BODIES.map((b) => JSON.stringify(b || {})).join('\n');
+      assert.ok(sys.includes('اللي تعرفه عن الشخص ده'), v.tag + ': no memory block');
+      assert.ok(sys.includes('مودي'), v.tag + ': no name');
+      assert.ok(sys.includes('موضوع ' + v.tag), v.tag + ': no persona summary');
+    });
   }
   globalThis.fetch = realFetch;
 }
