@@ -21,30 +21,31 @@ const FILE = path.join(dir, 'erin_persona_memory.json');
 
 /* ١) الدمج: نفس الشخص من رقمه ومن LID = سجل واحد */
 {
-  M.setName([A_PN], 'مودي');
-  check('name stored', () => assert.equal(M.profileOf(A_PN).name, 'مودي'));
-  M.mergeIdentities([A_PN, A_LID]);
-  check('lid resolves to the same person', () => assert.equal(M.profileOf(A_LID).name, 'مودي'));
-  check('one record only', () => {
+  M.setName('MARINETTE', [A_PN], 'مودي');
+  check('name stored', () => assert.equal(M.profileOf('MARINETTE', A_PN).name, 'مودي'));
+  M.mergeIdentities('MARINETTE', [A_PN, A_LID]);
+  check('lid resolves to the same person', () => assert.equal(M.profileOf('MARINETTE', A_LID).name, 'مودي'));
+  check('one record only for this persona', () => {
     const raw = JSON.parse(fs.readFileSync(FILE, 'utf8'));
-    assert.equal(Object.keys(raw.users).length, 1);
-    assert.deepEqual(raw.users[Object.keys(raw.users)[0]].ids.sort(), [A_LID, A_PN].sort());
+    const keys = Object.keys(raw.rel).filter((k) => k.startsWith('MARINETTE|'));
+    assert.equal(keys.length, 1, keys.join(','));
+    assert.deepEqual(raw.rel[keys[0]].ids.sort(), [A_LID, A_PN].sort());
   });
   check('name capped at 40', () => {
-    M.setName([B_PN], 'x'.repeat(80));
-    assert.equal(M.profileOf(B_PN).name.length, 40);
+    M.setName('MARINETTE', [B_PN], 'x'.repeat(80));
+    assert.equal(M.profileOf('MARINETTE', B_PN).name.length, 40);
   });
 }
 
 /* ٢) الحقائق: السقف والتنضيف */
 {
-  for (let i = 0; i < 12; i++) M.addFact([A_PN], 'حقيقة رقم ' + i);
-  const p = M.profileOf(A_PN);
+  for (let i = 0; i < 12; i++) M.addFact('MARINETTE', [A_PN], 'حقيقة رقم ' + i);
+  const p = M.profileOf('MARINETTE', A_PN);
   check('facts capped at 8', () => assert.equal(p.facts.length, 8));
   check('newest fact kept', () => assert.ok(p.facts[p.facts.length - 1].includes('11')));
   check('duplicate fact ignored', () => {
-    M.addFact([A_PN], 'حقيقة رقم 11');
-    assert.equal(M.profileOf(A_PN).facts.filter((f) => f.includes('رقم 11')).length, 1);
+    M.addFact('MARINETTE', [A_PN], 'حقيقة رقم 11');
+    assert.equal(M.profileOf('MARINETTE', A_PN).facts.filter((f) => f.includes('رقم 11')).length, 1);
   });
 }
 
@@ -85,6 +86,21 @@ const FILE = path.join(dir, 'erin_persona_memory.json');
   check('no fact in normal talk', () => assert.equal(M.extractFact('الجو حر النهاردة'), ''));
 }
 
+/* ٦ب) العزل بين الشخصيات: اللي بيتقال لمارينت مبيوصلش لجيك */
+{
+  M.setName('MARINETTE', [B_PN], 'سارة');
+  M.addFact('MARINETTE', [B_PN], 'بتحب القطط');
+  M.setSummary('MARINETTE', [B_PN], 'اتكلمنا عن القطط');
+  check('marinette knows her', () => assert.equal(M.profileOf('MARINETTE', B_PN).name, 'سارة'));
+  check('jake knows nothing', () => assert.deepEqual(M.profileOf('JAKE', B_PN), { name: '', facts: [] }));
+  check('jake block is empty', () => assert.equal(M.memoryBlock('JAKE', B_PN), ''));
+  const mb = M.memoryBlock('MARINETTE', B_PN);
+  const jb = M.memoryBlock('JAKE', B_PN);
+  check('no name crosses', () => assert.ok(mb.includes('سارة') && !jb.includes('سارة')));
+  check('no facts cross', () => assert.ok(mb.includes('القطط') && !jb.includes('القطط')));
+  check('same persona other user isolated', () => assert.ok(!M.memoryBlock('MARINETTE', A_PN).includes('سارة')));
+}
+
 /* ٧) الحقن في نص الشخصية (جنس + ميموري) + سطر اللوج */
 {
   G.setGender([A_PN], 'f');
@@ -110,7 +126,7 @@ const FILE = path.join(dir, 'erin_persona_memory.json');
 {
   const raw = JSON.parse(fs.readFileSync(FILE, 'utf8'));
   check('file on the volume holds the profile', () => {
-    const rec = Object.values(raw.users).find((u) => (u.ids || []).includes(A_PN));
+    const rec = Object.values(raw.rel).find((u) => (u.ids || []).includes(A_PN));
     assert.ok(rec, 'record missing');
     assert.equal(rec.name, 'مودي');
     assert.ok(rec.facts.length >= 1);
@@ -122,9 +138,9 @@ const FILE = path.join(dir, 'erin_persona_memory.json');
 
 /* ٩) السقوف العامة */
 {
-  for (let i = 0; i < M.LIMITS.users + 30; i++) M.setName(['2020000' + String(10000 + i) + '@s.whatsapp.net'], 'u' + i);
+  for (let i = 0; i < M.LIMITS.rel + 30; i++) M.setName('MARINETTE', ['2020000' + String(10000 + i) + '@s.whatsapp.net'], 'u' + i);
   const raw = JSON.parse(fs.readFileSync(FILE, 'utf8'));
-  check('users map capped', () => assert.ok(Object.keys(raw.users).length <= M.LIMITS.users + 1, String(Object.keys(raw.users).length)));
+  check('rel map capped', () => assert.ok(Object.keys(raw.rel).length <= M.LIMITS.rel + 1, String(Object.keys(raw.rel).length)));
 }
 
 fs.rmSync(dir, { recursive: true, force: true });

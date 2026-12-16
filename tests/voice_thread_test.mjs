@@ -290,8 +290,8 @@ const mkMsg = ({ chat = CHAT, sender = ME, text = 'إيه الأخبار؟', quo
   check('one handler per voice', () => assert.equal(handlers.length, mod.VOICES.length));
 
   const MEM = await import('../lib/persona_memory.js');
-  MEM.setName([ME], 'مودي');
   for (const [i, v] of mod.VOICES.entries()) {
+    MEM.setName(v.tag, [ME], 'مودي');
     MEM.setSummary(v.tag, [ME], 'اتكلمنا في موضوع ' + v.tag);
     FETCH_BODIES.length = 0;
     const sent = [];
