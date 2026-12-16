@@ -969,9 +969,11 @@ try {
       try {
         out.times = todayTimes();
         out.next = nextPrayer();
-        out.chat = ADHAN_CHAT;
+        out.chat = ADHAN_CHAT || null;
         const sendQ = qp.get('send');
-        if (sendQ) out.sent = await adhanTest(client.sock, qp.get('to') || ADHAN_CHAT, sendQ === '1' ? 'fajr' : sendQ);
+        const target = qp.get('to') || ADHAN_CHAT;
+        if (sendQ && !target) { out.ok = false; out.error = 'no adhan target configured'; }
+        else if (sendQ) out.sent = await adhanTest(client.sock, target, sendQ === '1' ? 'fajr' : sendQ);
       } catch (e) { out.ok = false; out.error = e?.message; }
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify(out));

@@ -1,7 +1,12 @@
 import fs from 'fs';
 
 /* الأذان: بيبعت الأذان + سطر "حان موعد صلاة …" في ميعاد كل صلاة (الإسكندرية، طريقة 5) */
-const CHAT = process.env.ADHAN_CHAT || '120363410643139097@g.us';
+/* الأهداف: الجروبات اللي البوت فيها فعلًا + أي جروب متحدد صريح في البيئة (ADHAN_CHAT / ADHAN_CHATS).
+   مفيش أي جروب افتراضي مكتوب في الكود — الجروب القديم كان بيسبب forbidden كل صلاة. */
+const CONFIGURED = [process.env.ADHAN_CHAT, ...String(process.env.ADHAN_CHATS || '').split(',')]
+  .map((x) => String(x || '').trim())
+  .filter((x) => /@g\.us$/.test(x));
+const CHAT = CONFIGURED[0] || '';
 const CITIES = [
   ['Alexandria', 'الإسكندرية'],
   ['Cairo', 'القاهرة'],
@@ -85,6 +90,7 @@ const scheduleReopen = (chat) => {
 
 /* يقفل الجروب لو البوت أدمن. أي مشكلة = يتخطى بهدوء بدون ما يوقف الأذان. */
 export const closeForAdhan = async (conn, chat = CHAT) => {
+  if (!chat) return 'no-chat';
   if (process.env.ADHAN_LOCK !== '1') return 'lock-disabled';
   try {
     if (PENDING[chat]) { console.log('[ERIN-ADHAN] lock skipped (reopen already pending)', chat); return 'pending'; }
@@ -120,10 +126,9 @@ const resumePending = () => {
   }
 };
 
-/* كل الجروبات اللي البوت فيها (+ الجروب الأساسي دايماً) */
-const EXTRA = String(process.env.ADHAN_CHATS || '').split(',').map((x) => x.trim()).filter(Boolean);
+/* كل الجروبات اللي البوت فيها + أي حاجة متحددة في البيئة. مفيش أي fallback مكتوب في الكود. */
 const targetChats = async (conn) => {
-  const set = new Set([CHAT, ...EXTRA]);
+  const set = new Set(CONFIGURED);
   try {
     const all = await conn.groupFetchAllParticipating();
     for (const id of Object.keys(all || {})) if (id.endsWith('@g.us')) set.add(id);
@@ -237,8 +242,9 @@ const fire = async (conn0, p) => {
   const lines = cityLines(p);
   const text = buildText(p, lines, 'الأذان بيأذن على ميعاد القاهرة');
   const chats = await targetChats(conn);
-  // الجروب الأساسي الأول، وبعده الباقي بمسافة بينهم
-  chats.sort((x, y) => (x === CHAT ? -1 : y === CHAT ? 1 : 0));
+  if (!chats.length) { console.log('[ERIN-ADHAN] round done', p.key, JSON.stringify({ groups: 0, ok: 0, note: 'no-targets' })); return; }
+  // الجروب المتحدد في البيئة (لو موجود) الأول، وبعده الباقي بمسافة بينهم
+  if (CHAT) chats.sort((x, y) => (x === CHAT ? -1 : y === CHAT ? 1 : 0));
   let ok = 0;
   for (let i = 0; i < chats.length; i++) {
     const chat = chats[i];
@@ -319,7 +325,7 @@ export const startAdhan = async (conn) => {
     // مراجعة كل ساعة: تعيد الجدولة وتجيب مواقيت اليوم الجديد
     const iv = setInterval(() => { try { resumePending(); } catch {} tick(conn).catch((e) => console.error('[ERIN-ERR] adhan hourly', e?.message)); }, 60 * 60 * 1000);
     try { if (iv.unref) iv.unref(); } catch {}
-    console.log('[ERIN-ADHAN] started', JSON.stringify({ chat: CHAT, cities: CITIES.map((c) => c[0]), fires: MAIN_CITY, method: METHOD, audioBytes: BUF?.length || 0 }));
+    console.log('[ERIN-ADHAN] started', JSON.stringify({ configured: CONFIGURED, cities: CITIES.map((c) => c[0]), fires: MAIN_CITY, method: METHOD, audioBytes: BUF?.length || 0 }));
   } catch (e) {
     console.error('[ERIN-ERR] adhan start', e?.message);
   }
