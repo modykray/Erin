@@ -79,9 +79,10 @@ const mk = ({ sender = OWNER, mention = [], chat = CHAT, isAdmin = false, noGrou
   check('no mentions → usage', () => assert.ok(/منشن/.test(sent[0].text)));
 
 
-  const two = mk({ mention: ['201444444444@s.whatsapp.net', '201555555555@s.whatsapp.net'] });
-  await female(two.m, { conn: two.conn, text: '' });
-  check('two mentions refused', () => assert.ok(/3 منشن/.test(two.sent[0].text)));
+  const one = mk({ mention: ['201444444444@s.whatsapp.net'] });
+  await female(one.m, { conn: one.conn, text: '' });
+  check('one mention succeeds', () => assert.ok(/اتسجل 1/.test(one.sent[0].text)));
+  check('one mention recorded', () => assert.equal(G.genderOf('201444444444@s.whatsapp.net'), 'f'));
 
   const many = Array.from({ length: 51 }, (_, i) => '20100000' + String(1000 + i) + '@s.whatsapp.net');
   const big = mk({ mention: many });
