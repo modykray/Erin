@@ -981,6 +981,45 @@ try {
   });
 } catch (e) { console.error('[ERIN-ERR] groups route', e?.message); }
 
+/* ===== /announce: إعلان القناة مرة واحدة لكل جروب (مؤقت، بيتشال بعد ما يشتغل) ===== */
+try {
+  const ANNOUNCE_FILE = (process.env.SESSION_PATH ? process.env.SESSION_PATH.replace(/\/[^/]*$/, '') : '.') + '/erin_announced.json';
+  const ANNOUNCE_TEXT = 'يا جماعة، القناة الرسمية للبوت بقت هنا 👇\nhttps://whatsapp.com/channel/0029Vb8xDV8A2pLCoK6KtH36\nاتبعوها عشان أي جديد يوصلكم الأول.';
+  const loadAnnounced = () => { try { const j = JSON.parse(fs.readFileSync(ANNOUNCE_FILE, 'utf8')); return (j && typeof j === 'object' && !Array.isArray(j)) ? j : {}; } catch { return {}; } };
+  global.webRoutes.push({
+    prefix: '/announce',
+    handler: async (req, res) => {
+      const qp = new URL(req.url, 'http://x').searchParams;
+      const dry = qp.get('dry') === '1';
+      const out = { ok: true, dry, sent: [], failed: [], skipped: [], total: 0 };
+      try {
+        const sock = client.sock;
+        if (!sock?.sendMessage) throw new Error('socket not ready');
+        const all = await sock.groupFetchAllParticipating();
+        const done = loadAnnounced();
+        const groups = Object.values(all || {});
+        out.total = groups.length;
+        for (const g of groups) {
+          if (!g?.id) continue;
+          if (done[g.id]) { out.skipped.push(g.id); continue; }
+          if (dry) { out.sent.push({ id: g.id, subject: g.subject || '' }); continue; }
+          try {
+            await sock.sendMessage(g.id, { text: ANNOUNCE_TEXT });
+            done[g.id] = Date.now();
+            try { fs.writeFileSync(ANNOUNCE_FILE, JSON.stringify(done)); } catch {}
+            out.sent.push({ id: g.id, subject: g.subject || '' });
+          } catch (e) {
+            out.failed.push({ id: g.id, subject: g.subject || '', error: String(e?.message || e).slice(0, 80) });
+          }
+        }
+        console.log('[ERIN-ANN]', JSON.stringify({ dry, sent: out.sent.length, failed: out.failed.length, skipped: out.skipped.length }));
+      } catch (e) { out.ok = false; out.error = String(e?.message || e).slice(0, 120); }
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify(out));
+    }
+  });
+} catch (e) { console.error('[ERIN-ERR] announce route', e?.message); }
+
 /* ===== /cmds: live list of registered commands ===== */
 try {
   global.webRoutes.push({
