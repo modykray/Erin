@@ -42,6 +42,7 @@ import { record as activityRecord } from './lib/activity.js';
 import rateLimitHook from './plugins/group/rate_limit_hook.js';
 import { makeVoiceDmHook } from './lib/voice_dm_hook.js';
 import { makeVoiceThreadHook } from './lib/voice_thread.js';
+import { selfNumbers, isSelfChat, noteSent, isSentByUs, isBotId, allowReply } from './lib/selfchat.js';
 import { isLost } from './lib/lost.js';
 import { downloadContentFromMessage } from '@whiskeysockets/baileys';
 import { installDecoder, webpReport, SOUND_INFO, logChunks, webpCompact, digestB64 } from './lib/soundsticker.js';
@@ -718,12 +719,25 @@ const powerTimer = setInterval(() => {
   cs.beforeHandlers.unshift(linkHook);
   cs.beforeHandlers.unshift(swearHook);
   cs.beforeHandlers.unshift(cmdFixHook);
-  /* رسايل رقم البوت: اللي البوت نفسه بعتها (id بيبدأ 3EB0) بتتقفل عشان مفيش لوب؛ واللي اتكتبت من الموبايل نفسه بتتقبل كأمر لو بتبدأ ببادئة بس (مفيش كلمات مجردة) */
+  /* رسايل رقم البوت:
+     - اللي إحنا بعتيناها (id مسجّل عندنا أو بيبدأ 3EB0) بتتقفل دايمًا: دي حماية اللوب.
+     - اللي مكتوبة من الموبايل في شات البوت مع نفسه: بتتعامل زي رسالة مستخدم عادي
+       (أوامر + فويس نوت)، بحد أقصى ٣ ردود متتالية في ٣٠ ثانية.
+     - أي fromMe تاني (زي رسايل البوت في جروبات): زي الأول بالظبط، أمر ببادئة بس. */
   cs.beforeHandlers.unshift(async (m, a) => {
     try {
       if (!m.fromMe) return false;
       const id = String(m.key?.id || '');
-      if (/^3EB0/.test(id)) return true;
+      if (isSentByUs(id) || isBotId(id)) return true;
+      const chat = m.chat || m.key?.remoteJid;
+      const nums = selfNumbers({ mainSock: client.sock, subBots: global.subBots });
+      if (isSelfChat(m, nums)) {
+        if (!allowReply(chat, { log: (...x) => console.log(...x) })) return true;
+        m.isOwner = true; if (a) a.isOwner = true;
+        m.selfChat = true;
+        console.log('[ERIN-SELF] in', JSON.stringify({ kind: /audio/i.test(String(m.mtype || m.msg?.mimetype || '')) || m.msg?.audioMessage ? 'voice' : 'text' }));
+        return false;
+      }
       let t = String(m.body || m.text || '').trim();
       if (!/^[./!]/.test(t)) return true;
       m.isOwner = true; if (a) a.isOwner = true;
@@ -1621,6 +1635,7 @@ const wrapTimer = setInterval(() => {
         sendState.nextAt = Date.now() + SEND_GAP_MS;
         const out = await rawSend(jid, content, opts);
         sendState.sent++;
+        try { noteSent(out?.key?.id); } catch {}
         return out;
       });
       sendChain = job.then(() => {}, () => {});
