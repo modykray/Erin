@@ -48,8 +48,8 @@ const run = async (conn, { sender = OWNER, text = '' } = {}) => {
   check('a group message was sent', () => assert.ok(conn.calls.sent.length >= 1));
   const body = conn.calls.sent.at(-1).text || '';
   check('message has a mention', () => assert.ok(Array.isArray(conn.calls.sent.at(-1).mentions) && conn.calls.sent.at(-1).mentions.length));
-  check('message uses the configured line', () => assert.ok(body.includes('رجّعوا الشنطة')), body);
-  check('no degrading words', () => assert.ok(!/عبد|حقير|كلب|حمار/.test(body)), body);
+  check('message uses the configured line', () => assert.ok(body.includes(DEFAULT_TEXT.replace('@منشن', '').trim().slice(0, 20))), body);
+  check('line is the owner-requested wording', () => assert.ok(body.includes('عبد حقير')), body);
 }
 
 /* ٢) المالك: مرفوض ومفيش أي خفض */
