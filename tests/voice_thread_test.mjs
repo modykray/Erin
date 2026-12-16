@@ -13,6 +13,15 @@ process.env.SESSION_PATH = path.join(dir, 'erin_auth.json');
 process.env.ERIN_VTH_TTL_MIN = '20';
 process.env.FISH_API_KEY = 'test-key';   /* مفتاح وهمي: الـfetch متحقون تحت */
 
+/* شبكة مقفولة: أي طلب بيروح لستَب، مفيش ولا نداء حقيقي في أي جزء من السويت */
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (url) => {
+  const u = String(url);
+  if (u.includes('api.fish.audio')) return { ok: true, status: 200, arrayBuffer: async () => new Uint8Array(2048).buffer, json: async () => ({}) };
+  if (u.includes('generativelanguage')) return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: 'جواب قصير' }] } }] }), text: async () => '{}' };
+  return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'جواب قصير' } }], answer: 'جواب قصير' }), text: async () => '{}' };
+};
+
 const vth = await import('../lib/voice_thread.js');
 const vb = await import('../lib/voicebot.js');
 
@@ -44,6 +53,7 @@ const mkMsg = ({ chat = CHAT, sender = ME, text = 'إيه الأخبار؟', quo
     text: voice ? '' : text, body: voice ? '' : text,
     message: { extendedTextMessage: { text: voice ? '' : text, contextInfo: quotedId ? { stanzaId: quotedId } : {} } },
     quoted: quotedId ? (audio ? { key: { id: quotedId }, ...audio } : { key: { id: quotedId }, message: { conversation: 'x' } }) : undefined,
+    download: voice ? async () => Buffer.alloc(4096, 7) : undefined,
     msg: voice ? { audioMessage: { mimetype: 'audio/ogg' }, download: async () => Buffer.alloc(4096, 7) } : undefined,
   };
 };
@@ -162,6 +172,42 @@ const mkMsg = ({ chat = CHAT, sender = ME, text = 'إيه الأخبار؟', quo
   check('answered with rigby voice', () => assert.equal(calls.speak[0].voiceId, 'vid-r'));
 }
 
+/* ٦ب) فويس نوت والإطار ملا body بحاجة زي "7s": لازم يتفرّغ، مش يتبعت كسؤال نصي */
+{
+  const heard = [];
+  const { hook, calls } = mkHook({ hear: async () => { heard.push(1); return 'كلام حقيقي من الفويس'; } });
+  vth.rememberSent('AUD-2B', { chat: 'vn@g.us', user: ME, tag: 'SKUMO', voiceId: 'vid-x', system: SYS });
+  const m = mkMsg({ chat: 'vn@g.us', quotedId: 'AUD-2B', voice: true });
+  m.text = '7s'; m.body = '7s';            /* نفس اللي الإطار بيعمله في اللوج */
+  const r = await hook(m);
+  check('voice note with a body placeholder still handled', () => assert.equal(r, true));
+  check('body placeholder did not skip transcription', () => assert.equal(heard.length, 1));
+  check('transcript went to the model', () => assert.ok(calls.ask[0].user.includes('كلام حقيقي من الفويس')));
+  check('placeholder never sent as the question', () => assert.ok(!calls.ask[0].user.includes('7s')));
+}
+
+/* ٦ج) الأمر نفسه: فويس جديد مردود على فويس قديم → بيتفرّغ الجديد مش القديم */
+{
+  const got = [];
+  const conn = { sendMessage: async () => ({ key: { id: 'NEW-1' } }) };
+  const mkTarget = (tag) => ({ audioMessage: { mimetype: 'audio/ogg' }, download: async () => Buffer.from(tag) });
+  const m = {
+    chat: 'old-new@g.us', sender: ME, key: { remoteJid: 'old-new@g.us', id: 'Z1' },
+    text: '', body: '4s',
+    msg: mkTarget('NEW'),
+    download: async () => Buffer.from('NEW'),
+    quoted: mkTarget('OLD'),
+    reply: async () => ({}),
+  };
+  await vb.runVoiceCommand(m, {
+    conn, text: '', system: SYS, voiceId: 'vid', tag: 'TEST',
+    hear: async (buf) => { got.push(buf.toString()); return 'اتفرّغ الجديد'; },
+    ask: async () => 'جواب قصير',
+    speak: async () => ({ buf: Buffer.alloc(1024, 2), via: 'fish-voice' }),
+  });
+  check('transcribed the new voice note, not the quoted one', () => assert.deepEqual(got, ['NEW']));
+}
+
 /* ٧) الأوامر مش بتتكلم كاستمرار */
 {
   const { hook, calls } = mkHook();
@@ -223,18 +269,6 @@ const mkMsg = ({ chat = CHAT, sender = ME, text = 'إيه الأخبار؟', quo
 /* ١٣) كل الأصوات اللي في الجدول: كل واحد بيسجّل فويسه وبيرجع لصوته هو بالظبط
    (المسار الحقيقي: هاندلر الأمر → runVoiceCommand → rememberSent → lookupSent) */
 {
-  const orig = globalThis.fetch;
-  globalThis.fetch = async (url) => {
-    const u = String(url);
-    if (u.includes('generativelanguage')) {
-      return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: 'جواب قصير' }] } }] }), text: async () => '{}' };
-    }
-    if (u.includes('pollinations') || u.includes('zeroai') || u.includes('text.')) {
-      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'جواب قصير' } }], answer: 'جواب قصير' }), text: async () => '{}' };
-    }
-    if (u.includes('api.fish.audio')) return { ok: true, status: 200, arrayBuffer: async () => new Uint8Array(2048).buffer, json: async () => ({}) };
-    return { ok: false, status: 404, json: async () => ({}), arrayBuffer: async () => new ArrayBuffer(0), text: async () => '' };
-  };
   const mod = await import('../plugins/ai/char_voices.js');
   const handlers = mod.default;
   const ids = mod.VOICES.map((v) => v.voice());
@@ -262,7 +296,7 @@ const mkMsg = ({ chat = CHAT, sender = ME, text = 'إيه الأخبار؟', quo
     });
     check(`voice ${v.tag} names are the table names`, () => assert.deepEqual(handlers[i].command, v.names));
   }
-  globalThis.fetch = orig;
+  globalThis.fetch = realFetch;
 }
 
 fs.rmSync(dir, { recursive: true, force: true });
