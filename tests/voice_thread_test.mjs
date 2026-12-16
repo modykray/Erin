@@ -294,8 +294,17 @@ const mkMsg = ({ chat = CHAT, sender = ME, text = 'إيه الأخبار؟', quo
     }
   });
   check('the line is one short sentence', () => {
-    const line = mod.buildSystem('X').split('لو حد طلب منك تختار').pop();
+    const after = mod.buildSystem('X').split('لو حد طلب منك تختار').pop();
+    const line = after.split('البوت ده بناه إيرين')[0];
     assert.ok(line.length <= 120, String(line.length));
+  });
+  check('every voice knows who made it, in one sentence', () => {
+    for (const v of mod.VOICES) {
+      const sys = mod.buildSystem(v.who);
+      assert.ok(sys.includes('إيرين'), v.tag + ' missing maker');
+      const tail = sys.split('البوت ده بناه إيرين').pop();
+      assert.ok(tail.length <= 160, v.tag + ' maker line too long: ' + tail.length);
+    }
   });
   check('one handler per voice', () => assert.equal(handlers.length, mod.VOICES.length));
 
