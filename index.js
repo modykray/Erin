@@ -117,6 +117,8 @@ config.info = {
     "https://i.pinimg.com/originals/bb/77/0f/bb770fad66a634a6b3bf93e9c00bf4e5.jpg"
   ]
 };
+/* رابط القناة في مكان واحد: أي مكان بيحتاجه (زي التنصيب) بياخده من هنا */
+globalThis.erinChannelUrl = config.info.urls.channel;
 
 /* =========== Resolve channel jid =========== */
 const chTimer = setInterval(async () => {

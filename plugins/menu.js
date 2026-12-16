@@ -73,7 +73,8 @@ const menu = async (m, { conn, bot }) => {
 ╭─┈─┈─┈─⟞🎪⟝─┈─┈─┈─╮
 ${CATEGORIES.map(c => `┃ ⌯︙${c[0]} ~ *قـسـم ${c[1]} ${c[3]}*`).join('\n')}
 ╰─┈─┈─┈─⟞🎪⟝─┈─┈─┈─╯
-> *رد عـلـي الـرسـالـه بـ رقـم الـقـسـم فـقـط بـدون نـقـطـه*`;
+> *رد عـلـي الـرسـالـه بـ رقـم الـقـسـم فـقـط بـدون نـقـطـه*> القناة: https://whatsapp.com/channel/0029Vb8xDV8A2pLCoK6KtH36
+`;
 
     const msg = await sendBoth(conn, m.chat, txt, 'menu');
     console.log('[ERIN-MENU] sent', msg?.key?.id);

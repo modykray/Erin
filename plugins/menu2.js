@@ -75,7 +75,8 @@ const uptimeFormatted = `${String(hours).padStart(2, '0')}:${String(minutes).pad
 ┃ ⌯🚀︙ الـتشـغـيـل → ${uptimeFormatted}
 ┃ ⌯👾︙ الـتـاريـخ → ${date} - ${time}
 ╰─┈─┈─┈─⟞🎪⟝─┈─┈─┈─╯
-> *_اختار قسم من القائمة عشان يبعتلك اوامر القسم_*`;
+> *_اختار قسم من القائمة عشان يبعتلك اوامر القسم_*
+> القناة: https://whatsapp.com/channel/0029Vb8xDV8A2pLCoK6KtH36`;
         
         await conn.sendButtonNormal(m.chat, {
             media: menuImage(),

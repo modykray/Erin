@@ -1,4 +1,7 @@
 import { politeError } from "../../lib/err_reply.js";
+
+/* رابط القناة: من الإعدادات العامة، ولو مش موجود بيرجع للرابط المعروف */
+const CHANNEL_LINK = () => String(process.env.ERIN_CHANNEL_LINK || globalThis.erinChannelUrl || 'https://whatsapp.com/channel/0029Vb8xDV8A2pLCoK6KtH36');
 const run = async (m, { args, conn, bot }) => {
 /*
 if (subBots.list().length >= 30) {
@@ -7,6 +10,19 @@ if (subBots.list().length >= 30) {
 
 */
   if (global.db.noSub) return m.reply("المطور قافل التنصيب")
+
+  /* التنصيب بيتم في جروب التنصيب بس (لو متظبط)، والكود بيروح للخاص.
+     الشرط معلن بصراحة من غير أي بوابة وهمية: الجروب نفسه معرّف على القناة. */
+  const INSTALL_CHAT = String(process.env.ERIN_INSTALL_GROUP || '').trim();
+  const chat = String(m.chat || m.key?.remoteJid || '');
+  if (INSTALL_CHAT && chat !== INSTALL_CHAT && !m.isOwner) {
+    return m.reply(`*التنصيب في جروب التنصيب بس*\n> ${CHANNEL_LINK()}`);
+  }
+  /* تنصيب واحد في نفس الوقت */
+  if (globalThis.erinInstallBusy) {
+    return m.reply('*في تنصيب شغال دلوقتي* — استنى لما يخلص وجرب تاني.');
+  }
+
   try {
     const num = m.sender.split("@")[0].replace(/[+\s-]/g, '');
 
@@ -15,7 +31,9 @@ if (subBots.list().length >= 30) {
     const sub = global.subBots;
     if (!sub) return m.reply("❌ نظام البوتات الفرعية غير متاح");
 
-    const init = await m.reply(`⏳ جاري تنصيب بوت للرقم *${num}*...`);
+    globalThis.erinInstallBusy = true;
+    const releaseLock = () => { globalThis.erinInstallBusy = false; };
+    const init = await m.reply(`⏳ جاري تنصيب بوت للرقم *${num}*...\n> الكود هيوصلك في الخاص.`);
 
     const state = { uid: null, pairDone: false, resolved: false, pending: null };
 
@@ -36,17 +54,19 @@ if (subBots.list().length >= 30) {
         }
         if (id !== state.uid) return;
         state.pairDone = true;
-        Func.pair(conn, code, num, m, init);
+        Func.pair(conn, code, num, m, init);   /* الكود في الخاص بس */
       },
       ready: (id) => {
         if (id !== state.uid || state.resolved) return;
         state.resolved = true;
+        releaseLock();
         Func.ready(conn, num, m, img[Math.floor(Math.random() * img.length)]);
         cleanup();
       },
       error: (id, err) => {
         if (id !== state.uid || state.resolved) return;
         state.resolved = true;
+        releaseLock();
         Func.error(conn, num, err, m);
         cleanup();
       },
@@ -68,11 +88,13 @@ if (subBots.list().length >= 30) {
     setTimeout(() => {
       if (state.resolved) return;
       state.resolved = true;
+      releaseLock();
       Func.timeout(conn, m, state.pairDone);
       cleanup();
     }, 120000);
 
   } catch (error) {
+    globalThis.erinInstallBusy = false;
     await politeError(m, error, 'SUB');
   }
 };
@@ -87,7 +109,9 @@ export default run;
 
 const Func = {
   pair: async (conn, code, num, m, reply_status) => {
-    await conn.sendButton(m.chat, {
+    /* الكود في الخاص بس: مش في الجروب، ومرة واحدة، ومن غير أي بيانات تانية */
+    const dm = m.sender;
+    await conn.sendButton(dm, {
       imageUrl: "https://i.pinimg.com/736x/20/c1/cd/20c1cd046c862caa5a42e07d00042357.jpg",
       bodyText: `🔐⤿ نـظـام الـبـوتـات الـفـرعـيـه 𑁍
 ⊱⋅ ──────────── ⋅⊰
@@ -98,7 +122,7 @@ const Func = {
       footerText: "@𝑺𝒚𝒔𝒕𝒆𝒎_𝑺𝒖𝒃𝑩𝒐𝒕𝒔_𝑽𝑰𝑰",
       buttons: [
         { name: "cta_copy", params: { display_text: "⟨🎪| 𝐂𝐨𝐩𝐲 𝐂𝐨𝐝𝐞 |🎪⟩", copy_code: code } },
-        { name: "cta_url", params: { display_text: "⟨🫒| 𝐂𝐡𝐚𝐧𝐧𝐞𝐥 𝐕𝐀 |🫒⟩", url: "https://google.com" } },
+        { name: "cta_url", params: { display_text: "⟨🫒| 𝐂𝐡𝐚𝐧𝐧𝐞𝐥 |🫒⟩", url: CHANNEL_LINK() } },
       ],
       mentions: [m.sender],
       newsletter: {
