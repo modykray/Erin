@@ -1,3 +1,7 @@
 node_modules
 session
 sub
+
+# ملفات بيانات الاختبار
+/erin_demote_text.json
+/erin_stk_seen.json
