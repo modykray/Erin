@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { geminiText } from '../../lib/gemini.js';
 /* برج: برج اليوم — من مصدر مجاني (ohmanda) وبعدها يتكتب بالمصري، ولو المصدر وقع Gemini بيكتبه.
    كله هزار وترفيه، ومكتوب في الرد إنه مش حقيقي */
@@ -77,7 +78,7 @@ const SYS = `أنت عرّاف مصري دمه خفيف بيكتب برج الي
 قواعد صارمة: ده هزار وترفيه بس، مش تنبؤ حقيقي ومش علم. متهددش حد ومتتكلمش في الموت أو المرض أو الدين أو السياسة أو الفلوس الجدية (قروض، خسارة، استقالة). متقولش نصايح طبية أو قانونية. مفيش هاشتاجات، وأقل من 500 حرف.`;
 
 const MODEL = process.env.GEMINI_MODEL || 'gemini-3-flash-preview';
-import { SIGNS as ZSIGNS, byIndex, pageText, listText, isPageCmd, parsePage, traitsText } from '../../lib/zodiac.js';
+import { SIGNS as ZSIGNS, byIndex, pageText, listText, allSignsText, isPageCmd, parsePage, traitsText } from '../../lib/zodiac.js';
 import { setPending, getPending, clearPending } from '../../lib/zodiac_pick.js';
 
 const FALLBACK = 'gemini-flash-lite-latest';
@@ -92,17 +93,19 @@ const normArg = (x) => String(x || '').normalize('NFKC').replace(/[\u064B-\u0652
 
 /* كارت بأزرار quick_reply: الـid نفسه أمر، فالمكتبة بترجّع الاختيار كرسالة عادية
    واللورد بيوجّهه للأمر على طول — مفيش أي هوك جديد ولا أي حاجة خاصة. */
-const CARD_IMG = 'https://i.pinimg.com/originals/11/26/97/11269786cdb625c60213212aa66273a9.png';
+/* صورة إيرن نفسها اللي في المنيو والترحيب — من الأصول المحلية، مش أي صورة من نت */
+const CARD_IMG = (() => {
+  try { return fs.readFileSync(new URL('../../assets/erin-bot.jpg', import.meta.url)); }
+  catch (e) { console.error('[ERIN-ERR] borg image', e?.message); return null; }
+})();
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 const btn = (text, id) => ({ name: 'quick_reply', params: { display_text: text, id } });
 
-const signButtons = (page = 1) => {
-  const idx = Math.max(1, Math.min(4, Number(page) || 1)) - 1;
-  return ZSIGNS.slice(idx * 3, idx * 3 + 3).map((s) => btn(`${s.emoji} ${s.name}`, `.برجي ${s.i}`));
-};
+/* زرار واحد بس: "الأبراج" — بيفتح الرسالة اللي فيها الـ١٢ كلهم */
+const OPEN_LIST = () => btn('🔮 الأبراج', '.برجي قائمة');
 
 const sendCard = async (conn, m, { caption, buttons, footer }) => {
-  const base = { caption, footer, buttons, media: CARD_IMG, mediaType: 'image' };
+  const base = { caption, footer, buttons, media: CARD_IMG || PIXEL, mediaType: 'image' };
   try {
     return await conn.sendButtonNormal(m.chat, base, m);
   } catch (e) {
@@ -111,16 +114,17 @@ const sendCard = async (conn, m, { caption, buttons, footer }) => {
   }
 };
 
-/* بيعرض صفحة بأزرارها؛ لو الأزرار وقعت بيرجع لقائمة نصية عادية (فشل مقفول) */
-const showPage = async (conn, m, page = 1) => {
-  const p = Math.max(1, Math.min(4, Number(page) || 1));
-  const tail = p < 4 ? `\n\n> صفحة ${p} من 4 — اكتب *.برجي صفحة ${p + 1}* للباقي.` : '\n\n> دي آخر صفحة.';
+/* الكارت: صورة إيرن + زرار واحد "الأبراج". لو الأزرار وقعت، بنبعت نفس الرسالة كنص عادي
+   وفيها الـ١٢ كلهم — فالعضو يقدر يختار برضه. */
+const INTRO = '*🔮 برجي*\nدوس على زرار *الأبراج* تحت، وهتلاقي الـ١٢ كلهم في رسالة واحدة، واختار برجك بالرقم أو بالاسم.\n\n> ده ترفيه بس.';
+const showCard = async (conn, m) => {
   try {
     if (!conn?.sendButtonNormal) throw new Error('no-button-sender');
-    await sendCard(conn, m, { caption: listText() + tail, footer: 'ترفيه بس — مش وصف حقيقي لشخصية حد', buttons: signButtons(p) });
+    await sendCard(conn, m, { caption: INTRO, footer: 'ترفيه بس — مش وصف حقيقي لشخصية حد', buttons: [OPEN_LIST()] });
+    console.log('[ERIN-BORGI] card sent', JSON.stringify({ image: CARD_IMG?.length || 0, buttons: 1 }));
   } catch (e) {
     console.log('[ERIN-BORGI] card-fail', String(e?.message || e).slice(0, 80));
-    await m.reply(pageText('🔮 اختار برجك', p <= 2 ? p : 2));
+    await m.reply(allSignsText());
   }
 };
 
@@ -129,27 +133,26 @@ const handler = async (m, { text, conn }) => {
   const flat = normArg(arg);
 
   /* ===== اختيار البرج بالقائمة والصفات (ترفيه) — من غير أي نداء شبكة ===== */
-  if (!arg) return showPage(conn, m, 1);
-  if (isPageCmd(arg)) return showPage(conn, m, parsePage(arg));
-  if (/^صفح[هة]\s*[34]$/.test(flat)) return showPage(conn, m, Number(flat.replace(/\D/g, '')));
+  if (!arg) return showCard(conn, m);
+  /* الزرار: رسالة واحدة فيها الـ١٢ كلهم مرقّمين */
+  if (/^(قائم[هة]|قائم|الابراج|الابراج كلها|كلها|الابراج ال١٢)$/.test(flat)) {
+    console.log('[ERIN-BORGI] list', JSON.stringify({ chat: String(m.chat || '').slice(-6) }));
+    return m.reply(allSignsText());
+  }
+  if (isPageCmd(arg)) return m.reply(allSignsText());
   if (flat === 'تحديد') {
     const sign = getPending(m);
     if (!sign) return m.reply('*مفيش اختيار محفوظ*\n> اكتب *.برجي* واختار رقم برجك الأول.');
     clearPending(m);
     return m.reply(traitsText(sign));
   }
+  /* اختيار بالرقم: الصفات على طول في رسالة واحدة (من غير أي خطوة زيادة) */
   if (/^\d{1,2}$/.test(flat)) {
     const sign = byIndex(flat);
-    if (!sign) return m.reply('*❌ الرقم لازم يكون من ١ لـ١٢*\n> اكتب *.برجي* تشوف القائمة.');
+    if (!sign) return m.reply('*❌ الرقم لازم يكون من ١ لـ١٢*\n> اكتب *.برجي* وبعدها الزرار تشوف القائمة.');
     setPending(m, sign);
-    const caption = `*${sign.emoji} ${sign.name}*\n_${sign.dates}_\n\nتأكد من اختيارك؟`;
-    try {
-      if (!conn?.sendButtonNormal) throw new Error('no-button-sender');
-      return await sendCard(conn, m, { caption, footer: 'ترفيه بس', buttons: [btn('✅ تحديد', '.برجي تحديد'), btn('🔄 تغيير', '.برجي')] });
-    } catch (e) {
-      console.log('[ERIN-BORGI] confirm-card-fail', String(e?.message || e).slice(0, 80));
-      return m.reply(`${caption}\n\nاكتب *.برجي تحديد* تشوف الصفات، أو *.برجي* تغيّر اختيارك.`);
-    }
+    console.log('[ERIN-BORGI] pick-number', JSON.stringify({ n: sign.i }));
+    return m.reply(traitsText(sign));
   }
 
   const now = Date.now();
