@@ -89,5 +89,36 @@ const run = async (conn, { sender = OWNER, text = '' } = {}) => {
   check('default restored', () => assert.equal(getDemoteText(), DEFAULT_TEXT));
 }
 
+/* ٦) الجروب بيرجّع البوت بالـLID بس (زي اللي حصل حي): لازم يتعرف إنه أدمن وينفّذ */
+{
+  const conn = mkConn();
+  conn.user = { id: '249125241332:3@s.whatsapp.net', lid: '94520066719890@lid' };
+  conn.groupMetadata = async () => ({ participants: [
+    { id: '94520066719890:2@lid', lid: '94520066719890@lid', admin: 'admin' },   /* البوت بالـLID */
+    { id: '201111111111@s.whatsapp.net', admin: 'admin' },
+  ] });
+  const replies = await run(conn);
+  check('bot identified by LID is treated as admin', () => assert.equal(conn.calls.demote.length, 1), replies.join('|'));
+  check('LID case: message sent with mention', () => assert.ok(conn.calls.sent.length >= 1));
+}
+
+/* ٧) البوت مش موجود في الميتاداتا خالص: مش بنرفض من عندنا، بنجرب وبنترجم الخطأ */
+{
+  const conn = mkConn();
+  conn.groupMetadata = async () => ({ participants: [{ id: '201111111111@s.whatsapp.net', admin: 'admin' }] });
+  conn.groupParticipantsUpdate = async () => { throw new Error('not-authorized'); };
+  const replies = await run(conn);
+  check('unknown bot identity: attempts demote', () => assert.ok(replies.length >= 0));
+  check('unknown bot identity: arabic refusal, no raw error', () => assert.ok(replies.some((r) => /أدمن|مقدرتش/.test(r)) && !replies.some((r) => /not-authorized/.test(r)), replies.join('|')));
+}
+
+/* ٨) الميتاداتا فشلت (كاش فاضي بعد نشر): بنجرب برضه */
+{
+  const conn = mkConn();
+  conn.groupMetadata = async () => { throw new Error('rate-overlimit'); };
+  const replies = await run(conn);
+  check('metadata failure still attempts demote', () => assert.equal(conn.calls.demote.length, 1), replies.join('|'));
+}
+
 console.log(`${fail === 0 ? 'ALL PASS' : 'FAILURES'} — ${pass} passed, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);

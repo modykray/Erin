@@ -1,5 +1,5 @@
 import { resolveTarget, sameId } from "../../lib/target.js";
-import { displayMember, mentionTag } from "../../lib/member.js";
+import { displayMember, mentionTag, norm as mNorm } from "../../lib/member.js";
 import { getDemoteText, renderDemoteText } from "../../lib/demote_text.js";
 
 let control = async (m, { command, text, conn, bot }) => {
@@ -40,17 +40,26 @@ let control = async (m, { command, text, conn, bot }) => {
                 return m.reply("*مش هينفع أخفض المالك 😅*");
             }
             let parts = [];
-            try { parts = (await conn.groupMetadata(m.chat))?.participants || []; } catch {}
-            const botId = conn.user?.id;
-            const meP = parts.find((p) => sameId(p.id, botId) || sameId(p.lid, botId));
+            try { parts = (await conn.groupMetadata(m.chat))?.participants || []; } catch (e) { console.log('[ERIN-DEMOTE] meta-fail', String(e?.message || e).slice(0, 60)); }
             const isAdminOf = (p) => !!(p && (p.admin === 'admin' || p.admin === 'superadmin'));
-            if (!isAdminOf(meP)) return m.reply("*❌ لازم أكون أدمن عشان أقدر أخفض حد*");
-            const tp = parts.find((p) => t.ids?.some((id) => sameId(p.id, id) || sameId(p.lid, id)));
+            /* هوية البوت: الرقم (PN) و/أو الـLID — الجروب بيرجّع أحيانًا واحد منهم بس،
+               وده اللي كان بيخلي الفحص يقول "مش أدمن" وهو أدمن. بنطابق الاتنين. */
+            const botIds = [conn.user?.id, conn.user?.lid, conn.user?.jid, m.key?.botLid, m.botLid]
+                .filter(Boolean).map((x) => mNorm(x));
+            const eq = (a, b) => !!a && !!b && mNorm(a) === mNorm(b);
+            const matchP = (p, ids) => !!p && ids.some((id) => eq(p.id, id) || eq(p.lid, id) || eq(p.pn, id) || eq(p.phoneNumber, id));
+            const meP = parts.find((p) => matchP(p, botIds));
+            const tIds = (t.ids || [target]).filter(Boolean).map((x) => mNorm(x));
+            const tp = parts.find((p) => matchP(p, tIds));
+            /* لو مقدرناش نلاقي البوت في الميتاداتا، مش بنرفض — بنجرب ونترجم الخطأ */
+            if (meP && !isAdminOf(meP)) return m.reply("*❌ لازم أكون أدمن عشان أقدر أخفض حد*");
             if (tp && !isAdminOf(tp)) return m.reply("*ده مش أدمن أصلاً 🤷*");
             try {
                 await conn.groupParticipantsUpdate(m.chat, [target], 'demote');
             } catch (e) {
-                console.log('[ERIN-DEMOTE] fail', String(e?.message || e).slice(0, 80));
+                const msg = String(e?.message || e);
+                console.log('[ERIN-DEMOTE] fail', JSON.stringify({ botFound: !!meP, parts: parts.length, err: msg.slice(0, 60) }));
+                if (/admin|forbidden|not-authorized|401|403/i.test(msg)) return m.reply("*❌ واتساب رفض: لازم أكون أدمن وأنا مش متأكد إني أدمن هنا*");
                 return m.reply("*❌ مقدرتش أخفضه، جرب تاني*");
             }
             const line = renderDemoteText(getDemoteText(), who.text);
