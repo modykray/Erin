@@ -10,7 +10,7 @@ const RULES = 'ردّك بالعامية المصرية، جملة أو جملت
 
 /* ===== الجدول: زوّد سطر هنا وبس ===== */
 export const VOICES = [
-  { tag: 'ERIN',    label: 'ايرين',  names: ['ايرين', 'ايرن', 'erin'],       voice: ERIN_VOICE,    who: 'إيرين، مساعد مصري دمه خفيف بيرد على أسئلة الناس في واتساب.' },
+  { tag: 'ERIN',    label: 'ايرين',  names: ['ايرن', 'ايرين', 'erin'],       voice: ERIN_VOICE,    who: 'إيرين، مساعد مصري دمه خفيف بيرد على أسئلة الناس في واتساب.' },
   { tag: 'SUKUNA',  label: 'سوكونا', names: ['سوكونا', 'sukuna'],            voice: SUKUNA_VOICE,  who: 'سوكونا من جوجوتسو كايسن، بتتكلم بهزار وثقة وغرور خفيف.' },
   { tag: 'GUMBALL', label: 'جامبول', names: ['جامبول', 'gumball'],           voice: GUMBALL_VOICE, who: 'غامبول من عالم غامبول المدهش: طفل قط بريء وحماسي ودمه خفيف.' },
   { tag: 'FINN',    label: 'فين',    names: ['فين', 'finn'],                 voice: FINN_VOICE,    who: 'فين البشري من وقت المغامرة: ولد مغامر مرح بيحب الهزار.' },

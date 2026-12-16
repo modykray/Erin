@@ -113,7 +113,8 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vb-test-'));
   });
   check('the required five+ commands are present', () => {
     const names = hs.map((h) => h.command[0]);
-    for (const n of ['ايرين', 'سوكونا', 'جامبول', 'فين', 'مارينت', 'بسيط']) assert.ok(names.includes(n), n);
+    for (const n of ['ايرن', 'سوكونا', 'جامبول', 'فين', 'مارينت', 'بسيط']) assert.ok(names.includes(n), n);
+    assert.ok(hs[0].command.includes('ايرين') && hs[0].command.includes('erin'), 'aliases kept');
   });
 }
 
