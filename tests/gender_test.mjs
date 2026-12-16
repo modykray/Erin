@@ -12,6 +12,7 @@ process.env.SESSION_PATH = path.join(dir, 'erin_auth.json');
 
 const G = await import('../lib/gender.js');
 const handlers = (await import('../plugins/group/gender.js')).default;
+const dhikr = (await import('../plugins/owner/dhikr.js')).default;
 const [female, male] = handlers;
 
 const CHAT = '120363000000000009@g.us';
@@ -24,13 +25,15 @@ const MEMBERS = [
   { id: '333333333333333@lid', phoneNumber: '201333333333@s.whatsapp.net' },
   { id: '201444444444@s.whatsapp.net' },
   { id: '201555555555@s.whatsapp.net' },
+  { id: '201777777777@s.whatsapp.net', admin: 'admin' },
 ];
 
-const mk = ({ sender = OWNER, mention = [], chat = CHAT, isAdmin = false, noGroup = false } = {}) => {
+const mk = ({ sender = OWNER, mention = [], chat = CHAT, isAdmin = false, noGroup = false, metaFails = false } = {}) => {
   const sent = [];
+  const stats = { metaCalls: 0 };
   const conn = {
     user: { id: BOT, lid: '999999999999999:3@lid' },
-    groupMetadata: async () => ({ participants: MEMBERS }),
+    groupMetadata: async () => { stats.metaCalls++; if (metaFails) { const e = new Error('rate-overlimit'); throw e; } return { participants: MEMBERS }; },
     sendMessage: async (c, payload) => { sent.push(payload); return { key: { id: 'S' + sent.length } }; },
   };
   const m = {
@@ -41,7 +44,7 @@ const mk = ({ sender = OWNER, mention = [], chat = CHAT, isAdmin = false, noGrou
   };
   globalThis.erinIsOwnerMsg = (x) => x.sender === OWNER;
   globalThis.erinSwear = { isGroupAdmin: async () => isAdmin };
-  return { m, conn, sent };
+  return { m, conn, sent, stats };
 };
 
 /* ١) التسجيل والبحث بالهوية والرقم */
@@ -75,12 +78,6 @@ const mk = ({ sender = OWNER, mention = [], chat = CHAT, isAdmin = false, noGrou
   await female(m, { conn, text: '' });
   check('no mentions → usage', () => assert.ok(/منشن/.test(sent[0].text)));
 
-  /* .ذكر من غير منشن لازم يفضل أمر الذكر الدوري (مش يخطفه تسجيل الجنس) */
-  const d0 = mk({ mention: [] });
-  d0.m.text = 'ذكر'; d0.m.body = 'ذكر';
-  await male(d0.m, { conn: d0.conn, text: 'ذكر' });
-  check('male with no mentions does not register anything', () => assert.equal(G.genderOf('201444444444@s.whatsapp.net'), null));
-  check('male with no mentions does not show gender usage', () => assert.ok(!/اتسجل/.test((d0.sent[0] || {}).text || '')));
 
   const two = mk({ mention: ['201444444444@s.whatsapp.net', '201555555555@s.whatsapp.net'] });
   await female(two.m, { conn: two.conn, text: '' });
@@ -95,7 +92,7 @@ const mk = ({ sender = OWNER, mention = [], chat = CHAT, isAdmin = false, noGrou
   await female(dm.m, { conn: dm.conn, text: '' });
   check('groups only', () => assert.ok(/جروبات/.test(dm.sent[0].text)));
 
-  const notAdmin = mk({ sender: '201777777777@s.whatsapp.net', mention: ['201444444444@s.whatsapp.net', '201555555555@s.whatsapp.net', '201111111111@s.whatsapp.net'] });
+  const notAdmin = mk({ sender: '201888888888@s.whatsapp.net', mention: ['201444444444@s.whatsapp.net', '201555555555@s.whatsapp.net', '201111111111@s.whatsapp.net'] });
   await female(notAdmin.m, { conn: notAdmin.conn, text: '' });
   check('non-admin refused', () => assert.ok(/مشرفين/.test(notAdmin.sent[0].text)));
 }
@@ -114,18 +111,27 @@ const mk = ({ sender = OWNER, mention = [], chat = CHAT, isAdmin = false, noGrou
     assert.equal(G.genderOf('201555555555@s.whatsapp.net'), 'f');
   });
 
-  const asAdmin = mk({ sender: '201777777777@s.whatsapp.net', isAdmin: true, mention: ['201444444444@s.whatsapp.net', '201555555555@s.whatsapp.net', '201111111111@s.whatsapp.net'] });
+  const asAdmin = mk({ sender: '201777777777@s.whatsapp.net', mention: ['201444444444@s.whatsapp.net', '201555555555@s.whatsapp.net', '201111111111@s.whatsapp.net'] });
   await male(asAdmin.m, { conn: asAdmin.conn, text: '' });
   check('group admin can record', () => assert.ok(/اتسجل 3/.test(asAdmin.sent[0].text)));
   check('male recorded', () => assert.equal(G.genderOf('201444444444@s.whatsapp.net'), 'm'));
+  check('one metadata call only', () => assert.ok(asAdmin.stats.metaCalls <= 1, String(asAdmin.stats.metaCalls)));
+
+  /* rate-overlimit: لازم رد عربي واضح، مش الخطأ العام */
+  const rl = mk({ sender: '201777777777@s.whatsapp.net', metaFails: true, chat: '120363000000000077@g.us', mention: ['201444444444@s.whatsapp.net', '201555555555@s.whatsapp.net', '201111111111@s.whatsapp.net'] });
+  let threw = null;
+  try { await male(rl.m, { conn: rl.conn, text: '' }); } catch (e) { threw = e; }
+  check('rate-overlimit does not throw', () => assert.equal(threw, null));
+  check('rate-overlimit gets a clear Arabic reply', () => assert.ok(/جرّب بعد لحظة/.test((rl.sent[0] || {}).text || '')));
 }
 
 /* ٤) الأمرين مسجلين بالأسماء الصح */
 {
-  check('commands registered', () => {
-    assert.deepEqual(female.command, ['أنثى', 'انثى']);
-    assert.deepEqual(male.command, ['ذكر']);
+  check('female spellings covered', () => {
+    for (const x of ['أنثى', 'انثى', 'انثي', 'أنثي']) assert.ok(female.command.includes(x), x);
   });
+  check('male spellings covered', () => assert.ok(male.command.includes('ذكر')));
+  check('dhikr keeps its own name only', () => assert.deepEqual(dhikr.command, ['دوري']));
 }
 
 /* ٥) صوت الشخصية بياخد سطر الجنس */

@@ -1,4 +1,4 @@
-/* ذكر: كارت حالة الذكر الدوري + زرين تفعيل/إيقاف (للمالك بس، وبدون أي رد على غير المالك) */
+/* .دوري: كارت حالة الذكر الدوري + زرين تفعيل/إيقاف (للمالك بس، وبدون أي رد على غير المالك) */
 import { isOn, setOn } from '../../system/dhikr.js';
 import { parseToggle, toggleCard, noteFor } from '../../lib/toggle_card.js';
 
@@ -25,8 +25,7 @@ const handler = async (m, { conn, args, text }) => {
 
 handler.usage = ['ذكر', 'ذكر تفعيل', 'ذكر ايقاف'];
 handler.category = 'owner';
-/* .ذكر بقى بيتنازع مع أمر تسجيل الجنس (٣ منشن وأكتر)، فالمالك بقى يقدر يوصله بـ.ذكر لوحده
-   من خلال أمر الجنس اللي بيفوّض له، والاسم المباشر بقى .ذكر_دوري */
-handler.command = ['ذكر_دوري'];
+/* الاسم الوحيد للذكر الدوري بقى .دوري: .ذكر بقى لأمر تسجيل الجنس بس، ومفيش أي تفويض بينهم */
+handler.command = ['دوري'];
 handler.usePrefix = false;
 export default handler;
