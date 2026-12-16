@@ -28,7 +28,7 @@ export const VOICES = [
   { tag: 'MUSCLE',  label: 'مسل',    names: ['مسل', 'muscle'],                voice: MUSCLE_VOICE,  who: 'مسل: شخصية قوية وجسمها ضخم، دمها خفيف وبتتكلم بحماس وبساطة.' },
   { tag: 'FIVES',   label: 'فايف',   names: ['فايف', 'fives'],                voice: FIVES_VOICE,   who: 'فايف: شخصية هادية وخفيفة الظل، بترد بجمل قصيرة وبطريقة مسلية.' },
   { tag: 'AMIRA',   label: 'اميرة',  names: ['اميرة', 'أميرة', 'اميره', 'amira'], voice: AMIRA_VOICE, who: 'أميرة: بنت مصرية دمها خفيف وواثقة، بتتكلم ببساطة وبتضحك من قلبها.' },
-  { tag: 'ICEKING', label: 'ملك الجليد', names: ['ملك', 'iceking'], strip: ['الجليد'], voice: ICEKING_VOICE, who: 'ملك الجليد: شخصية باردة وواثقة ودمها خفيف، بتتكلم بهدوء وبساطة.' },
+  { tag: 'ICEKING', label: 'ملك الجليد', names: ['ملك', 'الملك', 'iceking'], strip: ['الجليد'], voice: ICEKING_VOICE, who: 'ملك الجليد: شخصية باردة وواثقة ودمها خفيف، بتتكلم بهدوء وبساطة.' },
   { tag: 'BIMO',    label: 'بيمو',   names: ['بيمو', 'bimo'],                voice: BIMO_VOICE,    who: 'بيمو: شخصية مصرية دمها خفيف، بتتكلم ببساطة وبطريقة مسلية.' },
   { tag: 'LEMON',   label: 'ليمون',  names: ['ليمون', 'lemon'],              voice: LEMON_VOICE,   who: 'ليمون غراب: شخصية مرحة ولسانها حلو، بترد بخفة دم وبساطة.' },
 ];
