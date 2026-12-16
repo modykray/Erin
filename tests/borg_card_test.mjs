@@ -34,12 +34,25 @@ const mk = (text) => {
     assert.equal(p.media.subarray(0, 2).toString('hex'), 'ffd8');   /* JPEG */
   });
   check('exactly one button', () => assert.equal(p.buttons.length, 1));
-  check('button is a quick reply labelled الأبراج', () => {
-    assert.equal(p.buttons[0].name, 'quick_reply');
-    assert.ok(/الأبراج/.test(p.buttons[0].params.display_text));
-    assert.equal(p.buttons[0].params.id, '.برجي قائمة');
+  check('button is the same single_select list the .اوامر menu uses', () => {
+    assert.equal(p.buttons[0].name, 'single_select');
+    assert.ok(Array.isArray(p.buttons[0].params.sections));
   });
-  check('caption points at the button', () => assert.ok(/الأبراج/.test(p.caption)));
+  check('the list has one section with all twelve signs as rows', () => {
+    const rows = p.buttons[0].params.sections[0].rows;
+    assert.equal(rows.length, 12);
+    assert.ok(/الأبـراج|الأبراج/.test(p.buttons[0].params.title));
+  });
+  check('each row sends its own command id', () => {
+    const rows = p.buttons[0].params.sections[0].rows;
+    rows.forEach((r, i) => {
+      assert.equal(r.id, `.برجي ${i + 1}`);
+      assert.ok(r.title.includes(String(i + 1)));
+      assert.ok(r.description && r.description.length > 3);
+    });
+    assert.ok(rows[4].title.includes('الأسد'));
+  });
+  check('caption points at the list', () => assert.ok(/الأبراج|القائمة/.test(p.caption)));
   check('no Pokémon/pinterest image anywhere in the source', () => {
     const src = fs.readFileSync(new URL('../plugins/game/borg.js', import.meta.url), 'utf8');
     assert.ok(!/pinimg|pinterest/i.test(src));

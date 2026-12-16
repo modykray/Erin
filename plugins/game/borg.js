@@ -101,8 +101,22 @@ const CARD_IMG = (() => {
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 const btn = (text, id) => ({ name: 'quick_reply', params: { display_text: text, id } });
 
-/* زرار واحد بس: "الأبراج" — بيفتح الرسالة اللي فيها الـ١٢ كلهم */
-const OPEN_LIST = () => btn('🔮 الأبراج', '.برجي قائمة');
+/* نفس ميكانيزم قائمة الأوامر (.اوامر): زرار واحد single_select، وجواه الـ١٢ صفوف.
+   أي صف بيدوس عليه بيبعت الـid بتاعه كرسالة (‎.برجي 5‎) فاللورد يوجّهه للأمر على طول. */
+const OPEN_LIST = () => ({
+  name: 'single_select',
+  params: {
+    title: '🔮 ~ الأبـراج ~ ♈️',
+    sections: [{
+      title: '♈️ ~ اختار برجك ~ 🔮',
+      rows: ZSIGNS.map((s) => ({
+        title: `${s.i} ~ ${s.name} ${s.emoji}`,
+        description: s.dates,
+        id: `.برجي ${s.i}`,
+      })),
+    }],
+  },
+});
 
 const sendCard = async (conn, m, { caption, buttons, footer }) => {
   const base = { caption, footer, buttons, media: CARD_IMG || PIXEL, mediaType: 'image' };
@@ -116,7 +130,7 @@ const sendCard = async (conn, m, { caption, buttons, footer }) => {
 
 /* الكارت: صورة إيرن + زرار واحد "الأبراج". لو الأزرار وقعت، بنبعت نفس الرسالة كنص عادي
    وفيها الـ١٢ كلهم — فالعضو يقدر يختار برضه. */
-const INTRO = '*🔮 برجي*\nدوس على زرار *الأبراج* تحت، وهتلاقي الـ١٢ كلهم في رسالة واحدة، واختار برجك بالرقم أو بالاسم.\n\n> ده ترفيه بس.';
+const INTRO = '*🔮 برجي*\nاختار برجك من القائمة اللي تحت (زرار *الأبراج*)، وهتلاقي صفاته على طول.\n\n> ده ترفيه بس.';
 const showCard = async (conn, m) => {
   try {
     if (!conn?.sendButtonNormal) throw new Error('no-button-sender');
