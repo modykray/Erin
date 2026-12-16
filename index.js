@@ -961,6 +961,29 @@ try {
   });
 } catch (e) { console.error('[ERIN-ERR] cmds route', e?.message); }
 
+/* ===== /voicesample: تشخيص مؤقت (توكن فقط) — عينة mp3 لكل صوت من نفس مسار الإنتاج ===== */
+try {
+  global.webRoutes.push({
+    prefix: '/voicesample',
+    handler: async (req, res) => {
+      const send = (c, o) => { res.writeHead(c, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
+      try {
+        const { VOICES } = await import('./plugins/ai/char_voices.js');
+        const { fishTts, FISH_MODEL } = await import('./lib/voicebot.js');
+        const line = 'أنا إيرين، مساعدك الصوتي. جاهز لأي حاجة تطلبها.';
+        const out = [];
+        for (const v of VOICES) {
+          try {
+            const buf = await fishTts(line, v.voice(), { format: 'mp3' });
+            out.push({ tag: v.tag, id: v.voice(), ok: true, bytes: buf.length, b64: buf.toString('base64') });
+          } catch (e) { out.push({ tag: v.tag, id: v.voice(), ok: false, error: String(e?.message || e).slice(0, 80) }); }
+        }
+        return send(200, { ok: true, model: FISH_MODEL(), line, results: out });
+      } catch (e) { return send(500, { ok: false, error: String(e?.message || e).slice(0, 120) }); }
+    },
+  });
+} catch (e) { console.error('[ERIN-ERR] voicesample route', e?.message); }
+
 /* ===== /fishop: تشخيص مؤقت (توكن فقط) — نوع مفتاح Fish وحد الصرف والرصيد. مفيش أي مفتاح في الرد ===== */
 try {
   global.webRoutes.push({
