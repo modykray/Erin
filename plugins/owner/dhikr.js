@@ -25,6 +25,8 @@ const handler = async (m, { conn, args, text }) => {
 
 handler.usage = ['ذكر', 'ذكر تفعيل', 'ذكر ايقاف'];
 handler.category = 'owner';
-handler.command = ['ذكر'];
+/* .ذكر بقى بيتنازع مع أمر تسجيل الجنس (٣ منشن وأكتر)، فالمالك بقى يقدر يوصله بـ.ذكر لوحده
+   من خلال أمر الجنس اللي بيفوّض له، والاسم المباشر بقى .ذكر_دوري */
+handler.command = ['ذكر_دوري'];
 handler.usePrefix = false;
 export default handler;

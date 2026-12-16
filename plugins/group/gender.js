@@ -1,6 +1,7 @@
 /* .أنثى و .ذكر: تسجيل جنس الأعضاء بالمنشن (٣ إلى ٥٠ منشن).
    للمالك والمشرفين بس، في الجروبات بس. كل عضو بيتسجل بهويته الحقيقية وLID مع بعض. */
 import { setGender, genderCount, MIN_MENTIONS, MAX_MENTIONS, clean, isJid } from '../../lib/gender.js';
+import dhikr from '../owner/dhikr.js';
 
 const numOf = (j) => clean(j).split('@')[0];
 
@@ -24,6 +25,10 @@ export const makeGenderHandler = (g) => async (m, { conn }) => {
   if (!ok) return m.reply('*🔒 الأمر ده للمالك والمشرفين بس*');
 
   const mentions = [...new Set((m.mentionedJid || m.mentions || []).map(clean).filter(isJid))];
+  /* من غير أي منشن: ده أمر الذكر الدوري القديم، بنفوّضه له بدل ما نخطفه */
+  if (!mentions.length && g === 'm' && !String(m.text || m.body || '').includes('@')) {
+    try { return await dhikr(m, { conn, args: m.args, text: m.text || m.body }); } catch (e) { console.log('[ERIN-GENDER] dhikr delegate fail', e?.message); }
+  }
   if (!mentions.length) return m.reply(usage(g));
   if (mentions.length < MIN_MENTIONS) return m.reply(`*محتاج ${MIN_MENTIONS} منشن على الأقل — إنت عملت ${mentions.length}*`);
   if (mentions.length > MAX_MENTIONS) return m.reply(`*الحد الأقصى ${MAX_MENTIONS} منشن — إنت عملت ${mentions.length}*`);

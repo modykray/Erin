@@ -75,6 +75,13 @@ const mk = ({ sender = OWNER, mention = [], chat = CHAT, isAdmin = false, noGrou
   await female(m, { conn, text: '' });
   check('no mentions → usage', () => assert.ok(/منشن/.test(sent[0].text)));
 
+  /* .ذكر من غير منشن لازم يفضل أمر الذكر الدوري (مش يخطفه تسجيل الجنس) */
+  const d0 = mk({ mention: [] });
+  d0.m.text = 'ذكر'; d0.m.body = 'ذكر';
+  await male(d0.m, { conn: d0.conn, text: 'ذكر' });
+  check('male with no mentions does not register anything', () => assert.equal(G.genderOf('201444444444@s.whatsapp.net'), null));
+  check('male with no mentions does not show gender usage', () => assert.ok(!/اتسجل/.test((d0.sent[0] || {}).text || '')));
+
   const two = mk({ mention: ['201444444444@s.whatsapp.net', '201555555555@s.whatsapp.net'] });
   await female(two.m, { conn: two.conn, text: '' });
   check('two mentions refused', () => assert.ok(/3 منشن/.test(two.sent[0].text)));
