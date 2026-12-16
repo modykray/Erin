@@ -961,6 +961,33 @@ try {
   });
 } catch (e) { console.error('[ERIN-ERR] cmds route', e?.message); }
 
+/* ===== /fishop: تشخيص مؤقت (توكن فقط) — نوع مفتاح Fish وحد الصرف والرصيد. مفيش أي مفتاح في الرد ===== */
+try {
+  global.webRoutes.push({
+    prefix: '/fishop',
+    handler: async (req, res) => {
+      const send = (c, o) => { res.writeHead(c, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
+      try {
+        const key = process.env.FISH_API_KEY;
+        if (!key) return send(200, { ok: false, error: 'no fish key' });
+        const r = await fetch('https://api.fish.audio/apikey/self', { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(15000) });
+        const j = await r.json().catch(() => ({}));
+        const num = (v) => (v === null || v === undefined ? null : Number(v));
+        return send(200, {
+          ok: r.ok, status: r.status,
+          key_type: j?.type || j?.key_type || j?.keyType || null,
+          spend_limit: num(j?.spend_limit ?? j?.usd_spend_limit ?? j?.spendLimit ?? j?.limit),
+          used: num(j?.spend_used ?? j?.used ?? j?.cost),
+          has_user: !!(j?.user_id || j?.userId),
+          scopes: Array.isArray(j?.scopes) ? j.scopes.slice(0, 12) : null,
+          tts_model_in_code: process.env.FISH_TTS_MODEL || 's3-pro-free',
+          model_env_set: !!process.env.FISH_TTS_MODEL,
+        });
+      } catch (e) { return send(500, { ok: false, error: String(e?.message || e).slice(0, 120) }); }
+    },
+  });
+} catch (e) { console.error('[ERIN-ERR] fishop route', e?.message); }
+
 /* ===== /adhantest: مواقيت النهاردة + إرسال تجريبي للأذان ===== */
 try {
   global.webRoutes.push({
