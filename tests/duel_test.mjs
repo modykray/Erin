@@ -109,6 +109,61 @@ const mk = () => {
 }
 
 {
+  /* الاتجاهين: سوكونا يرد على غوجو وغوجو يرد على سوكونا، والبرومبت في الحالتين فيه منع التكرار */
+  const seenPrompts = [];
+  const orig = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => {
+    try { const t = JSON.stringify(JSON.parse(opts.body)); if (t.includes('ممنوع تكرر')) seenPrompts.push(t); } catch {}
+    return orig(url, opts);
+  };
+  nextChat();
+  const ch = CHAT;
+  const c1 = { sendMessage: async (c, p) => ({ key: { id: 'E' + Math.random() } }) };
+  const mm = () => ({ chat: ch, sender: '201111111111@s.whatsapp.net', key: { remoteJid: ch }, reply: async () => ({}), msg: {} });
+  await gojo(mm(), { conn: c1, text: 'سوكونا انت ضعيف' });
+  F.resetCooldown('voice_sukuna', ch);
+  await sukun(mm(), { conn: c1, text: 'رد عليه' });
+  F.resetCooldown('voice_gojo', ch);
+  await gojo(mm(), { conn: c1, text: 'رد عليه' });
+  globalThis.fetch = orig;
+  check('both directions produce a persona reply prompt', () => assert.equal(seenPrompts.length, 2));
+  check('each direction names the speaking persona', () => {
+    assert.ok(seenPrompts[0].includes('سوكونا'));
+    assert.ok(seenPrompts[1].includes('غوجو'));
+  });
+}
+
+{
+  /* البرومبت: شخصية + منع تكرار + طول محدود */
+  nextChat();
+  const chat3 = CHAT;
+  const seen = [];
+  const conn3 = { sendMessage: async (c, p) => { seen.push(p); return { key: { id: 'P' + seen.length } }; } };
+  const m3 = { chat: chat3, sender: '201111111111@s.whatsapp.net', key: { remoteJid: chat3 }, reply: async () => ({}), msg: {} };
+  await sukun(m3, { conn: conn3, text: 'غوجو انت فاضي' });
+  F.resetCooldown('voice_gojo', chat3);
+  const before = [];
+  const conn4 = { sendMessage: async (c, p) => { before.push(p); return { key: { id: 'R' + before.length } }; } };
+  const m4 = { chat: chat3, sender: '201111111111@s.whatsapp.net', key: { remoteJid: chat3 }, reply: async () => ({}), msg: {} };
+  const D2 = D;
+  /* بنسجل البرومبت اللي بيروح للموديل عن طريق اعتراض answerText */
+  const { answerText } = await import('../lib/voicebot.js');
+  let prompt = '';
+  const orig = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => {
+    try { const b = JSON.parse(opts.body); const txt = JSON.stringify(b); if (txt.includes('ممنوع تكرر')) prompt = txt; } catch {}
+    return orig(url, opts);
+  };
+  await gojo(m4, { conn: conn4, text: 'رد عليه' });
+  globalThis.fetch = orig;
+  check('reply prompt names the persona and forbids repeating', () => {
+    assert.match(prompt, /ممنوع تكرر/);
+    assert.match(prompt, /غوجو/);
+    assert.match(prompt, /سطر واحد/);
+  });
+}
+
+{
   /* الرد على ريك فويس: بنفرّغ الريك ونرد عليه، ولو التفريغ فشل منبعتش صوت غلط */
   nextChat();
   const chat = CHAT;

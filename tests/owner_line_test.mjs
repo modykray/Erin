@@ -62,6 +62,14 @@ check('the line is added once, not twice', () => {
   assert.equal(P.withOwnerLine(once, true), once);
 });
 
+check('every voice has a real persona, not a generic one', () => {
+  for (const v of V.VOICES) {
+    assert.ok(v.who && v.who.length >= 25, v.tag + ' persona too thin: ' + v.who);
+    assert.ok(v.label && v.names?.length, v.tag + ' missing label/names');
+    assert.ok(v.who.trim().length >= 25, v.tag + ' persona too short');
+  }
+});
+
 check('owner ids are read from env defaults', () => {
   assert.ok(O.isOwnerJid(OWNER_PN));
   assert.ok(O.isOwnerJid(OWNER_LID));

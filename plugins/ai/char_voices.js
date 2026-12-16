@@ -34,7 +34,7 @@ export const VOICES = [
   { tag: 'ICEKING', label: 'ملك الجليد', names: ['ملك', 'الملك', 'iceking'], strip: ['الجليد'], voice: ICEKING_VOICE, who: 'ملك الجليد: شخصية باردة وواثقة ودمها خفيف، بتتكلم بهدوء وبساطة.' },
   { tag: 'BIMO',    label: 'بيمو',   names: ['بيمو', 'bimo'],                voice: BIMO_VOICE,    who: 'بيمو: شخصية مصرية دمها خفيف، بتتكلم ببساطة وبطريقة مسلية.' },
   { tag: 'LEMON',   label: 'ليمون',  names: ['ليمون', 'lemon'],              voice: LEMON_VOICE,   who: 'ليمون غراب: شخصية مرحة ولسانها حلو، بترد بخفة دم وبساطة.' },
-  { tag: 'GOJO',    label: 'غوجو',   names: ['غوجو', 'gojo'],                voice: GOJO_VOICE,    who: 'غوجو من جوجوتسو كايسن: واثق ودمه خفيف، بيرد بجمل قصيرة وبثقة من غير تكبر.' },
+  { tag: 'GOJO',    label: 'غوجو',   names: ['غوجو', 'gojo'],                voice: GOJO_VOICE,    who: 'غوجو من جوجوتسو كايسن: واثق وبيتنمّر بهدوء، دمه خفيف ولسانه سريع، بيرد بجُمل قصف قصيرة وبيرد على اللي قدامه بسخرية وتحدي من غير تكرار.' },
 ];
 /* ================================== */
 
@@ -79,7 +79,7 @@ const build = (v) => {
       }
       const saysReplyQ = /^رد\s*عليه/.test(t.trim());
       if (saysReplyQ || !t.trim()) {
-        const r = await replyTurn({ chat: m.chat, myTag: v.tag, line, fromTag: known?.tag || null, conn, m, system, voiceId: v.voice() });
+        const r = await replyTurn({ chat: m.chat, myTag: v.tag, myLabel: v.label, fromTag: known?.tag || null, fromLabel: VOICES.find((x) => x.tag === known?.tag)?.label || null, line, conn, m, system, voiceId: v.voice() });
         if (!r.ok) {
           if (r.reason === 'tts') return m.reply('*مش قادر أطلع الصوت دلوقتي 😕 جرّب تاني*');
           if (r.reason === 'send') return m.reply('*مش قادر أبعت الفويس هنا، جرّب في شات تاني*');
@@ -123,7 +123,7 @@ const build = (v) => {
         const who = VOICES.find((x) => x.tag === st.toTag)?.label || 'حد تاني';
         return m.reply(`*الدور على ${who}* — مفيش حوار ليك هنا.`);
       }
-      const r = await replyTurn({ chat: m.chat, myTag: v.tag, extra, conn, m, system, voiceId: v.voice() });
+      const r = await replyTurn({ chat: m.chat, myTag: v.tag, myLabel: v.label, fromLabel: VOICES.find((x) => x.tag === st.fromTag)?.label || null, extra, conn, m, system, voiceId: v.voice() });
       if (!r.ok) {
         if (r.reason === 'none') return m.reply('*مفيش حوار محفوظ في الشات ده*');
         if (r.reason === 'tts') return m.reply('*مش قادر أطلع الصوت دلوقتي 😕 جرّب تاني*');
