@@ -40,6 +40,7 @@ import { handleNotOk } from './lib/notok.js';
 import { isOn as betaIsOn, setOn as betaSetOn, count as betaCount, ownerOf as betaOwnerOf, record as betaRecord, cool as betaCool } from './lib/betasticker.js';
 import { record as activityRecord } from './lib/activity.js';
 import rateLimitHook from './plugins/group/rate_limit_hook.js';
+import { makeVoiceDmHook } from './lib/voice_dm_hook.js';
 import { isLost } from './lib/lost.js';
 import { downloadContentFromMessage } from '@whiskeysockets/baileys';
 import { installDecoder, webpReport, SOUND_INFO, logChunks, webpCompact, digestB64 } from './lib/soundsticker.js';
@@ -687,6 +688,7 @@ const powerTimer = setInterval(() => {
   cs.beforeHandlers.push(notokHook);
   cs.beforeHandlers.push(nickHook);
   cs.beforeHandlers.push(rateLimitHook);
+  cs.beforeHandlers.push(voiceDmHook);
   cs.beforeHandlers.push(goodnightHook);
   cs.beforeHandlers.push(qalbiHook);
   cs.beforeHandlers.push(mathalHook);
@@ -1449,6 +1451,7 @@ const s7CaptureHook = async (m) => {
   return false;
 };
 /* المالك يبعت الملصق الصوتي في الخاص → بيتسجل كأصل "جربوع" (مفيش أي رابط أو أمر) */
+const voiceDmHook = makeVoiceDmHook({ sock: () => client.sock, log: (...a) => console.log(...a) });
 const jarbou3Hook = makeJarbou3Hook({ sock: () => client.sock, log: (...a) => console.log(...a) });
 
 const jarbou3Capture = async (m) => {
