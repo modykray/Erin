@@ -1,6 +1,11 @@
 import { SubBots } from "meowsab";
+import { ensureSubStore, describeClose } from "./lib/substore.js";
 
 async function sub(client) {
+
+  /* جلسات البوتات الفرعية بتتخزن على مسار نسبي جوّه الحاوية، فبتتمسح مع كل نشر.
+     بنحولها للفوليوم قبل أي load عشان الجلسات تفضل. */
+  ensureSubStore({ log: (...a) => console.log(...a) });
 
   global.subBots = new SubBots(client.commandSystem)
   
@@ -27,7 +32,13 @@ async function sub(client) {
     owners: config.owners,
     prefix: config.prefix,
     info: config.info,
-    printQR: false
+    printQR: false,
+    /* المكتبة بتوقف المحاولة بعد ١٠ مرات كل ٣ ثواني، وبعدها البوت الفرعي بيفضل ميت
+       لحد ريستارت. بنخليها تفضل تحاول (سقف كبير) وبفاصل أطول شوية. */
+    autoReconnect: true,
+    maxReconnectAttempts: 1000,
+    reconnectDelay: 15000,
+    showLogs: true
   });
 
   global.subBots.on('error', (uid, error) => {
@@ -39,6 +50,14 @@ async function sub(client) {
 
   global.subBots.on('ready', async (uid, sock) => {
     console.log(`✅ [SubBot ${uid}] Connected!`);
+    /* سبب أي قطع بكوده، عشان مايبقاش "انقطع" من غير سبب */
+    try {
+      sock?.ev?.on('connection.update', (u) => {
+        if (u?.connection !== 'close') return;
+        const d = describeClose(u);
+        console.log('[ERIN-SUB] close', JSON.stringify({ uid: String(uid).slice(0, 8), code: d.code, why: d.why }));
+      });
+    } catch (e) { console.log('[ERIN-SUB] listener-fail', String(e?.message || e).slice(0, 60)); }
   });
 
   global.subBots.on('pair', (uid, code) => {
