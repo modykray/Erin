@@ -3,6 +3,7 @@
    الصوت: Fish s3-pro-free بالـreference_id بتاع الشخصية، وفولباك صوت افتراضي ثم Google TTS ثم نص. */
 import { make } from '../../lib/funlib.js';
 import { personaSystem } from '../../lib/persona_prompt.js';
+import { isOwnerJid } from '../../lib/owner_ids.js';
 import { runVoiceCommand, ERIN_VOICE, SUKUNA_VOICE, GUMBALL_VOICE, FINN_VOICE, MARINETTE_VOICE, BASIT_VOICE, JAKE_VOICE, CLARENCE_VOICE, JEFF_VOICE, SUMO_VOICE, RIGBY_VOICE, MORDECAI_VOICE, SKIPS_VOICE, BOPS_VOICE, BENSON_VOICE, MUSCLE_VOICE, FIVES_VOICE, AMIRA_VOICE, ICEKING_VOICE, BIMO_VOICE, LEMON_VOICE } from '../../lib/voicebot.js';
 
 /* القواعد بقت في مكان واحد مشترك (lib/persona_prompt.js) عشان أي صوت جديد يرثها أوتوماتيك */
@@ -34,9 +35,16 @@ export const VOICES = [
 ];
 /* ================================== */
 
+/* المالك بس هو اللي بياخد سطر "اللي بيكلمك ده إيرين" — أي حد تاني لأ */
+export const senderIsOwner = (m) => {
+  if (m?.isOwner) return true;
+  const k = m?.key || {};
+  return isOwnerJid([m?.sender, k.participant, k.participantAlt, k.participantPn, k.remoteJid, k.remoteJidAlt]);
+};
+
 const build = (v) => {
-  const system = personaSystem(v.who);
   const handler = make(`voice_${v.tag.toLowerCase()}`, 20000, async (m, { conn, text }) => {
+    const system = personaSystem(v.who, { owner: senderIsOwner(m) });
     /* أسماء من كلمتين زي ".ملك الجليد": الكلمة التانية جزء من الاسم مش من النص */
     let t = String(text || '');
     for (const w of (v.strip || [])) {

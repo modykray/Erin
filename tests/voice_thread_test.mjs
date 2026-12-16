@@ -5,6 +5,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+const P = await import('../lib/persona_prompt.js');
+
 let pass = 0, fail = 0;
 const check = (n, fn) => { try { fn(); pass++; } catch (e) { fail++; console.log('FAIL', n, '-', e.message); } };
 
@@ -144,7 +146,13 @@ const mkMsg = ({ chat = CHAT, sender = ME, text = 'إيه الأخبار؟', quo
     assert.ok(calls.sent[0].payload.audio);
     assert.equal(calls.sent[0].payload.ptt, true);
   });
-  check('same persona system used', () => assert.equal(calls.ask[0].system, SYS));
+  /* نفس برومبت الشخصية، وزيه بس سطر المالك لو اللي بيكلم هو إيرين */
+  check('same persona system used', () => {
+    const sys = calls.ask[0].system;
+    assert.ok(sys.startsWith(SYS), 'persona system changed');
+    const extra = sys.slice(SYS.length).trim();
+    assert.ok(extra === '' || extra === (P.OWNER_LINE), 'unexpected extra prompt: ' + extra);
+  });
   check('same voice id used', () => assert.equal(calls.speak[0].voiceId, 'vid-g'));
   check('history reached the model', () => {
     assert.ok(calls.ask[0].user.includes('اسمي مودي'));

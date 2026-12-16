@@ -137,8 +137,8 @@ const chTimer = setInterval(async () => {
 /* ===== Power switch: بور_اوف / بور_اون (owner only). State persists in /data ===== */
 import fs from 'fs';
 const POWER_FILE = (process.env.SESSION_PATH ? process.env.SESSION_PATH.replace(/\/[^/]*$/, '') : '.') + '/erin_power_off';
-const OWNER_NUMS = new Set([OWNER_1_NUM, OWNER_2_NUM]);
-const OWNER_LIDS = new Set([OWNER_1_LID]);
+/* هويات المالك بقت في lib/owner_ids.js عشان الأصوات تستخدمها من غير تكرار */
+import { OWNER_NUMS, OWNER_LIDS } from './lib/owner_ids.js';
 globalThis.erinOff = false;
 const ADMIN_FILE = POWER_FILE.replace('erin_power_off', 'erin_admin_only');
 globalThis.erinAdminOnly = false;
