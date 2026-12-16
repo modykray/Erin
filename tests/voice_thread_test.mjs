@@ -106,6 +106,17 @@ const mkMsg = ({ chat = CHAT, sender = ME, text = 'إيه الأخبار؟', quo
   check('nothing sent for unrelated messages', () => assert.equal(calls.sent.length, 0));
 }
 
+/* ٤ب) سطر السبب: لما الرد على صوت مش بتاعنا، بيتسجّل السبب مرة واحدة */
+{
+  const logs = [];
+  const { hook } = mkHook({ log: (...a) => logs.push(a.join(' ')) });
+  const m = mkMsg({ quotedId: 'NOT-OURS', voice: true });
+  await hook(m);
+  await hook(mkMsg({ quotedId: 'NOT-OURS', voice: true }));
+  check('miss logged with reason', () => assert.ok(logs.some((l) => l.includes('[ERIN-VTH] miss') && l.includes('unknown-id'))));
+  check('miss logged once per chat+reason', () => assert.equal(logs.filter((l) => l.includes('unknown-id')).length, 1));
+}
+
 /* ٥) الهوك: رد نصي على فويس بتاعنا → نفس الصوت ونفس الشخصية */
 {
   const { hook, calls } = mkHook();
