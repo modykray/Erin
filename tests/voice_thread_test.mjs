@@ -274,7 +274,17 @@ const mkMsg = ({ chat = CHAT, sender = ME, text = 'إيه الأخبار؟', quo
   const mod = await import('../plugins/ai/char_voices.js');
   const handlers = mod.default;
   const ids = mod.VOICES.map((v) => v.voice());
-  check('table has 17 voices', () => assert.equal(mod.VOICES.length, 17));
+  /* الأصوات بتزيد كل شوية، فالمهم إن الجدول فيه الأساس ١٧ وكلهم مميزين */
+  const BASE17 = ['ERIN','SUKUNA','GUMBALL','FINN','MARINETTE','BASIT','JAKE','CLARENCE','JEFF','SUMO','RIGBY','MORDECAI','SKIPS','BOPS','BENSON','MUSCLE','FIVES'];
+  check('base 17 voices still there', () => {
+    const tags = mod.VOICES.map((v) => v.tag);
+    for (const t of BASE17) assert.ok(tags.includes(t), t + ' missing');
+  });
+  check('no duplicate tags', () => assert.equal(new Set(mod.VOICES.map((v) => v.tag)).size, mod.VOICES.length));
+  check('no duplicate command names', () => {
+    const all = mod.VOICES.flatMap((v) => v.names);
+    assert.equal(new Set(all).size, all.length);
+  });
   check('every voice id is distinct', () => assert.equal(new Set(ids).size, ids.length));
   check('every persona prompt carries the shared Palestine line', () => {
     for (const v of mod.VOICES) {

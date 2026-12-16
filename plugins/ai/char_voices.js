@@ -3,7 +3,7 @@
    الصوت: Fish s3-pro-free بالـreference_id بتاع الشخصية، وفولباك صوت افتراضي ثم Google TTS ثم نص. */
 import { make } from '../../lib/funlib.js';
 import { personaSystem } from '../../lib/persona_prompt.js';
-import { runVoiceCommand, ERIN_VOICE, SUKUNA_VOICE, GUMBALL_VOICE, FINN_VOICE, MARINETTE_VOICE, BASIT_VOICE, JAKE_VOICE, CLARENCE_VOICE, JEFF_VOICE, SUMO_VOICE, RIGBY_VOICE, MORDECAI_VOICE, SKIPS_VOICE, BOPS_VOICE, BENSON_VOICE, MUSCLE_VOICE, FIVES_VOICE } from '../../lib/voicebot.js';
+import { runVoiceCommand, ERIN_VOICE, SUKUNA_VOICE, GUMBALL_VOICE, FINN_VOICE, MARINETTE_VOICE, BASIT_VOICE, JAKE_VOICE, CLARENCE_VOICE, JEFF_VOICE, SUMO_VOICE, RIGBY_VOICE, MORDECAI_VOICE, SKIPS_VOICE, BOPS_VOICE, BENSON_VOICE, MUSCLE_VOICE, FIVES_VOICE, AMIRA_VOICE, ICEKING_VOICE, BIMO_VOICE, LEMON_VOICE } from '../../lib/voicebot.js';
 
 /* القواعد بقت في مكان واحد مشترك (lib/persona_prompt.js) عشان أي صوت جديد يرثها أوتوماتيك */
 export { personaSystem as buildSystem } from '../../lib/persona_prompt.js';
@@ -27,13 +27,23 @@ export const VOICES = [
   { tag: 'BENSON',  label: 'بينسون', names: ['بينسون', 'benson'],            voice: BENSON_VOICE,  who: 'بينسون: شخصية كرتونية كبار شوية ودمها خفيف، بترد بجدعنة وبساطة.' },
   { tag: 'MUSCLE',  label: 'مسل',    names: ['مسل', 'muscle'],                voice: MUSCLE_VOICE,  who: 'مسل: شخصية قوية وجسمها ضخم، دمها خفيف وبتتكلم بحماس وبساطة.' },
   { tag: 'FIVES',   label: 'فايف',   names: ['فايف', 'fives'],                voice: FIVES_VOICE,   who: 'فايف: شخصية هادية وخفيفة الظل، بترد بجمل قصيرة وبطريقة مسلية.' },
+  { tag: 'AMIRA',   label: 'اميرة',  names: ['اميرة', 'أميرة', 'اميره', 'amira'], voice: AMIRA_VOICE, who: 'أميرة: بنت مصرية دمها خفيف وواثقة، بتتكلم ببساطة وبتضحك من قلبها.' },
+  { tag: 'ICEKING', label: 'ملك الجليد', names: ['ملك', 'iceking'], strip: ['الجليد'], voice: ICEKING_VOICE, who: 'ملك الجليد: شخصية باردة وواثقة ودمها خفيف، بتتكلم بهدوء وبساطة.' },
+  { tag: 'BIMO',    label: 'بيمو',   names: ['بيمو', 'bimo'],                voice: BIMO_VOICE,    who: 'بيمو: شخصية مصرية دمها خفيف، بتتكلم ببساطة وبطريقة مسلية.' },
+  { tag: 'LEMON',   label: 'ليمون',  names: ['ليمون', 'lemon'],              voice: LEMON_VOICE,   who: 'ليمون غراب: شخصية مرحة ولسانها حلو، بترد بخفة دم وبساطة.' },
 ];
 /* ================================== */
 
 const build = (v) => {
   const system = personaSystem(v.who);
   const handler = make(`voice_${v.tag.toLowerCase()}`, 20000, async (m, { conn, text }) => {
-    await runVoiceCommand(m, { conn, text, system, voiceId: v.voice(), tag: v.tag });
+    /* أسماء من كلمتين زي ".ملك الجليد": الكلمة التانية جزء من الاسم مش من النص */
+    let t = String(text || '');
+    for (const w of (v.strip || [])) {
+      const s = t.trimStart();
+      if (s.startsWith(w)) { t = s.slice(w.length).trimStart(); break; }
+    }
+    await runVoiceCommand(m, { conn, text: t, system, voiceId: v.voice(), tag: v.tag });
   }, v.names, v.names[0], { dm: true });
   handler.category = 'ai';
   return handler;
