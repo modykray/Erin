@@ -100,6 +100,37 @@ const mkMsg = ({ chat = '201044013292@s.whatsapp.net', owner = true } = {}) => {
   sent.length = 0;
 }
 
+/* ٢ب) مكان الرد: على الرسالة المقتبسة لو فيه رد، وعلى رسالته هو لو مفيش رد */
+{
+  const { makeJarbou3Hook } = await import('../lib/jarbou3_hook.js');
+  const relayed = [];
+  const hs = { ...sock, relayMessage: async (jid, msg) => { relayed.push(msg); return 'ID'; } };
+  const hook = makeJarbou3Hook({ sock: hs, log: () => {} });
+  const chat = '120363432113014743@g.us';
+  /* (أ) رد على رسالة حد: لازم يروح للرسالة المقتبسة */
+  await hook({
+    chat, key: { id: 'H1', remoteJid: chat }, text: '.جربوع', body: '.جربوع',
+    message: { extendedTextMessage: { text: '.جربوع', contextInfo: { stanzaId: 'Q123', participant: '201000000000@s.whatsapp.net', quotedMessage: { conversation: 'اهلا' } } } },
+    quoted: { key: { id: 'Q123', remoteJid: chat, participant: '201000000000@s.whatsapp.net' }, message: { conversation: 'اهلا' }, sender: '201000000000@s.whatsapp.net' },
+  });
+  check('reply case targets the quoted message', () => {
+    const ci = relayed[0]?.stickerMessage?.contextInfo;
+    assert.equal(String(ci?.stanzaId || ''), 'Q123');
+  });
+  /* (ب) منشن من غير رد: لازم يروح لرسالته هو، مش للممنشن */
+  await hook({
+    chat, key: { id: 'H2', remoteJid: chat }, text: '.جربوع @201000000000', body: '.جربوع @201000000000',
+    message: { extendedTextMessage: { text: '.جربوع @201000000000', contextInfo: { mentionedJid: ['201000000000@s.whatsapp.net'] } } },
+    mentionedJid: ['201000000000@s.whatsapp.net'],
+  });
+  check('mention-only case targets his own message', () => {
+    const ci = relayed[1]?.stickerMessage?.contextInfo;
+    assert.equal(String(ci?.stanzaId || ''), 'H2');
+    assert.notEqual(String(ci?.participant || ''), '201000000000@s.whatsapp.net');
+  });
+  check('both cases sent a sound sticker', () => assert.equal(relayed.length, 2));
+}
+
 /* ٣) المالك في جروب: الملصق بيتبعت، ومفيش حفظ ولا استبدال */
 {
   const before = fs.readFileSync(jarbou3.paths().meta, 'utf8');

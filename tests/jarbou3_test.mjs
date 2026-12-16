@@ -10,6 +10,29 @@ check('trigger matches dot command', () => assert.ok(isTrigger('.جربوع')));
 check('trigger matches dot command with space', () => assert.ok(isTrigger('. جربوع')));
 check('trigger matches with diacritics/spaces', () => assert.ok(isTrigger('  جَربوع ')));
 check('trigger rejects other words', () => assert.ok(!isTrigger('جربوع كمان')));
+check('dot command with a mention still triggers', () => assert.ok(isTrigger('.جربوع @201000000000')));
+check('bare word with a mention does not trigger', () => assert.ok(!isTrigger('جربوع @201000000000')));
+
+/* الرد بيتبعت على الرسالة المقتبسة، أو على رسالته هو، وعمره ما بيروح للممنشن */
+{
+  const { replyTarget } = await import('../lib/jarbou3_hook.js');
+  const chat = 'g@g.us';
+  const withQuote = {
+    chat, key: { id: 'M1', remoteJid: chat },
+    message: { extendedTextMessage: { text: '.جربوع', contextInfo: { stanzaId: 'Q9', participant: 'x@s.whatsapp.net', quotedMessage: { conversation: 'hi' } } } },
+    mentionedJid: ['201000000000@s.whatsapp.net'],
+  };
+  const t1 = replyTarget(withQuote, chat);
+  check('targets the quoted message when there is one', () => assert.equal(t1.key.id, 'Q9') && assert.notEqual(t1, withQuote));
+  const noQuote = {
+    chat, key: { id: 'M2', remoteJid: chat },
+    message: { extendedTextMessage: { text: '.جربوع @201000000000', contextInfo: { mentionedJid: ['201000000000@s.whatsapp.net'] } } },
+    mentionedJid: ['201000000000@s.whatsapp.net'],
+  };
+  const t2 = replyTarget(noQuote, chat);
+  check('without a quote targets his own command message', () => assert.equal(t2, noQuote));
+  check('never targets the mentioned person', () => assert.ok(!t2 || t2.key?.id === 'M2'));
+}
 
 const mk = async () => {
   const mod = await import('../lib/jarbou3_hook.js');
