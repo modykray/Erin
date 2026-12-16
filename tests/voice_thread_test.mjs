@@ -11,6 +11,7 @@ const check = (n, fn) => { try { fn(); pass++; } catch (e) { fail++; console.log
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vth-'));
 process.env.SESSION_PATH = path.join(dir, 'erin_auth.json');
 process.env.ERIN_VTH_TTL_MIN = '20';
+process.env.FISH_API_KEY = 'test-key';   /* مفتاح وهمي: الـfetch متحقون تحت */
 
 const vth = await import('../lib/voice_thread.js');
 const vb = await import('../lib/voicebot.js');
@@ -217,6 +218,51 @@ const mkMsg = ({ chat = CHAT, sender = ME, text = 'إيه الأخبار؟', quo
   for (let i = 0; i < vth.LIMITS.sentCap + 40; i++) vth.rememberSent('CAP-' + i, { chat: CHAT, user: ME, tag: 'X', voiceId: 'v', system: SYS });
   const raw = JSON.parse(fs.readFileSync(path.join(dir, 'erin_voice_thread.json'), 'utf8'));
   check('sent map capped', () => assert.ok(Object.keys(raw.sent).length <= vth.LIMITS.sentCap + 1));
+}
+
+/* ١٣) كل الأصوات اللي في الجدول: كل واحد بيسجّل فويسه وبيرجع لصوته هو بالظبط
+   (المسار الحقيقي: هاندلر الأمر → runVoiceCommand → rememberSent → lookupSent) */
+{
+  const orig = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes('generativelanguage')) {
+      return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: 'جواب قصير' }] } }] }), text: async () => '{}' };
+    }
+    if (u.includes('pollinations') || u.includes('zeroai') || u.includes('text.')) {
+      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'جواب قصير' } }], answer: 'جواب قصير' }), text: async () => '{}' };
+    }
+    if (u.includes('api.fish.audio')) return { ok: true, status: 200, arrayBuffer: async () => new Uint8Array(2048).buffer, json: async () => ({}) };
+    return { ok: false, status: 404, json: async () => ({}), arrayBuffer: async () => new ArrayBuffer(0), text: async () => '' };
+  };
+  const mod = await import('../plugins/ai/char_voices.js');
+  const handlers = mod.default;
+  const ids = mod.VOICES.map((v) => v.voice());
+  check('table has 17 voices', () => assert.equal(mod.VOICES.length, 17));
+  check('every voice id is distinct', () => assert.equal(new Set(ids).size, ids.length));
+  check('one handler per voice', () => assert.equal(handlers.length, mod.VOICES.length));
+
+  for (const [i, v] of mod.VOICES.entries()) {
+    const sent = [];
+    const conn = { sendMessage: async (chat, payload) => { sent.push(payload); return { key: { id: 'TH-' + v.tag } }; } };
+    const chat = '1203630000' + String(100 + i) + '@g.us';
+    const m = {
+      chat, sender: ME, key: { remoteJid: chat, id: 'T' + i },
+      text: v.names[0], body: '.' + v.names[0],
+      reply: async () => ({}),
+    };
+    await handlers[i](m, { conn, text: 'إزيك يا صاحبي' });
+    const rec = vth.lookupSent('TH-' + v.tag);
+    check(`voice ${v.tag} sent audio`, () => assert.ok(sent.some((p) => p.audio && p.ptt === true)));
+    check(`voice ${v.tag} registered in the thread registry`, () => assert.ok(rec, 'not registered'));
+    check(`voice ${v.tag} resolves to its own voice id`, () => assert.equal(rec.voiceId, v.voice()));
+    check(`voice ${v.tag} keeps its own persona`, () => {
+      assert.equal(rec.tag, v.tag);
+      assert.ok(rec.system.includes(v.who), 'persona text missing');
+    });
+    check(`voice ${v.tag} names are the table names`, () => assert.deepEqual(handlers[i].command, v.names));
+  }
+  globalThis.fetch = orig;
 }
 
 fs.rmSync(dir, { recursive: true, force: true });
