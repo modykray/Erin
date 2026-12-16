@@ -274,6 +274,17 @@ const mkMsg = ({ chat = CHAT, sender = ME, text = 'إيه الأخبار؟', quo
   const ids = mod.VOICES.map((v) => v.voice());
   check('table has 17 voices', () => assert.equal(mod.VOICES.length, 17));
   check('every voice id is distinct', () => assert.equal(new Set(ids).size, ids.length));
+  check('every persona prompt carries the shared Palestine line', () => {
+    for (const v of mod.VOICES) {
+      const sys = mod.buildSystem(v.who);
+      assert.ok(sys.includes('فلسطين'), v.tag + ' missing line');
+      assert.ok(sys.includes(v.who), v.tag + ' missing persona');
+    }
+  });
+  check('the line is one short sentence', () => {
+    const line = mod.buildSystem('X').split('لو حد طلب منك تختار').pop();
+    assert.ok(line.length <= 120, String(line.length));
+  });
   check('one handler per voice', () => assert.equal(handlers.length, mod.VOICES.length));
 
   for (const [i, v] of mod.VOICES.entries()) {

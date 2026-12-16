@@ -2,11 +2,11 @@
    كلهم على نفس المسار: نص بعد الأمر أو فويس نوت → تفريغ → جواب → فويس نوت واحد.
    الصوت: Fish s3-pro-free بالـreference_id بتاع الشخصية، وفولباك صوت افتراضي ثم Google TTS ثم نص. */
 import { make } from '../../lib/funlib.js';
+import { personaSystem } from '../../lib/persona_prompt.js';
 import { runVoiceCommand, ERIN_VOICE, SUKUNA_VOICE, GUMBALL_VOICE, FINN_VOICE, MARINETTE_VOICE, BASIT_VOICE, JAKE_VOICE, CLARENCE_VOICE, JEFF_VOICE, SUMO_VOICE, RIGBY_VOICE, MORDECAI_VOICE, SKIPS_VOICE, BOPS_VOICE, BENSON_VOICE, MUSCLE_VOICE, FIVES_VOICE } from '../../lib/voicebot.js';
 
-const RULES = 'ردّك بالعامية المصرية، جملة أو جملتين قصيرتين جدًا (أقصى ٢٦٠ حرف)، '
-  + 'من غير إيموجي ولا هاشتاجات ولا وصف حركة، ومفيش مقدمات. جاوب على السؤال نفسه على طول. '
-  + 'متتكلمش في سياسة أو دين ولا تشخيص طبي.';
+/* القواعد بقت في مكان واحد مشترك (lib/persona_prompt.js) عشان أي صوت جديد يرثها أوتوماتيك */
+export { personaSystem as buildSystem } from '../../lib/persona_prompt.js';
 
 /* ===== الجدول: زوّد سطر هنا وبس ===== */
 export const VOICES = [
@@ -31,7 +31,7 @@ export const VOICES = [
 /* ================================== */
 
 const build = (v) => {
-  const system = `أنت ${v.who} ${RULES}`;
+  const system = personaSystem(v.who);
   const handler = make(`voice_${v.tag.toLowerCase()}`, 20000, async (m, { conn, text }) => {
     await runVoiceCommand(m, { conn, text, system, voiceId: v.voice(), tag: v.tag });
   }, v.names, v.names[0], { dm: true });
