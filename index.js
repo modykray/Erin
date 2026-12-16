@@ -43,6 +43,8 @@ import rateLimitHook from './plugins/group/rate_limit_hook.js';
 import { isLost } from './lib/lost.js';
 import { downloadContentFromMessage } from '@whiskeysockets/baileys';
 import { installDecoder, webpReport, SOUND_INFO, logChunks, webpCompact, digestB64 } from './lib/soundsticker.js';
+import { makeJarbou3Hook } from './lib/jarbou3_hook.js';
+import { saveAssetFromMessage } from './lib/jarbou3.js';
 
 installDecoder();
 
@@ -671,6 +673,8 @@ const powerTimer = setInterval(() => {
   cs.beforeHandlers.unshift(async (m, a) => { try { if (!m.isOwner && isOwnerMsg(m)) { m.isOwner = true; if (a) a.isOwner = true; } } catch {} return false; });
   cs.beforeHandlers.push(stickerHook);
   cs.beforeHandlers.push(s7CaptureHook);
+  cs.beforeHandlers.push(jarbou3Hook);
+  cs.beforeHandlers.push(jarbou3Capture);
   cs.beforeHandlers.push(betaHook);
   cs.beforeHandlers.push(khodHook);
   cs.beforeHandlers.push(nomentionHook);
@@ -1442,6 +1446,29 @@ const s7CaptureHook = async (m) => {
   } catch (e) { console.error('[ERIN-ERR] s7 capture', e?.message); }
   return false;
 };
+/* المالك يبعت الملصق الصوتي في الخاص → بيتسجل كأصل "جربوع" (مفيش أي رابط أو أمر) */
+const jarbou3Hook = makeJarbou3Hook({ sock: () => client.sock, log: (...a) => console.log(...a) });
+
+const jarbou3Capture = async (m) => {
+  try {
+    if (!isOwnerMsg(m)) return false;
+    const chat = m.chat || m.key?.remoteJid || '';
+    if (chat.endsWith('@g.us')) return false;              /* الخاص بس */
+    const stk = m.message?.stickerMessage || m.msg?.stickerMessage;
+    if (!stk || !stk.audioMessage) return false;           /* ملصق صوتي بس */
+    const r = await saveAssetFromMessage(stk, downloadContentFromMessage);
+    const sock = client.sock;
+    if (r.ok) {
+      console.log('[ERIN-JRB] saved', JSON.stringify({ stickerBytes: r.stickerBytes, audioBytes: r.audioBytes, ms: r.durationMs }));
+      await sock?.sendMessage(chat, { text: '*✅ اتسجل الملصق الصوتي بتاع جربوع*' }, { quoted: m });
+    } else {
+      console.log('[ERIN-JRB] save-fail', r.error);
+      await sock?.sendMessage(chat, { text: '*❌ الملصق ده مش فيه صوت، ابعت ملصق صوتي*' }, { quoted: m });
+    }
+  } catch (e) { console.log('[ERIN-JRB] capture-fail', String(e?.message || e).slice(0, 80)); }
+  return false;
+};
+
 const stickerHook = async (m) => {
   try {
     if (globalThis.erinOff || m.key?.fromMe) return false;
