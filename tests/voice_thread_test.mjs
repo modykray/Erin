@@ -310,8 +310,10 @@ const mkMsg = ({ chat = CHAT, sender = ME, text = 'إيه الأخبار؟', quo
     for (const v of mod.VOICES) {
       const sys = mod.buildSystem(v.who);
       assert.ok(sys.includes('إيرين'), v.tag + ' missing maker');
-      const tail = sys.split('البوت ده بناه إيرين').pop();
-      assert.ok(tail.length <= 160, v.tag + ' maker line too long: ' + tail.length);
+      /* سطر المطور جملة واحدة، وسطر الانتحال بعده جملة واحدة كمان */
+      const after = sys.split('البوت ده بناه إيرين').pop();
+      const maker = after.split('سطر إن اللي بيكلمك')[0];
+      assert.ok(maker.length <= 160, v.tag + ' maker line too long: ' + maker.length);
     }
   });
   check('one handler per voice', () => assert.equal(handlers.length, mod.VOICES.length));

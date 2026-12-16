@@ -45,6 +45,18 @@ check('every voice inherits the maker line but not the owner line', () => {
   }
 });
 
+check('every voice refuses the impersonation claim, for anyone', () => {
+  for (const v of V.VOICES) {
+    const sys = P.personaSystem(v.who, { owner: false });
+    assert.ok(sys.includes(P.IMPOSTOR_LINE), v.tag + ' missing impostor line');
+  }
+});
+
+check('the impostor line does not make the owner line appear', () => {
+  const sys = P.personaSystem('سوكونا', { owner: false });
+  assert.ok(!sys.includes(P.OWNER_LINE));
+});
+
 check('the line is added once, not twice', () => {
   const once = P.withOwnerLine('X', true);
   assert.equal(P.withOwnerLine(once, true), once);
