@@ -1,0 +1,213 @@
+/* المحادثة الصوتية المستمرة: الرد على فويس البوت يكمل بنفس الشخصية من غير أمر.
+   مفيش شبكة ومفيش مفاتيح: الـTTS والموديل والتفريغ بيتحقنوا من هنا. */
+import assert from 'node:assert';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+let pass = 0, fail = 0;
+const check = (n, fn) => { try { fn(); pass++; } catch (e) { fail++; console.log('FAIL', n, '-', e.message); } };
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vth-'));
+process.env.SESSION_PATH = path.join(dir, 'erin_auth.json');
+process.env.ERIN_VTH_TTL_MIN = '20';
+
+const vth = await import('../lib/voice_thread.js');
+const vb = await import('../lib/voicebot.js');
+
+const SYS = 'أنت جامبول، دمك خفيف.';
+const CHAT = '120363000000000001@g.us';
+const ME = '201044013292@s.whatsapp.net';
+const BOT = '201999999999@s.whatsapp.net';
+
+const mkHook = (over = {}) => {
+  const calls = { ask: [], speak: [], heard: [], sent: [] };
+  const conn = {
+    sendMessage: async (chat, payload, opts) => { calls.sent.push({ chat, payload, opts }); return { key: { id: 'BOTMSG-' + calls.sent.length } }; },
+  };
+  const hook = vth.makeVoiceThreadHook({
+    sock: () => conn,
+    log: (...a) => calls.log = (calls.log || []).concat([a.join(' ')]),
+    asker: async (system, user) => { calls.ask.push({ system, user }); return 'رد قصير بالعامية'; },
+    speaker: async (text, voiceId) => { calls.speak.push({ text, voiceId }); return { buf: Buffer.alloc(2048, 1), via: 'fish-voice' }; },
+    hear: async () => { return 'كلام متفَرَّغ'; },
+    ...over,
+  });
+  return { hook, conn, calls };
+};
+
+const mkMsg = ({ chat = CHAT, sender = ME, text = 'إيه الأخبار؟', quotedId = null, voice = false, fromMe = false } = {}) => {
+  const audio = voice ? { audioMessage: { mimetype: 'audio/ogg', seconds: 3 }, download: async () => Buffer.alloc(4096, 7) } : null;
+  return {
+    chat, sender, key: { remoteJid: chat, id: 'IN-' + Math.random().toString(36).slice(2), fromMe },
+    text: voice ? '' : text, body: voice ? '' : text,
+    message: { extendedTextMessage: { text: voice ? '' : text, contextInfo: quotedId ? { stanzaId: quotedId } : {} } },
+    quoted: quotedId ? (audio ? { key: { id: quotedId }, ...audio } : { key: { id: quotedId }, message: { conversation: 'x' } }) : undefined,
+    msg: voice ? { audioMessage: { mimetype: 'audio/ogg' }, download: async () => Buffer.alloc(4096, 7) } : undefined,
+  };
+};
+
+/* ١) تسجيل رسالة صوت بعتناها والرجوع لها بالـid */
+{
+  check('remember then lookup', () => {
+    vth.rememberSent('M1', { chat: CHAT, user: ME, tag: 'GUMBALL', voiceId: 'vid-g', system: SYS });
+    const r = vth.lookupSent('M1');
+    assert.equal(r.tag, 'GUMBALL');
+    assert.equal(r.voiceId, 'vid-g');
+    assert.equal(r.chat, CHAT);
+  });
+  check('unknown id is null', () => assert.equal(vth.lookupSent('nope-1'), null));
+  check('empty id is null', () => assert.equal(vth.lookupSent(''), null));
+  check('persisted on disk', () => {
+    const raw = JSON.parse(fs.readFileSync(path.join(dir, 'erin_voice_thread.json'), 'utf8'));
+    assert.ok(raw.sent.M1);
+    assert.equal(raw.sent.M1.tag, 'GUMBALL');
+  });
+}
+
+/* ٢) السياق: الحد الأقصى والقص */
+{
+  check('turns capped at 6', () => {
+    for (let i = 0; i < 9; i++) vth.pushTurn('c1', 'u1', i % 2 ? 'assistant' : 'user', 'نص ' + i);
+    const t = vth.getTurns('c1', 'u1');
+    assert.equal(t.length, 6);
+    assert.equal(t[t.length - 1].text, 'نص 8');
+  });
+  check('turn text truncated to 300', () => {
+    vth.pushTurn('c2', 'u1', 'user', 'x'.repeat(900));
+    const t = vth.getTurns('c2', 'u1');
+    assert.equal(t[t.length - 1].text.length, 300);
+  });
+  check('context is per chat+user', () => {
+    assert.equal(vth.getTurns('c1', 'someone-else').length, 0);
+  });
+}
+
+/* ٣) بناء نص الموديل فيه السياق */
+{
+  check('buildTurn carries history', () => {
+    const s = vb.buildTurn([{ role: 'user', text: 'اسمي مودي' }, { role: 'assistant', text: 'أهلاً مودي' }], 'فاكر اسمي؟');
+    assert.ok(s.includes('هو قال: اسمي مودي'));
+    assert.ok(s.includes('إنت قلت: أهلاً مودي'));
+    assert.ok(s.includes('رسالته الجديدة: فاكر اسمي؟'));
+  });
+  check('buildTurn without history is the bare question', () => {
+    assert.equal(vb.buildTurn([], 'إيه الأخبار؟'), 'إيه الأخبار؟');
+  });
+}
+
+/* ٤) الهوك: رسالة مش رد على صوتنا → مفيش تدخل */
+{
+  const { hook, calls } = mkHook();
+  const r1 = await hook(mkMsg({ quotedId: null }));
+  check('plain message untouched', () => assert.equal(r1, false));
+  const r2 = await hook(mkMsg({ quotedId: 'UNKNOWN-ID' }));
+  check('quote of a message that is not ours → false', () => assert.equal(r2, false));
+  check('nothing sent for unrelated messages', () => assert.equal(calls.sent.length, 0));
+}
+
+/* ٥) الهوك: رد نصي على فويس بتاعنا → نفس الصوت ونفس الشخصية */
+{
+  const { hook, calls } = mkHook();
+  vth.rememberSent('AUD-1', { chat: CHAT, user: ME, tag: 'GUMBALL', voiceId: 'vid-g', system: SYS });
+  vth.pushTurn(CHAT, ME, 'user', 'اسمي مودي');
+  vth.pushTurn(CHAT, ME, 'assistant', 'أهلاً مودي');
+  const m = mkMsg({ quotedId: 'AUD-1', text: 'فاكر اسمي؟' });
+  const r = await hook(m);
+  check('continuation handled', () => assert.equal(r, true));
+  check('sent one audio reply', () => {
+    assert.equal(calls.sent.length, 1);
+    assert.ok(calls.sent[0].payload.audio);
+    assert.equal(calls.sent[0].payload.ptt, true);
+  });
+  check('same persona system used', () => assert.equal(calls.ask[0].system, SYS));
+  check('same voice id used', () => assert.equal(calls.speak[0].voiceId, 'vid-g'));
+  check('history reached the model', () => {
+    assert.ok(calls.ask[0].user.includes('اسمي مودي'));
+    assert.ok(calls.ask[0].user.includes('فاكر اسمي؟'));
+  });
+  check('new audio message registered for the next turn', () => {
+    const rec = vth.lookupSent('BOTMSG-1');
+    assert.ok(rec);
+    assert.equal(rec.tag, 'GUMBALL');
+    assert.equal(rec.voiceId, 'vid-g');
+  });
+  check('turns recorded', () => {
+    const t = vth.getTurns(CHAT, ME);
+    assert.equal(t[t.length - 1].role, 'assistant');
+    assert.equal(t[t.length - 1].text, 'رد قصير بالعامية');
+  });
+}
+
+/* ٦) الهوك: فويس نوت كرد → بيتفرّغ ويرد صوت */
+{
+  const { hook, calls } = mkHook();
+  vth.rememberSent('AUD-2', { chat: CHAT, user: ME, tag: 'RIGBY', voiceId: 'vid-r', system: SYS });
+  const m = mkMsg({ quotedId: 'AUD-2', voice: true });
+  const r = await hook(m);
+  check('voice note continuation handled', () => assert.equal(r, true));
+  check('transcript used', () => assert.equal(calls.ask[0].user.includes('كلام متفَرَّغ'), true));
+  check('answered with rigby voice', () => assert.equal(calls.speak[0].voiceId, 'vid-r'));
+}
+
+/* ٧) الأوامر مش بتتكلم كاستمرار */
+{
+  const { hook, calls } = mkHook();
+  vth.rememberSent('AUD-3', { chat: CHAT, user: ME, tag: 'GUMBALL', voiceId: 'vid-g', system: SYS });
+  const r = await hook(mkMsg({ quotedId: 'AUD-3', text: '.سب تفعيل' }));
+  check('command text not hijacked', () => assert.equal(r, false));
+  check('command sent nothing', () => assert.equal(calls.sent.length, 0));
+}
+
+/* ٨) الكولداون: مش هيرد مرتين ورا بعض لنفس الشخص */
+{
+  const { hook } = mkHook();
+  vth.rememberSent('AUD-4', { chat: 'cool-chat@g.us', user: ME, tag: 'GUMBALL', voiceId: 'vid-g', system: SYS });
+  const first = await hook(mkMsg({ chat: 'cool-chat@g.us', quotedId: 'AUD-4', text: 'أول' }));
+  const second = await hook(mkMsg({ chat: 'cool-chat@g.us', quotedId: 'AUD-4', text: 'تاني' }));
+  check('first passes', () => assert.equal(first, true));
+  check('second within cooldown is skipped', () => assert.equal(second, false));
+}
+
+/* ٩) رسالة صوت من شات تاني بنفس الـid مش بتتكلم */
+{
+  const { hook } = mkHook();
+  vth.rememberSent('AUD-5', { chat: CHAT, user: ME, tag: 'GUMBALL', voiceId: 'vid-g', system: SYS });
+  const r = await hook(mkMsg({ chat: 'other@g.us', quotedId: 'AUD-5', text: 'هاي' }));
+  check('different chat rejected', () => assert.equal(r, false));
+}
+
+/* ١٠) الانتهاء: بعد مدة الرسالة والسياق بيتمسحوا */
+{
+  const { hook, calls } = mkHook();
+  vth.rememberSent('AUD-6', { chat: 'exp@g.us', user: ME, tag: 'GUMBALL', voiceId: 'vid-g', system: SYS });
+  process.env.ERIN_VTH_TTL_MIN = '0.001';   /* ٦٠ مللي — بنستنى شوية وبعدها بنتأكد */
+  await new Promise((r) => setTimeout(r, 120));
+  check('expired sent id → null', () => assert.equal(vth.lookupSent('AUD-6'), null));
+  const r = await hook(mkMsg({ chat: 'exp@g.us', quotedId: 'AUD-6', text: 'لسه فاكر؟' }));
+  check('expired quote falls back to normal behaviour', () => assert.equal(r, false));
+  check('expired context empty', () => assert.equal(vth.getTurns(CHAT, ME).length, 0));
+  check('no send after expiry', () => assert.equal(calls.sent.length, 0));
+  process.env.ERIN_VTH_TTL_MIN = '20';
+}
+
+/* ١١) إطفاء البوت بيوقف كل حاجة */
+{
+  const { hook } = mkHook();
+  vth.rememberSent('AUD-7', { chat: CHAT, user: ME, tag: 'GUMBALL', voiceId: 'vid-g', system: SYS });
+  globalThis.erinOff = true;
+  const r = await hook(mkMsg({ quotedId: 'AUD-7', text: 'هاي' }));
+  globalThis.erinOff = false;
+  check('off switch respected', () => assert.equal(r, false));
+}
+
+/* ١٢) الحد الأقصى للرسايل المحفوظة */
+{
+  for (let i = 0; i < vth.LIMITS.sentCap + 40; i++) vth.rememberSent('CAP-' + i, { chat: CHAT, user: ME, tag: 'X', voiceId: 'v', system: SYS });
+  const raw = JSON.parse(fs.readFileSync(path.join(dir, 'erin_voice_thread.json'), 'utf8'));
+  check('sent map capped', () => assert.ok(Object.keys(raw.sent).length <= vth.LIMITS.sentCap + 1));
+}
+
+fs.rmSync(dir, { recursive: true, force: true });
+console.log(`${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
