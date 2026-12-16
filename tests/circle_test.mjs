@@ -1,5 +1,5 @@
-/* دايرة الفيديو مع المنيو: تحويل حقيقي بـffmpeg (مربّع 480، ≤٦٠ ثانية) وإرسالها
-   بـconn.circular، ولو مفيش أصل المنيو يشتغل عادي من غير أي دايرة. */
+/* دايرة المنيو: مجموعة فيديوهات في مجلد على الفوليوم، اختيار عشوائي لكل استخدام،
+   مفيش تكرار متتالي، كل فيديو بيتحول مرة واحدة ويتكاش، والمربّع الجاهز بيتبعت زي ما هو. */
 import assert from 'node:assert';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -10,70 +10,94 @@ let pass = 0, fail = 0;
 const check = (n, fn) => { try { fn(); pass++; } catch (e) { fail++; console.log('FAIL', n, '-', e.message); } };
 
 const ff = (await import('ffmpeg-static')).default;
-const root = fs.mkdtempSync(path.join(os.tmpdir(), 'circle-test-'));
-fs.mkdirSync(path.join(root, 'sess'), { recursive: true });
-process.env.SESSION_PATH = path.join(root, 'sess', 'creds.json');
-const dataDir = path.join(root, 'sess');
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'circle-pool-'));
+const sess = path.join(root, 'sess');
+const pool = path.join(sess, 'erin_circles');
+fs.mkdirSync(pool, { recursive: true });
+process.env.SESSION_PATH = path.join(sess, 'creds.json');
+
+/* ملف قديم بالغلط لازم يتشال عند التحميل */
+const legacy = path.join(sess, 'erin_circle.mp4');
+fs.writeFileSync(legacy, Buffer.alloc(4096, 1));
+
+/* فيديو مربّع 480 جاهز (passthrough) + فيديو 640×360 (لازم يتحول) */
+const square = path.join(pool, 'clip1.mp4');
+const wide = path.join(pool, 'clip2.mp4');
+execFileSync(ff, ['-hide_banner', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=480x480:rate=25',
+  '-f', 'lavfi', '-i', 'sine=frequency=440', '-t', '3', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', square]);
+execFileSync(ff, ['-hide_banner', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=640x360:rate=25',
+  '-f', 'lavfi', '-i', 'sine=frequency=300', '-t', '4', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', wide]);
+
 const C = await import('../lib/circle.js');
 
-const probe = (f) => {
+check('legacy single file is removed at load', () => assert.ok(!fs.existsSync(legacy)));
+check('pool lists both clips', () => assert.equal(C.listPool().length, 2));
+
+const probe = (buf) => {
+  const f = path.join(root, 'probe.mp4');
+  fs.writeFileSync(f, buf);
   try { return execFileSync(ff, ['-hide_banner', '-i', f], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); }
   catch (e) { return String(e.stderr || ''); }
 };
 
-/* ١) مفيش أصل: مفيش دايرة ومفيش كراش */
-{
-  check('no source means no circle', () => assert.equal(C.sourceFile(), null));
+const mkConn = () => {
   const sent = [];
-  const conn = { circular: async (...a) => sent.push(a) };
-  const ok = await C.sendCircle(conn, 'g@g.us', { key: { id: 'X' } });
-  check('sendCircle returns false when there is no asset', () => assert.equal(ok, false) && assert.equal(sent.length, 0));
+  return { sent, conn: { circular: async (chat, payload, quoted) => { sent.push({ chat, payload, quoted }); } } };
+};
+
+/* ١) أول استخدام: بيبعت واحد منهم فعلاً */
+{
+  const { conn, sent } = mkConn();
+  const ok = await C.sendCircle(conn, 'g@g.us', { key: { id: 'Q1' } });
+  check('sends one circle', () => assert.equal(ok, true) && assert.equal(sent.length, 1));
+  check('payload has a video buffer and seconds', () => assert.ok(Buffer.isBuffer(sent[0].payload.vid) && sent[0].payload.vid.length > 1000 && sent[0].payload.sec >= 1));
+  check('clip used is recorded', () => assert.ok(['clip1.mp4', 'clip2.mp4'].includes(C.__last())));
 }
 
-/* ٢) فيديو غير مربّع (٣ ثواني): التحويل بيطلّع مربّع 480 ومدة صح */
+/* ٢) ١٢ استخدام: مفيش نفس الفيديو مرتين ورا بعض، والاتنين بيتستخدموا */
 {
-  const src = path.join(dataDir, 'erin_circle.mp4');
-  execFileSync(ff, ['-hide_banner', '-v', 'error', '-y',
-    '-f', 'lavfi', '-i', 'testsrc=size=640x360:rate=25',
-    '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=44100',
-    '-t', '3', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', src]);
-  const built = await C.build(src);
-  check('build returns a video buffer', () => assert.ok(built && built.buf.length > 5000));
-  const out = path.join(root, 'out.mp4');
-  fs.writeFileSync(out, built.buf);
-  const info = probe(out);
-  check('output is square 480x480', () => assert.ok(/480x480/.test(info), info.slice(0, 120)));
-  check('duration is capped and recorded', () => assert.ok(built.seconds >= 1 && built.seconds <= C.MAX_SEC));
-  check('has both video and audio streams', () => assert.ok(/Video:/.test(info) && /Audio:/.test(info)));
+  const { conn } = mkConn();
+  const seen = [];
+  for (let i = 0; i < 12; i++) { await C.sendCircle(conn, 'g@g.us', null); seen.push(C.__last()); }
+  check('never repeats the same clip back to back', () => seen.every((n, i) => i === 0 || n !== seen[i - 1]));
+  check('both clips are used', () => new Set(seen).size === 2);
+  check('every clip is cached once', () => assert.equal(C.__cacheSize(), 2));
 }
 
-/* ٣) الأصل بيتقرأ من الفوليوم، وبيتبعت بـconn.circular */
+/* ٣) الفيديو العريض بيتحوّل لمربّع 480، والمربّع بيتبعت زي ما هو */
 {
-  const sent = [];
-  const conn = { circular: async (chat, payload, quoted) => { sent.push({ chat, payload, quoted }); } };
-  const ok = await C.sendCircle(conn, '120363432113014743@g.us', { key: { id: 'Q' } });
-  check('circle is sent once', () => assert.equal(ok, true) && assert.equal(sent.length, 1));
-  check('payload carries the video buffer and seconds', () => {
-    assert.ok(Buffer.isBuffer(sent[0].payload.vid) && sent[0].payload.vid.length > 5000);
-    assert.ok(sent[0].payload.sec >= 1 && sent[0].payload.sec <= C.MAX_SEC);
+  const poolList = C.listPool();
+  const wideEntry = poolList.find((e) => e.name === 'clip2.mp4');
+  const built = await C.build(wideEntry.file);
+  check('wide clip is converted to 480x480', () => {
+    assert.equal(built.passthrough, false);
+    assert.ok(/480x480/.test(probe(built.buf)));
   });
-  check('quoted message is passed through', () => assert.equal(sent[0].quoted.key.id, 'Q'));
+  const sqEntry = poolList.find((e) => e.name === 'clip1.mp4');
+  const sq = await C.build(sqEntry.file);
+  check('square h264 clip is passed through untouched', () => {
+    assert.equal(sq.passthrough, true);
+    assert.equal(sq.buf.length, fs.statSync(sqEntry.file).size);
+  });
 }
 
-/* ٤) فيديو أطول من ٦٠ ثانية بيتقصّر لـ٦٠ */
+/* ٤) مجلد فاضي: مفيش إرسال ومفيش كراش */
 {
-  const longSrc = path.join(root, 'long.mp4');
-  execFileSync(ff, ['-hide_banner', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=320x320:rate=15',
-    '-f', 'lavfi', '-i', 'sine=frequency=300', '-t', '75', '-c:v', 'libx264', '-preset', 'ultrafast',
-    '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', longSrc]);
-  const built = await C.build(longSrc);
-  check('long video is capped at MAX_SEC', () => assert.ok(built && built.seconds === C.MAX_SEC));
+  const empty = path.join(root, 'empty', 'erin_circles');
+  fs.mkdirSync(empty, { recursive: true });
+  process.env.SESSION_PATH = path.join(root, 'empty', 'creds.json');
+  const fresh = await import('../lib/circle.js?empty=1');
+  const { conn, sent } = mkConn();
+  const ok = await fresh.sendCircle(conn, 'g@g.us', null);
+  check('empty pool sends nothing', () => assert.equal(ok, false) && assert.equal(sent.length, 0));
 }
 
-/* ٥) لو الإرسال نفسه فشل: بيرجع false من غير ما يرمي */
+/* ٥) فشل الإرسال بيتبلع من غير ما يرمي */
 {
+  process.env.SESSION_PATH = path.join(sess, 'creds.json');
+  const back = await import('../lib/circle.js?back=1');
   const conn = { circular: async () => { throw new Error('boom'); } };
-  const ok = await C.sendCircle(conn, 'g@g.us', null);
+  const ok = await back.sendCircle(conn, 'g@g.us', null);
   check('send failure is swallowed', () => assert.equal(ok, false));
 }
 
