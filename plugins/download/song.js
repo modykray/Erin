@@ -3,6 +3,7 @@ import path from 'path';
 import { execFile } from 'child_process';
 import { searchSC, searchYTTop, fetchMedia, sendFile, ytTitle } from '../../system/ytdl.js';
 import { itunesSearch, deezerSearch } from '../../system/lookup.js';
+import { isSongOn } from '../../lib/song_switch.js';
 
 /* ============================================================
    .اغنية <اسم الأغنية>
@@ -910,6 +911,8 @@ song.category = 'downloads';
 song.command = ['اغنية', 'اغنيه', 'اغنية_صوت', 'اغنية_فيديو', 'اغنية_كلمات'];
 
 const handler = async (m, ctx) => {
+  /* المفتاح من .لوست_اغنية: لما يكون مقفول بنرد سطر واحد ومبنكملش */
+  if (!isSongOn(m.chat || m.key?.remoteJid)) return m.reply('*🎵 أمر الأغاني مقفول دلوقتي — يفتحه المشرف من .لوست_اغنية*');
   const c = String(ctx.command || '').toLowerCase();
   if (c === 'اغنية_صوت') return audioCmd(m, ctx);
   if (c === 'اغنية_فيديو') return videoCmd(m, ctx);
