@@ -156,6 +156,28 @@ const mk = ({ sender = OWNER, mention = [], chat = CHAT, isAdmin = false, noGrou
   check('dhikr keeps its own name only', () => assert.deepEqual(dhikr.command, ['دوري']));
 }
 
+/* ٤ب) البحث بكل هويات الرسالة: السجل فيه LID والرسالة شايلة الرقم أو العكس */
+{
+  const LID_ONLY = '73075278229548@lid';
+  const PN_ONLY = '201227622527@s.whatsapp.net';
+  G.setGender([LID_ONLY], 'f');
+  check('single id lookup misses the other identity', () => assert.equal(G.genderOf(PN_ONLY), null));
+  check('any-id lookup finds it through the lid', () => assert.equal(G.genderOfAny([PN_ONLY, LID_ONLY]), 'f'));
+  const m = { sender: PN_ONLY, key: { participant: PN_ONLY, participantAlt: LID_ONLY } };
+  check('idsFromMessage collects both identities', () => {
+    const ids = G.idsFromMessage(m);
+    assert.ok(ids.includes(PN_ONLY) && ids.includes(LID_ONLY), ids.join(','));
+  });
+  check('prompt gets the feminine line from a pn-only sender', () => {
+    const sys = G.withGender('SYS', G.idsFromMessage(m));
+    assert.ok(sys.includes('المؤنث'));
+  });
+  check('prompt stays clean for an unregistered sender', () => {
+    const sys = G.withGender('SYS', G.idsFromMessage({ sender: '209999999999@s.whatsapp.net' }));
+    assert.equal(sys, 'SYS');
+  });
+}
+
 /* ٥) صوت الشخصية بياخد سطر الجنس */
 {
   const vth = await import('../lib/voice_thread.js');
