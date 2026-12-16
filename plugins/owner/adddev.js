@@ -22,6 +22,9 @@ const handler = async (m, { conn }) => {
   if (res.added) {
     return m.reply(`*✅ اتضاف للمطورين*\n> الرقم: ${res.entry.pn || res.entry.lid}\n> عدد المطورين: ${devs().length}`);
   }
+  if (res.reason === 'nophone') {
+    return m.reply('*❌ العضو ده مفيش له رقم حقيقي ظاهر، جرب ترد على رسالته*');
+  }
   if (res.reason === 'dup') {
     const shown = res.entry?.pn || res.entry?.lid;
     return m.reply(`*ℹ️ العضو ده مطور بالفعل*${shown ? `\n> الرقم: ${shown}` : ''}`);

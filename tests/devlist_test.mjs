@@ -34,7 +34,7 @@ check('add a member by pn and lid', () => {
 });
 
 check('no duplicate by pn', () => assert.equal(D.addDev({ pn: '201111111111' }).reason, 'dup'));
-check('no duplicate by lid', () => assert.equal(D.addDev({ lid: '999111' }).reason, 'dup'));
+check('no duplicate by lid', () => assert.equal(D.addDev({ pn: '201111111111', lid: '999111' }).reason, 'dup'));
 check('base numbers are not re-added', () => assert.equal(D.addDev({ pn: '201044013292' }).reason, 'dup'));
 check('nothing to add', () => assert.equal(D.addDev({}).reason, 'noids'));
 
@@ -43,6 +43,18 @@ check('isDev matches pn, lid and plain number', () => {
   assert.equal(D.isDev('999111@lid'), true);
   assert.equal(D.isDev('201044013292'), true);
   assert.equal(D.isDev('201000000000@s.whatsapp.net'), false);
+});
+
+check('LID-only entry is never shown', () => {
+  const before = D.devs().length;
+  const r = D.addDev({ lid: '79684964474989' });
+  assert.equal(r.added, false);
+  assert.equal(r.reason, 'nophone');
+  assert.equal(D.devs().length, before);
+});
+
+check('a bad pn already in the file is hidden from devs()', () => {
+  assert.ok(D.devs().every((e) => /^[1-9]\d{7,12}$/.test(e.pn)), 'a LID leaked into devs()');
 });
 
 check('saved to volume file', () => {
