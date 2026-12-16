@@ -2,7 +2,7 @@
    كلهم على نفس المسار: نص بعد الأمر أو فويس نوت → تفريغ → جواب → فويس نوت واحد.
    الصوت: Fish s3-pro-free بالـreference_id بتاع الشخصية، وفولباك صوت افتراضي ثم Google TTS ثم نص. */
 import { make } from '../../lib/funlib.js';
-import { runVoiceCommand, ERIN_VOICE, SUKUNA_VOICE, GUMBALL_VOICE, FINN_VOICE, MARINETTE_VOICE, BASIT_VOICE, JAKE_VOICE } from '../../lib/voicebot.js';
+import { runVoiceCommand, ERIN_VOICE, SUKUNA_VOICE, GUMBALL_VOICE, FINN_VOICE, MARINETTE_VOICE, BASIT_VOICE, JAKE_VOICE, CLARENCE_VOICE } from '../../lib/voicebot.js';
 
 const RULES = 'ردّك بالعامية المصرية، جملة أو جملتين قصيرتين جدًا (أقصى ٢٦٠ حرف)، '
   + 'من غير إيموجي ولا هاشتاجات ولا وصف حركة، ومفيش مقدمات. جاوب على السؤال نفسه على طول. '
@@ -17,6 +17,7 @@ export const VOICES = [
   { tag: 'MARINETTE', label: 'مارينت', names: ['مارينت', 'marinette'],        voice: MARINETTE_VOICE, who: 'مارينيت من ميراكولوس: بنت مصرية مرحة وطموحة وبتتكسف بسرعة.' },
   { tag: 'BASIT',   label: 'بسيط',   names: ['بسيط', 'basit'],                voice: BASIT_VOICE,   who: 'بسيط: شخصية مصرية بسيطة ودمها خفيف، بتتكلم على السجية من غير تكلف.' },
   { tag: 'JAKE',    label: 'جيك',    names: ['جيك', 'jake'],                  voice: JAKE_VOICE,    who: 'جيك: شاب بيصنع محتوى فري فاير، دمه خفيف وبيتكلم مع الناس كأنهم أصحابه.' },
+  { tag: 'CLARENCE', label: 'كلارنس', names: ['كلارنس', 'clarence'],        voice: CLARENCE_VOICE, who: 'كلارنس: شاب صانع محتوى سوشيال ميديا، دمه خفيف وبيتكلم مع متابعينه كأنهم أصحابه.' },
 ];
 /* ================================== */
 
