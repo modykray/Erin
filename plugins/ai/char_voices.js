@@ -4,7 +4,7 @@
 import { make } from '../../lib/funlib.js';
 import { personaSystem } from '../../lib/persona_prompt.js';
 import { isOwnerJid } from '../../lib/owner_ids.js';
-import { runVoiceCommand, ERIN_VOICE, SUKUNA_VOICE, GUMBALL_VOICE, FINN_VOICE, MARINETTE_VOICE, BASIT_VOICE, JAKE_VOICE, CLARENCE_VOICE, JEFF_VOICE, SUMO_VOICE, RIGBY_VOICE, MORDECAI_VOICE, SKIPS_VOICE, BOPS_VOICE, BENSON_VOICE, MUSCLE_VOICE, FIVES_VOICE, AMIRA_VOICE, ICEKING_VOICE, BIMO_VOICE, LEMON_VOICE } from '../../lib/voicebot.js';
+import { runVoiceCommand, ERIN_VOICE, SUKUNA_VOICE, GUMBALL_VOICE, FINN_VOICE, MARINETTE_VOICE, BASIT_VOICE, JAKE_VOICE, CLARENCE_VOICE, JEFF_VOICE, SUMO_VOICE, RIGBY_VOICE, MORDECAI_VOICE, SKIPS_VOICE, BOPS_VOICE, BENSON_VOICE, MUSCLE_VOICE, FIVES_VOICE, AMIRA_VOICE, ICEKING_VOICE, BIMO_VOICE, LEMON_VOICE, GOJO_VOICE } from '../../lib/voicebot.js';
 
 /* القواعد بقت في مكان واحد مشترك (lib/persona_prompt.js) عشان أي صوت جديد يرثها أوتوماتيك */
 export { personaSystem as buildSystem } from '../../lib/persona_prompt.js';
@@ -32,6 +32,7 @@ export const VOICES = [
   { tag: 'ICEKING', label: 'ملك الجليد', names: ['ملك', 'الملك', 'iceking'], strip: ['الجليد'], voice: ICEKING_VOICE, who: 'ملك الجليد: شخصية باردة وواثقة ودمها خفيف، بتتكلم بهدوء وبساطة.' },
   { tag: 'BIMO',    label: 'بيمو',   names: ['بيمو', 'bimo'],                voice: BIMO_VOICE,    who: 'بيمو: شخصية مصرية دمها خفيف، بتتكلم ببساطة وبطريقة مسلية.' },
   { tag: 'LEMON',   label: 'ليمون',  names: ['ليمون', 'lemon'],              voice: LEMON_VOICE,   who: 'ليمون غراب: شخصية مرحة ولسانها حلو، بترد بخفة دم وبساطة.' },
+  { tag: 'GOJO',    label: 'غوجو',   names: ['غوجو', 'gojo'],                voice: GOJO_VOICE,    who: 'غوجو من جوجوتسو كايسن: واثق ودمه خفيف، بيرد بجمل قصيرة وبثقة من غير تكبر.' },
 ];
 /* ================================== */
 
