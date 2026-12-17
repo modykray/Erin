@@ -192,6 +192,45 @@ const mk = () => {
   });
 }
 
+{
+  /* منع التطابق: ٦ كلمات متتالية = تكرار */
+  check('copies detects a 6-word run', () => assert.equal(D.copies('انت فاشل جدا ومش عارف تعمل حاجة', 'يا غوجو انت فاشل جدا ومش عارف تعمل حاجة خالص'), true));
+  check('copies allows a fresh reply', () => assert.equal(D.copies('هههه كلامك ده يضحك، جرب تاني', 'انت فاشل جدا ومش عارف تعمل حاجة'), false));
+  check('copies ignores short lines', () => assert.equal(D.copies('تمام', 'تمام يا صاحبي'), false));
+}
+
+{
+  /* إعادة التوليد لما الرد يبقى مكرر، وتسجيل البرومبت والرد */
+  nextChat();
+  const ch = CHAT;
+  const logs = [];
+  const conn = { sendMessage: async (c, p) => ({ key: { id: 'Z' + Math.random() } }) };
+  const m = { chat: ch, sender: '201111111111@s.whatsapp.net', key: { remoteJid: ch }, reply: async () => ({}), msg: {} };
+  await sukun(m, { conn, text: 'غوجو انت بتتكلم كتير جدا ومش بتسمع الكلام خالص' });
+  F.resetCooldown('voice_gojo', ch);
+  let n = 0;
+  const orig = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => {
+    const u = String(url);
+    if (u.includes('generativelanguage')) {
+      n++;
+      /* أول رد: نسخة من السطر السابق. تاني رد: جديد */
+      const txt = n === 1 ? 'انت بتتكلم كتير جدا ومش بتسمع الكلام خالص' : 'هههه واضح إنك لسه مش فاهم حاجة';
+      return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: txt }] } }] }), text: async () => '{}' };
+    }
+    return orig(url, opts);
+  };
+  const r = await D.replyTurn({ chat: ch, myTag: 'GOJO', myLabel: 'غوجو', line: 'انت بتتكلم كتير جدا ومش بتسمع الكلام خالص', conn, m, system: 'أنت غوجو', voiceId: 'v', log: (...a) => logs.push(a.join(' ')) });
+  globalThis.fetch = orig;
+  check('a copied reply is regenerated once', () => assert.equal(n, 2));
+  check('the regenerated reply is the one used', () => assert.ok(r.answer.includes('لسه مش فاهم')));
+  check('prompt and answer are logged verbatim', () => {
+    assert.ok(logs.some((l) => l.includes('[ERIN-DUEL] prompt')));
+    assert.ok(logs.some((l) => l.includes('[ERIN-DUEL] answer')));
+    assert.ok(logs.some((l) => l.includes('retry-dup')));
+  });
+}
+
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
