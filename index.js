@@ -120,6 +120,17 @@ config.info = {
 /* رابط القناة في مكان واحد: أي مكان بيحتاجه (زي التنصيب) بياخده من هنا */
 globalThis.erinChannelUrl = config.info.urls.channel;
 
+/* =========== تنظيف آثار الميزات اللي اتشالت (نصوص محفوظة من الحوار) =========== */
+try {
+  const DATA_DIR = process.env.SESSION_PATH ? process.env.SESSION_PATH.replace(/\/[^/]*$/, '') : '.';
+  for (const f of ['erin_voice_duel.json']) {
+    const p2 = DATA_DIR + '/' + f;
+    if (fs.existsSync(p2)) { fs.rmSync(p2, { force: true }); console.log('[ERIN-CLEAN] removed', f); }
+  }
+  const duelDir = DATA_DIR + '/erin_duel';
+  if (fs.existsSync(duelDir)) { fs.rmSync(duelDir, { recursive: true, force: true }); console.log('[ERIN-CLEAN] removed erin_duel/'); }
+} catch (e) { console.error('[ERIN-ERR] clean', e?.message); }
+
 /* =========== Resolve channel jid =========== */
 const chTimer = setInterval(async () => {
   try {
@@ -794,7 +805,7 @@ setTimeout(() => {
       const w = async (m, a, b) => {
         let r;
         try { r = await orig(m, a, b); } catch (e) { console.error('[ERIN-ERR] cmd.before', JSON.stringify(c.command), e?.message); throw e; }
-        if (r === true) console.log('[ERIN-HOOK] command.before dropped', JSON.stringify(c.command), m.sender, JSON.stringify((m.body || '').slice(0, 30)));
+        if (r === true) console.log('[ERIN-HOOK] command.before dropped', JSON.stringify(c.command), m.sender, 'len=' + String(m.body || '').length);
         return r;
       };
       w.__erinWrapped = true;
@@ -1669,7 +1680,8 @@ const wrapTimer = setInterval(() => {
           const oddHex = (f0 && !/[./!A-Za-z0-9ء-ي]/.test(f0)) ? [...txt.slice(0, 4)].map((c) => c.codePointAt(0).toString(16)).join(' ') : undefined;
           noteInbound({ chat: k.remoteJid, fromMe: !!k.fromMe });
           try { recentPush(k, m.message, m.messageTimestamp); } catch (e) { console.error('[ERIN-ERR] recent push', e?.message); }
-          console.log('[ERIN-IN]', JSON.stringify({ id: k.id, remoteJid: k.remoteJid, participant: k.participant, remoteJidAlt: k.remoteJidAlt, participantAlt: k.participantAlt, fromMe: !!k.fromMe, ownNumberInvolved: own, botUser: sock.user?.id, botLid: sock.user?.lid, push: m.pushName, hex: oddHex, text: txt.slice(0, 40) }));
+          /* ممنوع نص الرسالة في اللوج: الطول والمسار والهيكس بس */
+          console.log('[ERIN-IN]', JSON.stringify({ id: k.id, remoteJid: k.remoteJid, participant: k.participant, remoteJidAlt: k.remoteJidAlt, participantAlt: k.participantAlt, fromMe: !!k.fromMe, ownNumberInvolved: own, botUser: sock.user?.id, botLid: sock.user?.lid, hex: oddHex, textLen: String(txt || '').length }));
         } catch (e) { console.log('[ERIN-IN] log failed', e?.message); }
         try {
           if (k.remoteJid?.endsWith('@g.us') && !k.fromMe) {
@@ -1681,7 +1693,7 @@ const wrapTimer = setInterval(() => {
           const rm = m.message?.reactionMessage;
           if (rm && rm.key?.remoteJid) {
             const sender = k.participant || k.participantAlt || rm.key.participant || '';
-            console.log('[ERIN-REACT]', JSON.stringify({ via: 'upsert', chat: rm.key.remoteJid, id: rm.key.id, sender, text: rm.text }));
+            console.log('[ERIN-REACT]', JSON.stringify({ via: 'upsert', chat: rm.key.remoteJid, id: rm.key.id, sender, emoji: String(rm.text || '').length <= 4 ? rm.text : 'text' }));
             if (rm.key.id && rm.text) await onReaction(sock, { chat: rm.key.remoteJid, msgId: rm.key.id, sender, emoji: rm.text });
           }
         } catch (e) { console.error('[ERIN-ERR] react upsert', e?.message); }
@@ -1720,7 +1732,7 @@ const wrapTimer = setInterval(() => {
           const cands = [e?.participant, e?.reaction?.sender, e?.sender, e?.key?.participant, e?.reaction?.key?.participant].filter(Boolean);
           const sender = cands.find((j) => !botNums.has(numJ(j))) || '';
           const targets = [e?.reaction?.key, e?.key].filter((t) => t?.id && t?.remoteJid);
-          console.log('[ERIN-REACT]', JSON.stringify({ ids: targets.map((t) => t.id), chat: targets[0]?.remoteJid, sender, text, cands, botNums: [...botNums] }));
+          console.log('[ERIN-REACT]', JSON.stringify({ ids: targets.map((t) => t.id), chat: targets[0]?.remoteJid, sender, textLen: String(text || '').length, cands, botNums: [...botNums] }));
           if (text && sender) {
             for (const t of targets) {
               if (await onReaction(sock, { chat: t.remoteJid, msgId: t.id, sender, emoji: text })) break;

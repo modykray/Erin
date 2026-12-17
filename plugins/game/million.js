@@ -154,7 +154,7 @@ handler.before = async (m, { conn }) => {
     if (r.win) {
       try { m.react('✅'); } catch {}
       await conn.sendMessage(chat, { text: r.text, mentions: [m.sender] }, { quoted: m });
-      console.log('[ERIN-MIL] win', JSON.stringify({ chat: '…' + String(chat).slice(-6), answer: r.answer }));
+      console.log('[ERIN-MIL] win', JSON.stringify({ chat: '…' + String(chat).slice(-6), answerLen: String(r.answer || '').length }));
       return true;
     }
     /* غلط: بنرد مرة واحدة بس على نفس الشخص عشان الجروب مايتقلش */

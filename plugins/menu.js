@@ -99,7 +99,7 @@ menu.before = async (m, { conn, bot }) => {
     const menuData = global.menus[m.quoted?.id];
     if (!menuData) return false;
     const target = menuData.chatId || m.chat;
-    console.log('[ERIN-SEC] pick', JSON.stringify({ text: m.text, mChat: m.chat, mSender: m.sender, menuChat: menuData.chatId, quoted: m.quoted?.id, target }));
+    console.log('[ERIN-SEC] pick', JSON.stringify({ textLen: String(m.text || '').length, mChat: m.chat, mSender: m.sender, menuChat: menuData.chatId, quoted: m.quoted?.id, target }));
     
     const cat = getCat(parseInt(m.text));
     if (!cat) {

@@ -52,7 +52,6 @@ const build = (v) => {
       const s = t.trimStart();
       if (s.startsWith(w)) { t = s.slice(w.length).trimStart(); break; }
     }
-    console.log('[ERIN-VOICE] raw', JSON.stringify({ tag: v.tag, text: String(t || '').slice(0, 100) }));
     await runVoiceCommand(m, { conn, text: t, system, voiceId: v.voice(), tag: v.tag });
   }, v.names, v.names[0], { dm: true });
   handler.category = 'ai';
