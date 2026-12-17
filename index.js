@@ -1556,8 +1556,11 @@ const directTimer = setInterval(async () => {
 /* مفيش أي اتصال قبل ما يكون في جلسة مسجّلة: أي فتح اتصال من غير جلسة بيطلب كود اقتران
    من Railway وبياخد 405 في أقل من ثانية. الاقتران بيتم من GitHub، وبعد الاستيراد
    /session-import هو اللي بيشغّل الاتصال. */
-if (sessionRegistered()) {
+/* ERIN_ALLOW_PAIR=1: فتح اتصال من غير جلسة عشان يتولد pairing code للرقم الجديد.
+   بيتشال بعد الربط، لأن أي محاولة من غير كود بتاخد رفض. */
+if (sessionRegistered() || process.env.ERIN_ALLOW_PAIR === '1') {
   client.start();
+  if (process.env.ERIN_ALLOW_PAIR === '1' && !sessionRegistered()) console.log('[ERIN-BOOT] pair mode: opening a socket to request a pairing code');
 } else {
   console.log('[ERIN-BOOT] no registered session — connection NOT opened (pair from GitHub, /session-import will connect)');
 }
