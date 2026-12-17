@@ -966,33 +966,6 @@ try {
   });
 } catch (e) { console.error('[ERIN-ERR] stktest route', e?.message); }
 
-/* ===== /slangtest: رد حقيقي من صوت على رسالة (توكن بس، مؤقت) ===== */
-try {
-  global.webRoutes.push({
-    prefix: '/slangtest',
-    handler: async (req, res) => {
-      const u = new URL(req.url, 'http://x');
-      const tag = String(u.searchParams.get('voice') || 'SUKUNA').toUpperCase();
-      const q = String(u.searchParams.get('q') || 'بص يا عم انت بتهزر ولا ايه').slice(0, 200);
-      const out = { voice: tag, q, ok: false };
-      try {
-        const cv = await import('./plugins/ai/char_voices.js');
-        const vb = await import('./lib/voicebot.js');
-        const v = cv.VOICES.find((x) => x.tag === tag);
-        if (!v) { out.err = 'unknown voice'; } else {
-          const sys = cv.systemFor(v, false);
-          const t0 = Date.now();
-          out.reply = await vb.answerText(sys, q);
-          out.ms = Date.now() - t0;
-          out.ok = true;
-        }
-      } catch (e) { out.err = String(e?.message || e).slice(0, 200); }
-      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-      res.end(JSON.stringify(out));
-    }
-  });
-} catch (e) { console.error('[ERIN-ERR] slangtest route', e?.message); }
-
 /* ===== /groups: which groups the bot is in, and is it admin there ===== */
 try {
   global.webRoutes.push({
