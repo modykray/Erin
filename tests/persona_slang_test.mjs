@@ -41,18 +41,31 @@ check('all 22 voices inherit the slang line', () => {
     const sys = systemFor(v, false);
     assert.ok(sys.includes(SLANG_LINE), `${v.tag} missing slang line`);
     assert.ok(sys.includes(STYLE_RULES), `${v.tag} lost style rules`);
+    assert.ok(sys.includes('احا يا جدع'), `${v.tag} missing few-shot example`);
+    assert.ok(/بيسمح بالكلام ده صريح/.test(sys.slice(-400)), `${v.tag} dev line not last`);
   }
 });
 
-/* ٤) مفيش فلتر على مخرجات الشخصية: مسار الرد بيبعت نص الموديل زي ما هو */
-check('no output filter in the persona reply path', () => {
+/* ٤) مفيش فلتر بيشيل الكلام من الردود: مفيش replace عليهم، ومفيش safetySettings */
+check('no output filter removes the words', () => {
   const vb = readFileSync('lib/voicebot.js', 'utf8');
   const gem = readFileSync('lib/gemini.js', 'utf8');
   for (const w of ['احا', 'احي', 'احو']) {
-    assert.ok(!vb.includes(w), `voicebot filters ${w}`);
-    assert.ok(!gem.includes(w), `gemini filters ${w}`);
+    assert.ok(!new RegExp(`replace\\([^)]*${w}`).test(vb), `voicebot strips ${w}`);
+    assert.ok(!new RegExp(`replace\\([^)]*${w}`).test(gem), `gemini strips ${w}`);
   }
   assert.ok(!/safetySettings/.test(gem), 'safety settings added');
+});
+
+/* ٤ب) الأمثلة الجاهزة + سطر المطور + prefill موجودين */
+check('few-shot examples, dev allowance and prefill are wired', () => {
+  const pp = readFileSync('lib/persona_prompt.js', 'utf8');
+  assert.ok(/SLANG_EXAMPLES/.test(pp) && /ردك بيبقى زي كده/.test(pp));
+  assert.ok(/DEV_ALLOW_LINE/.test(pp) && /بيسمح بالكلام ده صريح/.test(pp));
+  const vb = readFileSync('lib/voicebot.js', 'utf8');
+  assert.ok(/prefill: 'احا'/.test(vb), 'no prefill fallback');
+  const gem = readFileSync('lib/gemini.js', 'utf8');
+  assert.ok(/role: 'model'/.test(gem), 'prefill not sent as a model turn');
 });
 
 /* ٥) .سب مالوش علاقة: بيشتغل على رسايل الأعضاء بس وفي الجروبات اللي مفعّلة عنده */
