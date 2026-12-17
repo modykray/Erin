@@ -63,6 +63,8 @@ const build = (v) => {
        رد على فويس وكتب ".غوجو رد عليه" → بنفرّغ الريك ونعتبره آخر سطر، وغوجو يرد عليه.
        ورد على ريك وكتب ".سوكونا <كلام>" → سوكونا يقول الكلام، والريك هو اللي بيرد عليه. */
     const qv = m.quoted && (isVoice(m.quoted) || m.quoted.audioMessage || m.quoted.msg?.audioMessage);
+    /* نص الرسالة الخام + نوعها، عشان أي حالة تبقى قابلة للتشخيص من اللوج */
+    console.log('[ERIN-VOICE] raw', JSON.stringify({ tag: v.tag, quotedVoice: !!qv, quotedId: (m.quoted?.key?.id || m.quoted?.id || '').slice(0, 24), text: String(t || '').slice(0, 100) }));
     if (qv) {
       const qid = m.quoted.key?.id || m.quoted.id;
       const known = lookupVoice(qid);
@@ -78,6 +80,7 @@ const build = (v) => {
         return m.reply('*مش سامع الريك ده* — ابعته مكتوب وأنا أرد عليه.');
       }
       const saysReplyQ = /^رد\s*عليه/.test(t.trim());
+      console.log('[ERIN-DUEL] branch', JSON.stringify({ branch: (saysReplyQ || !t.trim()) ? 'reply' : 'verbatim', knownVoice: !!known, lineChars: line.length }));
       if (saysReplyQ || !t.trim()) {
         const r = await replyTurn({ chat: m.chat, myTag: v.tag, myLabel: v.label, fromTag: known?.tag || null, fromLabel: VOICES.find((x) => x.tag === known?.tag)?.label || null, line, conn, m, system, voiceId: v.voice() });
         if (!r.ok) {
