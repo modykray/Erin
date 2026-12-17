@@ -1,3 +1,4 @@
+import { withBotAdmin } from '../../lib/bot_admin.js';
 import { politeError } from "../../lib/err_reply.js";
 const jidOf = (r) => (r && (r.jid || r.lid || r.phone_number || r.phoneNumber || r.id)) || "";
 
@@ -26,6 +27,5 @@ handler.command = ["اقبل_ريكوستات", "اقبل_الطلبات", "اق
 handler.usage = ['اقبل_ريكوستات', 'اقبل_الطلبات'];
 handler.category = "admin";
 handler.admin = true;
-handler.botAdmin = true;
 
-export default handler;
+export default withBotAdmin(handler);

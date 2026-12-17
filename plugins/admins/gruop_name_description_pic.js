@@ -1,3 +1,4 @@
+import { withBotAdmin } from '../../lib/bot_admin.js';
 import { politeError } from "../../lib/err_reply.js";
 const handler = async (m, { conn, text, command }) => {
     if (!m.isGroup) return m.reply('❌ الأمر ده للجروبات بس');
@@ -45,6 +46,5 @@ handler.usage = ['جروب_اسم', 'جروب_وصف', 'جروب_صوره'];
 handler.category = "admin";
 handler.group = true;
 handler.admin = true;
-handler.botAdmin = true;
 
-export default handler;
+export default withBotAdmin(handler);

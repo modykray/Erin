@@ -1,3 +1,4 @@
+import { withBotAdmin } from '../../lib/bot_admin.js';
 import { toPn } from '../../lib/member.js';
 const handler = async (m, { conn }) => {
   let targetLid = m.mentionedJid?.[0] || m.quoted?.sender;
@@ -46,6 +47,5 @@ handler.command = ["حذف_انذار", "حذف_الانذار"];
 handler.usage = ['حذف_انذار @مستخدم', 'حذف_الانذار @مستخدم'];
 handler.category = "admin";
 handler.admin = true;
-handler.botAdmin = true;
 
-export default handler;
+export default withBotAdmin(handler);

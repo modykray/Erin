@@ -1,3 +1,4 @@
+import { withBotAdmin } from '../../lib/bot_admin.js';
 let handler = async (m, {
     conn
 }) => {
@@ -24,6 +25,5 @@ handler.category = "group";
 handler.command = ["لينك", "link"];
 handler.group = true;
 handler.admin = true;
-handler.botAdmin = true;
 
-export default handler;
+export default withBotAdmin(handler);

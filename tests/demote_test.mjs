@@ -67,7 +67,7 @@ const run = async (conn, { sender = OWNER, text = '' } = {}) => {
   const conn = mkConn({ botAdmin: false });
   const replies = await run(conn);
   check('not bot-admin: no demote call', () => assert.equal(conn.calls.demote.length, 0));
-  check('not bot-admin: clear arabic reply', () => assert.ok(replies.some((r) => r.includes('أدمن')), replies.join('|')));
+  check('not bot-admin: clear arabic reply', () => assert.ok(replies.some((r) => /[أا]دمن/.test(r)), replies.join('|')));
 }
 
 /* ٤) الهدف مش أدمن */

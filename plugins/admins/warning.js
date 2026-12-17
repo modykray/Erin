@@ -1,3 +1,4 @@
+import { withBotAdmin } from '../../lib/bot_admin.js';
 import { resolveTarget, sameId } from "../../lib/target.js";
 
 const handler = async (m, { conn }) => {
@@ -38,6 +39,5 @@ handler.command = ["انذار", "تحذير", "warn"];
 handler.usage = ['انذار'];
 handler.category = "admin";
 handler.admin = true;
-handler.botAdmin = true;
 
-export default handler;
+export default withBotAdmin(handler);

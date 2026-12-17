@@ -1,3 +1,4 @@
+import { withBotAdmin } from '../../lib/bot_admin.js';
 const handler = async (m, { conn, command }) => {
   if (command === "قفل") {
     await conn.groupSettingUpdate(m.chat, 'announcement');
@@ -12,6 +13,5 @@ handler.usage = ["قفل", "فتح"];
 handler.category = "admin";
 handler.command = ["قفل", "فتح"];
 handler.admin = true;
-handler.botAdmin = true;
 
-export default handler;
+export default withBotAdmin(handler);

@@ -1,3 +1,4 @@
+import { withBotAdmin } from '../../lib/bot_admin.js';
 import { resolveTarget, sameId } from "../../lib/target.js";
 import { displayMember, mentionTag, norm as mNorm } from "../../lib/member.js";
 import { getDemoteText, renderDemoteText } from "../../lib/demote_text.js";
@@ -73,6 +74,6 @@ let control = async (m, { command, text, conn, bot }) => {
 control.usage = ['ضيف', 'طرد', 'رفاعي', 'خفض'];
 control.command = ['ضيف', 'طرد', 'رفاعي', 'خفض'];
 control.admin = true;
-control.botAdmin = true;
+
 control.category = "admin";
-export default control;
+export default withBotAdmin(control);
