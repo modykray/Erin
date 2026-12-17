@@ -966,6 +966,41 @@ try {
   });
 } catch (e) { console.error('[ERIN-ERR] stktest route', e?.message); }
 
+/* ===== /songtest: اختيار الأغنية + التحميل من السيرفر نفسه (توكن بس، مؤقت) ===== */
+try {
+  global.webRoutes.push({
+    prefix: '/songtest',
+    handler: async (req, res) => {
+      const u = new URL(req.url, 'http://x');
+      const q = String(u.searchParams.get('q') || '').trim();
+      const dl = u.searchParams.get('dl') === '1';
+      const out = { q, ok: false };
+      if (!q) { res.writeHead(400, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ error: 'q required' })); }
+      try {
+        const mod = await import('./plugins/download/song.js');
+        const hit = await mod.pickProbe(q);
+        out.pick = hit ? { title: hit.title, artist: hit.artist || '', dur: hit.dur || 0, yt: !!hit.yt, sc: !!hit.sc, id: String(hit.yt || hit.sc || '').slice(-11) } : null;
+        if (hit && dl) {
+          const ytdl = await import('./system/ytdl.js');
+          const t0 = Date.now();
+          try {
+            const r = await ytdl.fetchMedia(hit.yt || hit.sc, 'audio');
+            let bytes = 0;
+            try { const st = (await import('fs')).statSync(r.file); bytes = st.size; } catch {}
+            out.dl = { ok: bytes > 100 * 1024, bytes, ext: r.ext, title: String(r.title || '').slice(0, 80), ms: Date.now() - t0 };
+            try { (await import('fs')).unlinkSync(r.file); } catch {}
+          } catch (e) {
+            out.dl = { ok: false, err: String(e?.message || e).slice(0, 200), ms: Date.now() - t0 };
+          }
+        }
+        out.ok = true;
+      } catch (e) { out.err = String(e?.message || e).slice(0, 200); }
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+      res.end(JSON.stringify(out));
+    }
+  });
+} catch (e) { console.error('[ERIN-ERR] songtest route', e?.message); }
+
 /* ===== /groups: which groups the bot is in, and is it admin there ===== */
 try {
   global.webRoutes.push({

@@ -134,6 +134,49 @@ export const searchYTTop = async (q, n = 4) => {
   return (r.videos || []).slice(0, n).map((v) => ({ url: v.url, title: v.title || '', author: v.author?.name || '', thumbnail: v.image || v.thumbnail || '', seconds: v.seconds || 0 }));
 };
 
+/* بحث يوتيوب عن طريق yt-dlp: نتايج ثابتة وفيها عدد المشاهدات والمدة والقناة،
+   وده اللي بيساعدنا نختار النسخة الأصلية مش أول نتيجة. */
+export const searchYTV = async (q, n = 10) => {
+  const bin = await ensureBin();
+  const out = await run(bin, ['--flat-playlist', '--no-warnings', '--print',
+    '%(id)s\t%(title)s\t%(channel)s\t%(duration)s\t%(view_count)s', `ytsearch${n}:${q}`], { timeout: 45000 });
+  return out.trim().split('\n').map((line) => {
+    const p = line.split('\t');
+    if (!p[0] || p.length < 2) return null;
+    return {
+      url: 'https://www.youtube.com/watch?v=' + p[0],
+      title: p[1] || '', author: p[2] || '',
+      seconds: Number(p[3]) || 0, views: Number(p[4]) || 0,
+    };
+  }).filter(Boolean);
+};
+
+/* بحث يوتيوب ميوزيك: نتيجته أنضف (أغاني الكتالوج الرسمية) من البحث العادي،
+   بس من غير مدة ولا قناة، فبنكمّل بيانات الأغنية اللي نختارها بـytMeta. */
+export const searchYTM = async (q, n = 10) => {
+  const bin = await ensureBin();
+  const url = 'https://music.youtube.com/search?q=' + encodeURIComponent(q);
+  const out = await run(bin, ['--flat-playlist', '--no-warnings', '--playlist-end', String(n),
+    '--print', '%(id)s\t%(title)s', url], { timeout: 45000 });
+  return out.trim().split('\n').map((line) => {
+    const i = line.indexOf('\t');
+    if (i < 0) return null;
+    const id = line.slice(0, i).trim();
+    const title = line.slice(i + 1).trim();
+    if (!/^[\w-]{11}$/.test(id) || !title || title === 'NA') return null;   /* بنرمي البلاي ليستات */
+    return { url: 'https://www.youtube.com/watch?v=' + id, title, author: '', seconds: 0, views: 0 };
+  }).filter(Boolean);
+};
+
+/* بيانات فيديو واحد: العنوان والقناة والمدة والمشاهدات */
+export const ytMeta = async (url) => {
+  const bin = await ensureBin();
+  const out = await run(bin, ['--no-warnings', '--skip-download', '--print',
+    '%(title)s\t%(channel)s\t%(duration)s\t%(view_count)s', url], { timeout: 30000 });
+  const p = out.trim().split('\n').pop().split('\t');
+  return { title: p[0] || '', author: p[1] || '', seconds: Number(p[2]) || 0, views: Number(p[3]) || 0 };
+};
+
 export const searchYT = async (q) => {
   const r = await yts(q);
   const v = r.videos?.[0];

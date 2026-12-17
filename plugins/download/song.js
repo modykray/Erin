@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { execFile } from 'child_process';
-import { searchSC, searchYTTop, fetchMedia, sendFile, ytTitle } from '../../system/ytdl.js';
+import { searchSC, searchYTTop, searchYTV, searchYTM, fetchMedia, sendFile, ytTitle } from '../../system/ytdl.js';
 import { itunesSearch, deezerSearch } from '../../system/lookup.js';
 import { isSongOn } from '../../lib/song_switch.js';
 
@@ -16,7 +16,9 @@ import { isSongOn } from '../../lib/song_switch.js';
 
 const isUrl = (t) => /^https?:\/\//i.test(t);
 
-const norm = (s) => (s || '').toLowerCase()
+const norm = (s) => (s || '')
+  .replace(/([a-z])([A-Z])/g, '$1 $2')   /* AmrDiab -> Amr Diab */
+  .toLowerCase()
   .replace(/[\u064B-\u0652\u0640]/g, '')
   .replace(/[أإآٱ]/g, 'ا')
   .replace(/ى/g, 'ي')
@@ -63,6 +65,13 @@ const execCap = (bin, args, timeout = 120000) => new Promise((res) => {
 });
 
 const tmp = (ext) => `/tmp/erin_song_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
+/* مدة بالشكل ٣:٤٥ */
+const mmss = (sec) => {
+  const n = Math.round(Number(sec) || 0);
+  if (!n || n < 0) return '';
+  const m = Math.floor(n / 60), r = n % 60;
+  return `${m}:${String(r).padStart(2, '0')}`;
+};
 
 /* ===== كود قصير للزرار =====
    الزرار في الجروب بيتبعت كنص فيه لينك، وهوك مضاد الروابط بيرمي أي رسالة فيها لينك.
@@ -220,11 +229,133 @@ const scRanked = async (q, also) => {
     .sort((a, b) => b.s - a.s);
 };
 
+/* ===== ترتيب نتايج يوتيوب =====
+   مش أول نتيجة: بنرمي أول أي حاجة مش هي الأغنية (كوفر/ريمكس/بطيء/حفلة/ألبوم/برومو/إعادة رفع بجودة)
+   إلا لو المستخدم هو اللي طلبها، وبعدها بنرتّب بالتشابه + الفنان + النسخة الرسمية + المشاهدات. */
+const YT_BAD = /(cover|karaoke|instrumental|ريمكس|remix|slowed|reverb|nightcore|sped up|reaction|tutorial|تعلم|شرح|مقلد|8d|بطيء|بطيئ|مبطء|ميكس|دمج|ماشب|mashup|edit)/;
+const YT_OK = /(official|topic|audio|lyrics|كلمات|فيديو كليب)/;
+/* عناوين إعادة الرفع بترجمة أو شرح */
+const YT_SUB = /(subtitulad|letra|traducid|espanol|sub espanol|مترجم|ترجمه|ترجمة|بالتعليق)/;
+/* تسجيل حفلة مش الأغنية الأصلية */
+const YT_LIVE = /(live|concert|حفلة|حفله|فى الحفلة|مهرجان مباشر|stadium|tour)/;
+/* مش الأغنية نفسها: ألبوم كامل، برومو، نسخة أكوستيك */
+const YT_NOT_SONG = /(البوم|ألبوم|album|برومو|promo|teaser|اعلان|إعلان|trailer|acoustic|أكوستيك|اكوستيك|مقتطف|snippet)/;
+/* عناوين فيها اسم ملف أو جودة */
+const YT_JUNK = /(\.wmv|\.mp3|\.mp4|240p|360p|hd version|جودة عالية|نسخة أصلية)/;
+const cleanAuthor = (a) => String(a || '').replace(/\s*-\s*Topic\s*$/i, '').replace(/VEVO$/i, '').trim();
+/* كلمات الاسم: كام كلمة من اللي كتبها المستخدم ظهرت في العنوان/القناة */
+const words = (x) => norm(x).split(' ').filter((w) => w.length > 1);
+const coverage = (want, have) => {
+  const w = words(want);
+  if (!w.length) return 0;
+  const h = new Set(words(have));
+  return w.filter((k) => h.has(k)).length / w.length;
+};
+/* الحكم النهائي: أول كلمة (اسم الأغنية عادة) لازم تبقى موجودة، والتغطية ٦٠٪ على الأقل */
+const coversQuery = (q, have) => {
+  const qw = words(q);
+  if (!qw.length) return false;
+  const h = norm(have);
+  if (qw.length > 1 && qw[0] && !h.includes(qw[0])) return false;
+  /* اسم قصير (٣ كلمات أو أقل): لازم كل الكلمات تبقى موجودة، مش ٦٠٪ منها */
+  const uniq = new Set(qw);
+  const need = uniq.size <= 3 ? 1 : 0.6;
+  return coverage(q, have) >= need;
+};
+/* علامة إن النتيجة مش الأغنية المطلوبة (ومحدش طلبها) */
+const badMark = (q, v) => {
+  const t = norm(`${v.title || ''} ${v.author || ''}`);
+  const qq = norm(q);
+  const hit = (re) => re.test(t) && !re.test(qq);
+  return hit(YT_BAD) || hit(YT_SUB) || hit(YT_LIVE) || hit(YT_NOT_SONG);
+};
+const ytScore = (q, v) => {
+  const qq = norm(q), t = norm(v.title || '');
+  if (!qq || !t) return 0;
+  const base = score(q, v.title);
+  if (!base) return 0;
+  const qw = words(q);
+  const cov = coverage(q, `${v.title || ''} ${v.author || ''}`);
+  if (!coversQuery(q, `${v.title || ''} ${v.author || ''}`)) return 0;
+  const artistHit = qw.some((k) => k.length > 2 && norm(v.author || '').includes(k)) ? 1 : 0;
+  let s = base + Math.round(cov * 10) + artistHit * 6;
+  const dur = Number(v.seconds || 0);
+  if (dur >= 120 && dur <= 420) s += 3;
+  else if (dur > 420 && dur <= 900) s += 1;
+  else if (dur && (dur < 120 || dur > 1800)) s -= 6;
+  if (/official/.test(t) || /topic/.test(t)) s += 4;
+  if (YT_OK.test(t)) s += 1;
+  if (YT_JUNK.test(t)) s -= 3;
+  /* أول كلمتين في العنوان لازم يكونوا من الطلب: بيمنع دمج/ميكس باسم أغنية تانية */
+  const head = words(v.title).slice(0, 2);
+  const qset = new Set(qw);
+  if (head.length && !head.some((w) => qset.has(w))) s -= 6;
+  const views = Number(v.views || 0);
+  if (views > 0) s += Math.max(0, Math.min(6, Math.round(Math.log10(views)) - 4));
+  return s;
+};
+const ytRanked = async (q) => {
+  /* بحثين مع بعض: يوتيوب العادي (فيه المدة والمشاهدات والقناة)
+     ويوتيوب ميوزيك (ترتيبه بيبان فيه الأغنية الرسمية). بنضم النتيجتين ونرتّب. */
+  const [list, list2, music] = await Promise.all([
+    searchYTV(q, 10).catch((e) => { ERR('yt-search', e); return []; }),
+    searchYTV(`${q} official`, 8).catch(() => []),
+    searchYTM(q, 8).catch((e) => { ERR('ytm-search', e); return []; }),
+  ]);
+  const listAll = [...list, ...list2.filter((v) => !list.some((x) => x.url === v.url))];
+  if (!listAll.length && !music.length) {
+    try { return (await searchYTTop(q, 10)).map((v) => ({ ...v, s: ytScore(q, v) })).filter((v) => v.s > 0).sort((a, b) => b.s - a.s); } catch (e) { ERR('yt-search2', e); return []; }
+  }
+  const rank = new Map();
+  music.forEach((m, i) => { const id = ytId(m.url); if (id) rank.set(id, i); });
+  const byId = new Map();
+  for (const v of listAll) { const id = ytId(v.url); if (id && !byId.has(id)) byId.set(id, v); }
+  for (const m of music) {
+    const id = ytId(m.url);
+    if (id && !byId.has(id)) byId.set(id, { url: m.url, title: m.title, author: '', seconds: 0, views: 0 });
+  }
+  const all = [...byId.values()].filter((v) => !badMark(q, v));
+  LOG('yt', `${q} -> yt=${listAll.length} ytm=${music.length} kept=${all.length}`);
+  return all
+    .map((v) => {
+      const r = rank.get(ytId(v.url));
+      return { ...v, s: ytScore(q, v) + (r === undefined ? 0 : Math.max(1, 5 - r)) };
+    })
+    .filter((v) => v.s > 0)
+    .sort((a, b) => b.s - a.s);
+};
+
+/* اسم الفنان والمدة من كتالوج مجاني (آيتونز وبعده ديزر) — أدق من اسم قناة يوتيوب */
+/* الفنان والمدة من الكتالوج: بنطابق بالعنوان، وباسم الفنان لو مكتوب،
+   وبالمدة كمان (±١٠ ثواني) لأن نفس الأغنية بتتكتب بالعربي في يوتيوب وباللاتيني في آيتونز. */
+const metaOf = async (q, title, seconds = 0) => {
+  const want = norm(title || '');
+  const sec = Number(seconds || 0);
+  let best = null, bestScore = 0;
+  for (const fn of [itunesSearch, deezerSearch]) {
+    try {
+      const res = await fn(q);
+      /* المدة هي أقوى دليل لما الأغنية مكتوبة بالعربي في يوتيوب وباللاتيني في الكتالوج:
+         بنفضل أي تراك مدته جوه ±١٠ ثواني من الفيديو، ولو مفيش نرجع لمطابقة العنوان. */
+      const close = sec ? res.filter((x) => x.ms && Math.abs(x.ms / 1000 - sec) <= 10) : [];
+      const pool = close.length ? close : res.filter((x) => coverage(x.title, want) >= 0.6);
+      for (const x of pool) {
+        const cov = coverage(x.title, want);
+        const artistHit = x.artist && coverage(x.artist, want) >= 0.6 ? 1 : 0;
+        const exact = norm(x.title) === want ? 1 : 0;
+        const s = Math.round(cov * 10) + artistHit * 6 + exact * 3 + (x.ms ? 1 : 0);
+        if (s > bestScore) { bestScore = s; best = x; }
+      }
+    } catch (e) { ERR('meta', e); }
+  }
+  return best ? { artist: best.artist || '', ms: best.ms || 0, art: best.art || '' } : {};
+};
+
 const pick = async (q) => {
   /* لينك ساوندكلود مباشر: بنستخدمه زي ما هو */
   if (isUrl(q) && /soundcloud\.com/i.test(q)) {
     const own = await scMeta(q);
-    return { sc: q, yt: '', title: own.title || q.split('/').pop().replace(/[-_]/g, ' '), art: own.art || '' };
+    return { sc: q, yt: '', title: own.title || q.split('/').pop().replace(/[-_]/g, ' '), art: own.art || '', artist: '', dur: 0 };
   }
   let query = q;
   if (isUrl(q) && /youtu/i.test(q)) { try { const t = await ytTitle(q); if (t) query = t; } catch (e) { ERR('yt-title', e); } }
@@ -233,9 +364,25 @@ const pick = async (q) => {
   const key = norm(query);
   const seen = seenIds(key);
 
-  /* 1) ساوندكلود هو المصدر الأساسي */
+  /* 1) يوتيوب هو المصدر الأساسي */
+  const ytList = await ytRanked(query);
+  const unseenYt = ytList.filter((v) => !seen.includes(ytId(v.url)));
+  const vreset = !unseenYt.length;
+  for (const cand of (unseenYt.length ? unseenYt : ytList)) {
+    /* بنمشي على النتايج بالترتيب: أول واحدة تغطي طلب المستخدم فعلًا هي اللي تختار */
+    if (!coversQuery(query, `${cand.title || ''} ${cand.author || ''}`)) continue;
+    markSeen(key, ytId(cand.url), query, vreset);
+    const meta = await metaOf(query, cand.title, cand.seconds);
+    const dur = Math.round((meta.ms ? meta.ms / 1000 : Number(cand.seconds || 0)) || 0);
+    LOG('rot', `yt ${key} | seen=${seen.length} reset=${vreset} -> ${ytId(cand.url)} s=${cand.s} dur=${dur}`);
+    return {
+      sc: '', yt: cand.url, title: cand.title || query,
+      artist: meta.artist || cleanAuthor(cand.author), dur, art: meta.art || cand.thumbnail || '',
+    };
+  }
+
+  /* 2) الاحتياط: ساوندكلود (زي الأول) */
   let ranked = await scRanked(query);
-  /* تصحيح الاسم ببلاش: لو مفيش نتيجة، بنجرب اسم أعلى نتيجة يوتيوب (من غير أي مفتاح) */
   if (!ranked.length) {
     try {
       const top = (await searchYTTop(query, 1))[0];
@@ -248,8 +395,8 @@ const pick = async (q) => {
     } catch (e) { ERR('sc-alt', e); }
   }
   const unseen = ranked.filter((x) => !seen.includes(scId(x.url)));
-  let hit = unseen[0], reset = false;
-  if (!hit && ranked.length) { reset = true; hit = ranked[0]; }
+  const reset = !unseen.length;
+  const hit = (unseen.length ? unseen : ranked).find((x) => coversQuery(query, x.title)) || null;
   if (hit) {
     markSeen(key, scId(hit.url), query, reset);
     const own = await scMeta(hit.url);
@@ -264,23 +411,28 @@ const pick = async (q) => {
         } catch (e) { ERR('meta', e); }
       }
     }
+    const meta = await metaOf(query, title, 0);
     let ytUrl = '';
     try { ytUrl = (await searchYTTop(title, 1))[0]?.url || ''; } catch (e) { ERR('yt-search', e); }
     LOG('rot', `sc ${key} | seen=${seen.length} reset=${reset} -> ${scId(hit.url)}`);
-    return { sc: hit.url, yt: ytUrl, title, art };
+    return { sc: hit.url, yt: ytUrl, title, art, artist: meta.artist || '', dur: Math.round((meta.ms || 0) / 1000) };
   }
 
-  /* 2) الاحتياط: يوتيوب بالكوكيز، وبنفس دوران النتايج */
+  /* 3) آخر حل: أعلى نتيجة يوتيوب زي ما هي */
   let list = [];
-  try { list = await searchYTTop(query, 10); } catch (e) { ERR('yt-search', e); }
+  try { list = await searchYTV(query, 10); } catch (e) { ERR('yt-search', e); }
   if (!list.length) return null;
-  const unseenYt = list.filter((v) => !seen.includes(ytId(v.url)));
-  let yhit = unseenYt.find((v) => v.seconds > 0 && v.seconds <= 1800) || unseenYt[0];
-  let yreset = false;
-  if (!yhit) { yreset = true; yhit = list.find((v) => v.seconds > 0 && v.seconds <= 1800) || list[0]; }
-  markSeen(key, ytId(yhit.url) || yhit.url, query, yreset);
-  LOG('rot', `yt-only ${key} | seen=${seen.length} reset=${yreset} -> ${ytId(yhit.url)}`);
-  return { sc: '', yt: yhit.url, title: yhit.title || query, art: yhit.thumbnail || '' };
+  const yhit = list.find((v) => v.seconds > 0 && v.seconds <= 1800) || list[0];
+  if (!coversQuery(query, `${yhit.title || ''} ${yhit.author || ''}`)) { LOG('reject', `yt-any weak ${key}`); return null; }
+  markSeen(key, ytId(yhit.url) || yhit.url, query, false);
+  const meta = await metaOf(query, yhit.title, yhit.seconds);
+  LOG('rot', `yt-any ${key} -> ${ytId(yhit.url)}`);
+  return {
+    sc: '', yt: yhit.url, title: yhit.title || query,
+    artist: meta.artist || cleanAuthor(yhit.author),
+    dur: Math.round((meta.ms ? meta.ms / 1000 : Number(yhit.seconds || 0)) || 0),
+    art: meta.art || yhit.thumbnail || '',
+  };
 };
 
 const song = async (m, { conn, command, text }) => {
@@ -321,14 +473,16 @@ const song = async (m, { conn, command, text }) => {
     const media = await coverBuffer(hit.art);
     /* pick() بيرجّع sc (لينك ساوندكلود) وyt؛ كان مكتوب hit.url اللي مش موجود،
        فالكود كان بيتخزن فاضي ومسار ساوندكلود المباشر مبيتجربش أصلاً. */
-    const token = newToken({ sc: hit.sc || '', yt: ytUrl || '', title: hit.title });
+    const token = newToken({ sc: hit.sc || '', yt: ytUrl || '', title: hit.title, artist: hit.artist || '', dur: hit.dur || 0 });
     const audioId = `.اغنية_صوت ${token}`;
     const videoId = `.اغنية_فيديو ${token}`;
     const lyricsId = `.اغنية_كلمات ${token}`;
-    LOG('card', `${title} | ${hit.sc || '-'} | yt=${ytUrl ? 'yes' : 'no'} | idlen=${audioId.length}/${videoId.length}/${lyricsId.length}`);
+    LOG('card', `${title} | ${hit.artist || '-'} | ${hit.dur || 0}s | sc=${hit.sc ? 'yes' : '-'} | yt=${ytUrl ? 'yes' : 'no'} | idlen=${audioId.length}/${videoId.length}/${lyricsId.length}`);
 
+    /* السطر التاني بيوري اللي هينزل بالظبط: الفنان والمدة، قبل ما يتبعت أي ملف */
+    const sub = [hit.artist, mmss(hit.dur)].filter(Boolean).join(' · ');
     const payload = {
-      caption: `*🎵 ${title}*\n> اختار تحب تسمعها ولا تشوفها ولا تقرا كلماتها 👇`,
+      caption: `*🎵 ${title}*\n${sub ? `> ${sub}\n` : ''}> اختار تحب تسمعها ولا تشوفها ولا تقرا كلماتها 👇`,
       buttons: [
         { name: 'quick_reply', params: { display_text: '🎧 الصوت', id: audioId } },
         { name: 'quick_reply', params: { display_text: '🎬 الفيديو', id: videoId } },
@@ -924,4 +1078,8 @@ handler.usage = song.usage;
 handler.category = song.category;
 handler.command = song.command;
 export const lyricProbe = lyrLookup;
+/* للاختبار من مسار مؤقت بس: نفس دالة الاختيار اللي الأمر بيستخدمها */
+export const pickProbe = pick;
+/* للاختبارات: منطق الترتيب وتنسيق المدة */
+export const _test = { ytScore, cleanAuthor, mmss };
 export default handler;
