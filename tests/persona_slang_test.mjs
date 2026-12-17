@@ -36,7 +36,7 @@ check('in-character threats are allowed and asked for', () => {
 
 /* ٣) كل الأصوات الـ٢٢ بيرثوا السطر (نص وصوت على نفس البرومبت) */
 check('all 22 voices inherit the slang line', () => {
-  assert.equal(VOICES.length, 22);
+  assert.equal(VOICES.length, 24);
   for (const v of VOICES) {
     const sys = systemFor(v, false);
     assert.ok(sys.includes(SLANG_LINE), `${v.tag} missing slang line`);

@@ -19,7 +19,7 @@ const byTag = (t) => VOICES.find((v) => v.tag === t);
 
 /* ١) كل الأصوات الـ٢٢ ليهم فريق */
 check('every voice has a team', () => {
-  assert.equal(VOICES.length, 22, `voices=${VOICES.length}`);
+  assert.equal(VOICES.length, 24, `voices=${VOICES.length}`);
   for (const v of VOICES) {
     const t = teamsOf(v.tag);
     assert.ok(t && t.eg && t.eu && t.nat, `missing team for ${v.tag}`);
