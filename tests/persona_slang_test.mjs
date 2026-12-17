@@ -1,0 +1,62 @@
+/* كلام الشخصيات: عامية مصرية فيها سب خفيف (احا/احي/احو) مسموح،
+   والحدود التلاتة بس مقفولة. ومفيش فلتر على الردود بيمنع الكلام ده. */
+import assert from 'node:assert';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+process.env.SESSION_PATH = join(mkdtempSync(join(tmpdir(), 'erin-slang-')), 'erin_auth_test');
+
+let pass = 0, fail = 0;
+const check = (n, fn) => { try { fn(); pass++; } catch (e) { fail++; console.log('FAIL', n, '-', e.message); } };
+
+const { SLANG_LINE, STYLE_RULES } = await import('../lib/persona_prompt.js');
+const { VOICES, systemFor } = await import('../plugins/ai/char_voices.js');
+
+/* ١) السطر فيه الكلام المسموح */
+check('slang line allows احا/احي/احو', () => {
+  for (const w of ['احا', 'احي', 'احو']) assert.ok(SLANG_LINE.includes(w), `missing ${w}`);
+  assert.ok(/سب خفيف/.test(SLANG_LINE));
+});
+
+/* ٢) الحدود التلاتة موجودة، ومفيش حدود زيادة */
+check('only the three boundaries stay closed', () => {
+  assert.ok(/دينية أو عرقية/.test(SLANG_LINE));
+  assert.ok(/تهديد حقيقي/.test(SLANG_LINE));
+  assert.ok(/جنسي صريح/.test(SLANG_LINE));
+  const bans = (SLANG_LINE.match(/ممنوع/g) || []).length;
+  assert.equal(bans, 3, `found ${bans} bans`);
+});
+
+/* ٣) كل الأصوات الـ٢٢ بيرثوا السطر (نص وصوت على نفس البرومبت) */
+check('all 22 voices inherit the slang line', () => {
+  assert.equal(VOICES.length, 22);
+  for (const v of VOICES) {
+    const sys = systemFor(v, false);
+    assert.ok(sys.includes(SLANG_LINE), `${v.tag} missing slang line`);
+    assert.ok(sys.includes(STYLE_RULES), `${v.tag} lost style rules`);
+  }
+});
+
+/* ٤) مفيش فلتر على مخرجات الشخصية: مسار الرد بيبعت نص الموديل زي ما هو */
+check('no output filter in the persona reply path', () => {
+  const vb = readFileSync('lib/voicebot.js', 'utf8');
+  const gem = readFileSync('lib/gemini.js', 'utf8');
+  for (const w of ['احا', 'احي', 'احو']) {
+    assert.ok(!vb.includes(w), `voicebot filters ${w}`);
+    assert.ok(!gem.includes(w), `gemini filters ${w}`);
+  }
+  assert.ok(!/safetySettings/.test(gem), 'safety settings added');
+});
+
+/* ٥) .سب مالوش علاقة: بيشتغل على رسايل الأعضاء بس وفي الجروبات اللي مفعّلة عنده */
+check('.سب moderation untouched and separate', () => {
+  const idx = readFileSync('index.js', 'utf8');
+  assert.ok(/const swearHook = async \(m\) => \{/.test(idx), 'swearHook gone');
+  assert.ok(/swearGroups\[chat\] \|\| m\.key\?\.fromMe/.test(idx), 'swear gate changed');
+  const pp = readFileSync('lib/persona_prompt.js', 'utf8');
+  assert.ok(!/swearGroups|swearHook/.test(pp), 'persona prompt touches swear moderation');
+});
+
+console.log(`${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
