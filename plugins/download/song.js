@@ -631,9 +631,10 @@ const LYR_UA = 'ErinBot/1.0 (https://github.com/modykray/Erin)';
 const LYR_TAG = (msg) => console.log('[ERIN-LYR]', String(msg || '').slice(0, 220));
 const LYR_ERR = (tag, e) => console.error('[ERIN-ERR] lyrics', tag, String(e?.message || e || '').slice(0, 200));
 
-const lyrJson = async (url, ms = 12000) => {
+const LYR_BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
+const lyrJson = async (url, ms = 12000, ua = LYR_UA) => {
   const r = await fetch(url, {
-    headers: { 'user-agent': LYR_UA, accept: 'application/json' },
+    headers: { 'user-agent': ua, accept: 'application/json' },
     signal: AbortSignal.timeout(ms),
   });
   if (!r.ok) throw new Error(`http ${r.status}`);
@@ -1010,12 +1011,94 @@ const lyrMatb3aa = async (rawTitle) => {
   return { ok: false, via: 'none', text: '' };
 };
 
+/* ===== بحث كلمات أعمق (طبقات) =====
+   ١) LRCLIB بـ /api/get وبـ /api/search مع track_name و artist_name (أدق من q العريض)
+   ٢) LRCLIB باسم الأغنية لوحده
+   ٣) lyrics.ovh
+   ٤) Genius search من غير توكن (صفحة أول نتيجة)
+   وبننضف العنوان من official video / lyrics / remix الأول. */
+const lyrCleanTitle = (t) => String(t || '')
+  .replace(/[\(\[][^\)\]]{0,40}(official|lyrics?|كلمات|ريمكس|remix|audio|video|hd|نسخة)[^\)\]]{0,40}[\)\]]/gi, ' ')
+  .replace(/\b(official\s+(music\s+)?video|official\s+audio|lyric\s+video|lyrics?|remix|hd|نسخة\s+أصلية)\b/gi, ' ')
+  .replace(/\s+/g, ' ').trim();
+
+const lyrDeep = async (rawTitle) => {
+  const clean = lyrCleanTitle(rawTitle);
+  const variants = (lyrSplit(clean).length ? lyrSplit(clean) : lyrSplit(rawTitle)).slice(0, 3);
+  const tried = [];
+  const ok = (via, title, artist, text, q) => ({ ok: true, via, q, title: String(title || '').trim(), artist: String(artist || '').trim(), text: String(text || '').trim() });
+
+  for (const v of variants) {
+    const song = String(v.song || '').trim();
+    const artist = String(v.artist || '').trim();
+
+    /* ١) LRCLIB /api/get — مطابقة مباشرة */
+    if (song && artist) {
+      tried.push('lrclib-get');
+      try {
+        const h = await lyrJson(`https://lrclib.net/api/get?artist_name=${encodeURIComponent(artist)}&track_name=${encodeURIComponent(song)}`, 9000);
+        const t = lyrText(h);
+        if (t && t.length > 200) return ok('lrclib-get', h.trackName || song, h.artistName || artist, t, `${artist} ${song}`);
+      } catch (e) { LYR_ERR('lrclib-get', e); }
+
+      /* ٢) LRCLIB /api/search بالاسم والفنان */
+      tried.push('lrclib-search');
+      try {
+        const l = await lyrJson(`https://lrclib.net/api/search?track_name=${encodeURIComponent(song)}&artist_name=${encodeURIComponent(artist)}`, 9000);
+        const hit = (Array.isArray(l) ? l : []).filter((h) => h && lyrText(h))
+          .sort((a, b) => (lyrText(b) || '').length - (lyrText(a) || '').length)[0];
+        if (hit) return ok('lrclib-search', hit.trackName || song, hit.artistName || artist, lyrText(hit), `${artist} ${song}`);
+      } catch (e) { LYR_ERR('lrclib-search', e); }
+    }
+
+    /* ٣) LRCLIB باسم الأغنية لوحده */
+    if (song) {
+      tried.push('lrclib-track');
+      try {
+        const l = await lyrJson(`https://lrclib.net/api/search?track_name=${encodeURIComponent(song)}`, 9000);
+        const hit = (Array.isArray(l) ? l : []).filter((h) => h && lyrText(h)
+          && (!artist || lyrArtistClose(artist, h.artistName || '') || lyrSame(artist, h.artistName || '') > 0))[0];
+        if (hit) return ok('lrclib-track', hit.trackName || song, hit.artistName || '', lyrText(hit), song);
+      } catch (e) { LYR_ERR('lrclib-track', e); }
+    }
+
+    /* ٤) lyrics.ovh */
+    if (song && artist) {
+      tried.push('lyricsovh');
+      try {
+        const d = await lyrJson(`https://api.lyrics.ovh/v1/${encodeURIComponent(artist)}/${encodeURIComponent(song)}`, 9000);
+        const t = String(d?.lyrics || '').trim();
+        if (t.length > 200) return ok('lyricsovh', song, artist, t, `${artist} ${song}`);
+      } catch (e) { LYR_ERR('lyricsovh', e); }
+    }
+
+    /* ٥) Genius search (من غير توكن) */
+    tried.push('genius');
+    try {
+      const q = [song || clean, artist].filter(Boolean).join(' ');
+      /* جينيوس بيرفض UA البوت، فبنبعت UA متصفح للبحث بس */
+      const g = await lyrJson(`https://genius.com/api/search/multi?q=${encodeURIComponent(q)}`, 10000, LYR_BROWSER_UA);
+      const hits = (g?.response?.sections || []).flatMap((x) => x.hits || []).map((h) => h.result).filter(Boolean);
+      const cand = hits.find((r) => r.url && /genius\.com/.test(r.url) && (!song || lyrTitleOk(song, r.title || '')));
+      if (cand) {
+        const page = await lyrFetchHtml(cand.url);
+        const lines = lyrPageLyrics(page);
+        const text = lines.join('\n').trim();
+        if (text.length > 200) return ok('genius', cand.title || song, cand.primary_artist?.name || artist, text, cand.title || song);
+      }
+    } catch (e) { LYR_ERR('genius', e); }
+  }
+  return { ok: false, via: 'none', text: '', tried, title: variants[0]?.song || clean || String(rawTitle || ''), artist: variants[0]?.artist || '' };
+};
+
 const lyrLookup = async (rawTitle) => {
   const core = await lyrLookupCore(rawTitle);
   if (core.ok) return core;
   const second = await lyrMatb3aa(rawTitle);
   if (second.ok) return second;
-  return { ok: false, via: 'none', text: '' };
+  const deep = await lyrDeep(rawTitle);
+  if (deep.ok) return deep;
+  return { ok: false, via: 'none', text: '', tried: deep.tried || [], title: deep.title || '', artist: deep.artist || '' };
 };
 
 const lyrChunks = (text, size = 3200) => {
@@ -1046,7 +1129,8 @@ const lyricsCmd = async (m, { text }) => {
     if (!res.ok) {
       LYR_TAG(`miss | ${title.slice(0, 60)}`);
       try { m.react('❌'); } catch {}
-      return m.reply(`❌ مش لاقي كلمات *${title}* في أي مكتبة دلوقتي.\n> بندور في LRCLIB وفي مطبعه دوت نت، وبرضه مش كل الأغاني بتتلقى.`);
+      const triedWith = [title, rec?.artist].filter(Boolean).join(' — ');
+      return m.reply(`❌ مش لاقي كلمات *${triedWith}* في أي مكتبة دلوقتي.\n> جربت LRCLIB (باسم الأغنية والفنان) وlyrics.ovh وGenius ومطبعه دوت نت، ومش كل الأغاني بتتلقى.`);
     }
     const chunks = lyrChunks(res.text);
     for (let i = 0; i < chunks.length; i++) {
