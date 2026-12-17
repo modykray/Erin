@@ -1,4 +1,6 @@
 const handler = async (m, { conn }) => {
+  /* db في meowsab global مش مستورد، والقراءة المباشرة كانت بترمي ReferenceError */
+  const db = globalThis.db || {};
   const g = db.groups?.[m.chat] || {};
   const w = g.warnings || {};
   const id = m.sender;
