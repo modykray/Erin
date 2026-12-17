@@ -1082,8 +1082,6 @@ handler.usage = song.usage;
 handler.category = song.category;
 handler.command = song.command;
 export const lyricProbe = lyrLookup;
-/* للاختبار من مسار مؤقت بس: نفس دالة الاختيار اللي الأمر بيستخدمها */
-export const pickProbe = pick;
 /* للاختبارات: منطق الترتيب وتنسيق المدة */
 export const _test = { ytScore, cleanAuthor, mmss };
 export default handler;
