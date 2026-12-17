@@ -45,7 +45,7 @@ check('video description layer with block filter', () => {
   assert.ok(/const lyrBlockOk/.test(src));
   assert.ok(/lyrBlockFromDescription/.test(src));
   assert.ok(/yt-desc/.test(src));
-  assert.ok(/\\(اشترك\|subscribe\|تابعنا\|قناتنا\|جميع الحقوق/.test(src) || /اشترك\|subscribe/.test(src));
+  assert.ok(src.includes('اشترك') && src.includes('subscribe') && src.includes('جميع الحقوق'), 'block filter words missing');
 });
 
 check('arabic lyrics search runs on youtube descriptions', () => {
