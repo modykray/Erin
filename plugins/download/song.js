@@ -1253,5 +1253,4 @@ handler.command = song.command;
 export const lyricProbe = lyrLookup;
 /* للاختبارات: منطق الترتيب وتنسيق المدة */
 export const _test = { ytScore, cleanAuthor, mmss };
-export const _pickProbe = pick;
 export default handler;

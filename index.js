@@ -966,44 +966,6 @@ try {
   });
 } catch (e) { console.error('[ERIN-ERR] stktest route', e?.message); }
 
-/* ===== /lyrtest: بحث الكلمات بطبقاته (توكن بس، مؤقت) ===== */
-try {
-  global.webRoutes.push({
-    prefix: '/lyrtest',
-    handler: async (req, res) => {
-      const u = new URL(req.url, 'http://x');
-      const q = String(u.searchParams.get('q') || '').trim();
-      const out = { q, ok: false };
-      /* lang=on|off بيفلّب مفتاح السب ويرجّع أول ٢٠٠ حرف من برومبت صوت، للاختبار بس */
-      const langWant = String(u.searchParams.get('lang') || '');
-      if (langWant) {
-        const ls = await import('./lib/lang_switch.js');
-        const cv0 = await import('./plugins/ai/char_voices.js');
-        if (langWant === 'on' || langWant === 'off') ls.setLang(langWant === 'on');
-        const v0 = cv0.VOICES.find((x) => x.tag === String(u.searchParams.get('voice') || 'SUKUNA').toUpperCase());
-        const prompt = cv0.systemFor(v0, false);
-        out.lang = { on: ls.isLangOn(), hasSlang: prompt.includes('احا يا جدع'), hasBan: /ممنوع تستخدم أي سب خفيف/.test(prompt), len: prompt.length };
-        out.ok = true;
-        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-        return res.end(JSON.stringify(out));
-      }
-      if (!q) { res.writeHead(400, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ error: 'q required' })); }
-      try {
-        const song = await import('./plugins/download/song.js');
-        const ytdl = await import('./system/ytdl.js');
-        const pick = await song._pickProbe(q).catch(() => null);
-        const t0 = Date.now();
-        const r = await song.lyricProbe(q, { yt: pick?.yt || '' });
-        out.pick = pick ? { title: pick.title, artist: pick.artist, dur: pick.dur, id: String(pick.yt || '').slice(-11) } : null;
-        out.lyr = { ok: r.ok, via: r.via, title: r.title, artist: r.artist, len: (r.text || '').length, head: String(r.text || '').slice(0, 120), tried: (r.tried || []).length, ms: Date.now() - t0 };
-        out.ok = true;
-      } catch (e) { out.err = String(e?.message || e).slice(0, 200); }
-      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-      res.end(JSON.stringify(out));
-    }
-  });
-} catch (e) { console.error('[ERIN-ERR] lyrtest route', e?.message); }
-
 /* ===== /groups: which groups the bot is in, and is it admin there ===== */
 try {
   global.webRoutes.push({
