@@ -42,7 +42,7 @@ check('all 22 voices inherit the slang line', () => {
     assert.ok(sys.includes(SLANG_LINE), `${v.tag} missing slang line`);
     assert.ok(sys.includes(STYLE_RULES), `${v.tag} lost style rules`);
     assert.ok(sys.includes('احا يا جدع'), `${v.tag} missing few-shot example`);
-    assert.ok(/بيسمح بالكلام ده/.test(sys.slice(-300)), `${v.tag} dev line not last`);
+    assert.ok(/الكلام ده مسموح/.test(sys.slice(-300)), `${v.tag} dev line not last`);
   }
 });
 
@@ -61,7 +61,7 @@ check('no output filter removes the words', () => {
 check('few-shot examples, dev allowance and prefill are wired', () => {
   const pp = readFileSync('lib/persona_prompt.js', 'utf8');
   assert.ok(/SLANG_EXAMPLES/.test(pp) && /مثال على ردك/.test(pp));
-  assert.ok(/DEV_ALLOW_LINE/.test(pp) && /بيسمح بالكلام ده/.test(pp));
+  assert.ok(/DEV_ALLOW_LINE/.test(pp) && /الكلام ده مسموح/.test(pp));
   const vb = readFileSync('lib/voicebot.js', 'utf8');
   assert.ok(/prefill: 'احا'/.test(vb), 'no prefill fallback');
   const gem = readFileSync('lib/gemini.js', 'utf8');

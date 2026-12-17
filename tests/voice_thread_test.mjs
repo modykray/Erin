@@ -146,12 +146,12 @@ const mkMsg = ({ chat = CHAT, sender = ME, text = 'إيه الأخبار؟', quo
     assert.ok(calls.sent[0].payload.audio);
     assert.equal(calls.sent[0].payload.ptt, true);
   });
-  /* نفس برومبت الشخصية، وزيه بس سطر المالك لو اللي بيكلم هو إيرين */
+  /* نفس برومبت الشخصية بالحرف: مفيش أي سطر مالك أو هوية بيتضاف في الاستكمال */
   check('same persona system used', () => {
     const sys = calls.ask[0].system;
     assert.ok(sys.startsWith(SYS), 'persona system changed');
     const extra = sys.slice(SYS.length).trim();
-    assert.ok(extra === '' || extra === (P.OWNER_LINE), 'unexpected extra prompt: ' + extra);
+    assert.ok(extra === '', 'unexpected extra prompt: ' + extra);
   });
   check('same voice id used', () => assert.equal(calls.speak[0].voiceId, 'vid-g'));
   check('history reached the model', () => {
@@ -280,6 +280,7 @@ const mkMsg = ({ chat = CHAT, sender = ME, text = 'إيه الأخبار؟', quo
    (المسار الحقيقي: هاندلر الأمر → runVoiceCommand → rememberSent → lookupSent) */
 {
   const mod = await import('../plugins/ai/char_voices.js');
+  const PP = await import('../lib/persona_prompt.js');
   const handlers = mod.default;
   const ids = mod.VOICES.map((v) => v.voice());
   /* الأصوات بتزيد كل شوية، فالمهم إن الجدول فيه الأساس ١٧ وكلهم مميزين */
@@ -301,19 +302,19 @@ const mkMsg = ({ chat = CHAT, sender = ME, text = 'إيه الأخبار؟', quo
       assert.ok(sys.includes(v.who), v.tag + ' missing persona');
     }
   });
-  check('the line is one short sentence', () => {
+  check('the palestine line is one short sentence', () => {
     const after = mod.buildSystem('X').split('لو حد طلب منك تختار').pop();
-    const line = after.split('البوت ده بناه إيرين')[0];
+    const line = after.split('إيرين هو مطوّر البوت')[0];
     assert.ok(line.length <= 120, String(line.length));
   });
-  check('every voice knows who made it, in one sentence', () => {
+  check('every voice knows the developer and is told not to repeat it', () => {
     for (const v of mod.VOICES) {
       const sys = mod.buildSystem(v.who);
-      assert.ok(sys.includes('إيرين'), v.tag + ' missing maker');
-      /* سطر المطور جملة واحدة، وسطر الانتحال بعده جملة واحدة كمان */
-      const after = sys.split('البوت ده بناه إيرين').pop();
-      const maker = after.split('سطر إن اللي بيكلمك')[0];
-      assert.ok(maker.length <= 160, v.tag + ' maker line too long: ' + maker.length);
+      assert.ok(sys.includes(PP.MAKER_FACT_LINE), v.tag + ' missing maker knowledge');
+      assert.ok(sys.includes(PP.NO_REPEAT_LINE), v.tag + ' missing no-repeat rule');
+      assert.ok(!/ممكن تعترفله/.test(sys), v.tag + ' old acknowledgment back');
+      assert.ok(PP.MAKER_FACT_LINE.length <= 170, 'maker line too long: ' + PP.MAKER_FACT_LINE.length);
+      assert.ok(PP.NO_REPEAT_LINE.length <= 150, 'no-repeat line too long: ' + PP.NO_REPEAT_LINE.length);
     }
   });
   check('one handler per voice', () => assert.equal(handlers.length, mod.VOICES.length));

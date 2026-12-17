@@ -13,7 +13,7 @@ const check = (n, fn) => { try { fn(); pass++; } catch (e) { fail++; console.log
 
 const { VOICES, systemFor } = await import('../plugins/ai/char_voices.js');
 const { teamsOf, teamLine, DEFAULT_TEAMS } = await import('../lib/teams.js');
-const { OWNER_LINE, IMPOSTOR_LINE } = await import('../lib/persona_prompt.js');
+const { MAKER_FACT_LINE, NO_REPEAT_LINE, IMPOSTOR_LINE } = await import('../lib/persona_prompt.js');
 
 const byTag = (t) => VOICES.find((v) => v.tag === t);
 
@@ -66,11 +66,13 @@ check('national teams differ across voices', () => {
   assert.ok(systemFor(byTag('SUKUNA'), false).includes('اختار واحد على طول'));
 });
 
-/* ٦) سطر المالك ومنع الانتحال لسه موجودين */
-check('owner and impostor lines still there', () => {
+/* ٦) مفيش سطر مالك خالص، وسطر منع الانتحال وسطر منع نسب البوت لسه موجودين */
+check('maker knowledge kept, repetition banned, impostor line intact', () => {
   const ownerPrompt = systemFor(byTag('GOJO'), true);
-  assert.ok(ownerPrompt.includes(OWNER_LINE));
-  assert.ok(ownerPrompt.includes(IMPOSTOR_LINE));
+  assert.ok(ownerPrompt.includes(MAKER_FACT_LINE), 'lost who the developer is');
+  assert.ok(ownerPrompt.includes(NO_REPEAT_LINE), 'lost the no-repeat rule');
+  assert.ok(ownerPrompt.includes(IMPOSTOR_LINE), 'lost the impostor line');
+  assert.ok(!ownerPrompt.includes('ممكن تعترفله'), 'old maker acknowledgment came back');
   assert.ok(systemFor(byTag('GOJO'), false).includes(IMPOSTOR_LINE));
 });
 
@@ -95,7 +97,7 @@ check('teams are persisted and an edit wins', () => {
 /* ٨) الأمر بيمرر البرومبت ده فعلًا لمسار الصوت */
 check('voice command gets the team prompt', () => {
   const src = readFileSync('plugins/ai/char_voices.js', 'utf8');
-  assert.ok(/const system = systemFor\(v, senderIsOwner\(m\)\);/.test(src), 'handler does not use systemFor');
+  assert.ok(/const system = systemFor\(v\);/.test(src), 'handler does not use systemFor');
   assert.ok(/runVoiceCommand\(m, \{ conn, text: t, system,/.test(src), 'system not passed to runVoiceCommand');
 });
 

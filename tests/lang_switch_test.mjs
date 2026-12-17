@@ -94,12 +94,16 @@ check('state survives a restart', () => {
 }
 
 /* ٦) سطر المالك ومنع الانتحال مش متأثرين بالمفتاح */
-check('owner/impostor lines unaffected', () => {
+check('maker knowledge and impostor lines unaffected by the switch', () => {
   setLang(false);
   const off = systemFor(byTag('SUKUNA'), true);
-  assert.ok(/اللي بيكلمك دلوقتي هو إيرين نفسه/.test(off));
+  assert.ok(/إيرين هو مطوّر البوت وصاحبه/.test(off), 'maker knowledge lost while slang is off');
+  assert.ok(/متكررش/.test(off), 'no-repeat rule lost while slang is off');
   assert.ok(/عضو عادي/.test(off));
   setLang(true);
+  const on = systemFor(byTag('SUKUNA'), true);
+  assert.ok(/إيرين هو مطوّر البوت وصاحبه/.test(on));
+  assert.ok(/عضو عادي/.test(on));
 });
 
 console.log(`${pass} passed, ${fail} failed`);
