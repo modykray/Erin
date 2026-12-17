@@ -172,10 +172,10 @@ const mk = () => {
   const voiceQuoted = (buf) => ({ key: { id: 'Q1' }, audioMessage: {}, download: async () => buf });
   const base = { chat, sender: '201111111111@s.whatsapp.net', key: { remoteJid: chat }, reply: async (t) => { sent.push({ text: t }); return {}; }, msg: {} };
 
-  /* ١) تفريغ ناجح → غوجو يرد على الكلام المتفَرّغ */
+  /* ١) تفريغ ناجح → غوجو يرد على الكلام المتفَرّغ (أي كلام بعد الأمر = توجيه) */
   const heard = [];
   const m1 = { ...base, quoted: voiceQuoted(Buffer.from('x'.repeat(1024))) };
-  await gojo(m1, { conn, text: 'رد عليه', hear: async () => 'انت فاشل يا غوجو' });
+  await gojo(m1, { conn, text: 'سامع يا سوكونا', hear: async () => 'انت فاشل يا غوجو' });
   check('reply to a voice note produces audio', () => assert.ok(sent.some((p) => p.audio)));
 
   /* ٢) تفريغ فاشل → رسالة قصيرة، ومفيش صوت */
@@ -185,7 +185,7 @@ const mk = () => {
   const conn2 = { sendMessage: async (c, p) => { sent2.push(p); return { key: { id: 'W' + sent2.length } }; } };
   const base2 = { chat: chat2, sender: '201111111111@s.whatsapp.net', key: { remoteJid: chat2 }, reply: async (t) => { sent2.push({ text: t }); return {}; }, msg: {} };
   const m2 = { ...base2, quoted: { key: { id: 'Q2' }, audioMessage: {}, download: async () => Buffer.alloc(0) } };
-  await gojo(m2, { conn: conn2, text: 'رد عليه', hear: async () => '' });
+  await gojo(m2, { conn: conn2, text: 'سامع يا سوكونا', hear: async () => '' });
   check('failed transcription: short line, no audio', () => {
     assert.equal(sent2.filter((p) => p.audio).length, 0);
     assert.match(JSON.stringify(sent2), /مش سامع الريك/);
@@ -229,6 +229,34 @@ const mk = () => {
     assert.ok(logs.some((l) => l.includes('[ERIN-DUEL] answer')));
     assert.ok(logs.some((l) => l.includes('retry-dup')));
   });
+}
+
+{
+  /* ".صوت قول <كلام>" = حرفي صريح، ورد على رسالة نصية = رد بروح الكلام */
+  nextChat();
+  const ch = CHAT;
+  const seen = [];
+  const conn = { sendMessage: async (c, p) => { seen.push(p); return { key: { id: 'X' + Math.random() } }; } };
+  const m = { chat: ch, sender: '201111111111@s.whatsapp.net', key: { remoteJid: ch }, reply: async (t) => { seen.push({ text: t }); return {}; }, msg: {} };
+  const orig = globalThis.fetch;
+  let prompts = [];
+  globalThis.fetch = async (url, opts) => {
+    const u = String(url);
+    if (u.includes('api.fish.audio')) {
+      try { prompts.push(JSON.parse(opts.body).text); } catch {}
+      return { ok: true, status: 200, arrayBuffer: async () => new Uint8Array(2048).buffer, json: async () => ({}) };
+    }
+    return orig(url, opts);
+  };
+  await sukun(m, { conn, text: 'قول انت بتتكلم كتير' });
+  check('explicit "قول" speaks the words verbatim', () => assert.ok(prompts.some((p) => p === 'انت بتتكلم كتير')));
+
+  /* رد على رسالة نصية → رد بروح الكلام، مش تكراره */
+  F.resetCooldown('voice_gojo', ch);
+  const m2 = { chat: ch, sender: '201111111111@s.whatsapp.net', key: { remoteJid: ch }, reply: async (t) => { seen.push({ text: t }); return {}; }, msg: {}, quoted: { key: { id: 'TXT1' }, text: 'انت فاشل يا غوجو' } };
+  await gojo(m2, { conn, text: 'خد بالك منه' });
+  globalThis.fetch = orig;
+  check('a text quote also goes to the reply path', () => assert.ok(seen.some((p) => p.audio)));
 }
 
 fs.rmSync(dir, { recursive: true, force: true });
