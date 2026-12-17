@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { execFile } from 'child_process';
-import { searchSC, searchYTTop, searchYTV, searchYTM, fetchMedia, sendFile, ytTitle } from '../../system/ytdl.js';
+import { searchSC, searchYTTop, searchYTV, searchYTM, fetchMedia, sendFile, ytTitle, ytDescription } from '../../system/ytdl.js';
 import { itunesSearch, deezerSearch } from '../../system/lookup.js';
 import { isSongOn } from '../../lib/song_switch.js';
 
@@ -1091,14 +1091,99 @@ const lyrDeep = async (rawTitle) => {
   return { ok: false, via: 'none', text: '', tried, title: variants[0]?.song || clean || String(rawTitle || ''), artist: variants[0]?.artist || '' };
 };
 
-const lyrLookup = async (rawTitle) => {
+/* ===== طبقتين زيادة للأغاني اللي مش في أي مكتبة (مهرجانات وأندرجراوند) ===== */
+
+/* فلتر بلوك الكلمات: ٤ سطور+ ومفيهوش لينكات ولا برومو ولا حقوق */
+const lyrBlockOk = (text) => {
+  const t = String(text || '').trim();
+  if (t.length < 200) return false;
+  const lines = t.split('\n').map((x) => x.trim()).filter(Boolean);
+  if (lines.length < 4) return false;
+  if (/https?:\/\/|www\.|t\.me\/|bit\.ly|chat\.whatsapp/i.test(t)) return false;
+  if (/(اشترك|subscribe|تابعنا|قناتنا|جميع الحقوق|حقوق النشر|copyright|©|all rights reserved)/i.test(t)) return false;
+  const letters = (t.match(/[\p{L}]/gu) || []).length;
+  if (letters / t.length < 0.4) return false;
+  /* سطر واحد متكرر مش كلمات */
+  if (new Set(lines.map((l) => norm(l))).size < 3) return false;
+  return true;
+};
+
+const lyrTidy = (text) => String(text || '')
+  .replace(/#[\p{L}\p{N}_]+/gu, ' ')
+  .replace(/https?:\/\/\S+/gi, ' ')
+  .replace(/[ \t]+\n/g, '\n')
+  .replace(/\n{3,}/g, '\n\n')
+  .trim();
+
+/* أطول بلوك نصي في وصف يوتيوب (الوصف بيتقسم بأسطر فاضية) */
+const lyrBlockFromDescription = (desc) => {
+  const blocks = String(desc || '').split(/\n\s*\n/).map((b) => lyrTidy(b)).filter(Boolean);
+  blocks.sort((a, b) => b.length - a.length);
+  for (const b of blocks) if (lyrBlockOk(b)) return b;
+  /* بعض الأوصاف مقطعة سطر سطر: بنجرب الوصف كله من غير سطور الحقوق */
+  const whole = lyrTidy(String(desc || '').split('\n').filter((l) => !/(اشترك|subscribe|تابعنا|حقوق|copyright|©|http)/i.test(l)).join('\n'));
+  return lyrBlockOk(whole) ? whole : '';
+};
+
+/* أطول بلوك نصي في صفحة HTML (بعد شيل السكربتات والستايل) */
+const lyrBlockFromHtml = (html) => {
+  const body = String(html || '')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|h[1-6]|li|section|article)>/gi, '\n\n');
+  const chunks = body.split(/\n{2,}/).map((c) => lyrTidy(c.replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>')))
+    .filter(Boolean);
+  chunks.sort((a, b) => b.length - a.length);
+  for (const c of chunks.slice(0, 40)) if (lyrBlockOk(c)) return c;
+  return '';
+};
+
+/* بحث عربي عن الكلمات: «كلمات <الأغنية> <الفنان>» على يوتيوب (قنوات الكلمات
+   بتحط النص كامل في الوصف)، وأول ٣ نتايج بنقرا وصفها.
+   محركات البحث المجانية (بينج/دك دك جو/موجيك) بترفض من IP السيرفر، فمش بنعتمد عليها. */
+const lyrWebSearch = async (title, artist) => {
+  const q = ['كلمات', title, artist].filter(Boolean).join(' ').trim();
+  const tried = [];
+  let list = [];
+  try { list = await searchYTV(q, 5); } catch (e) { LYR_ERR('lyr-yt-search', e); }
+  if (!list.length) { try { list = await searchYTTop(q, 5); } catch (e) { LYR_ERR('lyr-yt-search2', e); } }
+  for (const v of list.slice(0, 3)) {
+    tried.push(v.url);
+    try {
+      const desc = await ytDescription(v.url);
+      const block = lyrBlockFromDescription(desc);
+      if (block) return { text: block, url: v.url };
+    } catch (e) { LYR_ERR('lyr-yt-desc', e); }
+  }
+  return { text: '', tried };
+};
+
+const lyrLookup = async (rawTitle, opts = {}) => {
   const core = await lyrLookupCore(rawTitle);
   if (core.ok) return core;
   const second = await lyrMatb3aa(rawTitle);
   if (second.ok) return second;
   const deep = await lyrDeep(rawTitle);
   if (deep.ok) return deep;
-  return { ok: false, via: 'none', text: '', tried: deep.tried || [], title: deep.title || '', artist: deep.artist || '' };
+
+  /* ٦) وصف فيديو يوتيوب اللي الأمر بينزّله فعلًا */
+  const yt = opts.yt || '';
+  if (yt && /youtu/i.test(yt)) {
+    try {
+      const desc = await ytDescription(yt);
+      const block = lyrBlockFromDescription(desc);
+      if (block) return { ok: true, via: 'yt-desc', q: rawTitle, title: deep.title || rawTitle, artist: deep.artist || '', text: block };
+    } catch (e) { LYR_ERR('yt-desc', e); }
+  }
+
+  /* ٧) بحث عربي على مواقع الكلمات */
+  const web = await lyrWebSearch(deep.title || lyrCleanTitle(rawTitle), deep.artist || '');
+  if (web.text) return { ok: true, via: 'web', q: rawTitle, title: deep.title || rawTitle, artist: deep.artist || '', text: web.text };
+
+  return { ok: false, via: 'none', text: '', tried: [...(deep.tried || []), ...(web.tried || [])], title: deep.title || '', artist: deep.artist || '' };
 };
 
 const lyrChunks = (text, size = 3200) => {
@@ -1125,7 +1210,7 @@ const lyricsCmd = async (m, { text }) => {
   }
   try { m.react('⏳'); } catch {}
   try {
-    const res = await lyrLookup(title);
+    const res = await lyrLookup(title, { yt: rec?.yt || '' });
     if (!res.ok) {
       LYR_TAG(`miss | ${title.slice(0, 60)}`);
       try { m.react('❌'); } catch {}
@@ -1168,4 +1253,5 @@ handler.command = song.command;
 export const lyricProbe = lyrLookup;
 /* للاختبارات: منطق الترتيب وتنسيق المدة */
 export const _test = { ytScore, cleanAuthor, mmss };
+export const _pickProbe = pick;
 export default handler;

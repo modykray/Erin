@@ -41,5 +41,19 @@ check('failure message names the song and artist', () => {
   assert.ok(/const triedWith = \[title, rec\?\.artist\]/.test(src));
 });
 
+check('video description layer with block filter', () => {
+  assert.ok(/const lyrBlockOk/.test(src));
+  assert.ok(/lyrBlockFromDescription/.test(src));
+  assert.ok(/yt-desc/.test(src));
+  assert.ok(/\\(اشترك\|subscribe\|تابعنا\|قناتنا\|جميع الحقوق/.test(src) || /اشترك\|subscribe/.test(src));
+});
+
+check('arabic lyrics search runs on youtube descriptions', () => {
+  assert.ok(/const lyrWebSearch/.test(src));
+  assert.ok(/\['كلمات', title, artist\]/.test(src));
+  assert.ok(/searchYTV\(q, 5\)/.test(src));
+  assert.ok(/ytDescription\(v\.url\)/.test(src));
+});
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

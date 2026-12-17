@@ -169,6 +169,14 @@ export const searchYTM = async (q, n = 10) => {
 };
 
 /* بيانات فيديو واحد: العنوان والقناة والمدة والمشاهدات */
+/* وصف الفيديو نفسه (كلمات الأغنية كتير بتتكتب في الوصف، خصوصًا المهرجانات) */
+export const ytDescription = async (url) => {
+  const bin = await ensureBin();
+  /* الكوكيز لازمة: يوتيوب بيرفض الاستخراج من غيرها من IP السيرفر */
+  const out = await run(bin, [...cookieArgs(), '--no-warnings', '--skip-download', '--print', '%(description)s', url], { timeout: 30000 });
+  return String(out || '');
+};
+
 export const ytMeta = async (url) => {
   const bin = await ensureBin();
   const out = await run(bin, ['--no-warnings', '--skip-download', '--print',
