@@ -966,6 +966,30 @@ try {
   });
 } catch (e) { console.error('[ERIN-ERR] stktest route', e?.message); }
 
+/* ===== /voicetest: سامبل صوت (توكن بس، مؤقت) ===== */
+try {
+  global.webRoutes.push({
+    prefix: '/voicetest',
+    handler: async (req, res) => {
+      const u = new URL(req.url, 'http://x');
+      const tag = String(u.searchParams.get('voice') || 'DAFFY').toUpperCase();
+      const line = String(u.searchParams.get('t') || 'أنا إيرين ييغر، وبشجع الأهلي في مصر، وقولي إنت بتشجع مين.').slice(0, 200);
+      try {
+        const cv = await import('./plugins/ai/char_voices.js');
+        const vb = await import('./lib/voicebot.js');
+        const v = cv.VOICES.find((x) => x.tag === tag);
+        if (!v) { res.writeHead(400, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ error: 'unknown voice' })); }
+        const buf = await vb.fishTts(line, v.voice(), { format: 'mp3' });
+        res.writeHead(200, { 'content-type': 'audio/mpeg', 'content-length': String(buf.length), 'cache-control': 'no-store' });
+        return res.end(buf);
+      } catch (e) {
+        res.writeHead(500, { 'content-type': 'application/json' });
+        return res.end(JSON.stringify({ error: String(e?.message || e).slice(0, 160) }));
+      }
+    }
+  });
+} catch (e) { console.error('[ERIN-ERR] voicetest route', e?.message); }
+
 /* ===== /groups: which groups the bot is in, and is it admin there ===== */
 try {
   global.webRoutes.push({
