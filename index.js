@@ -980,6 +980,10 @@ try {
         const mod = await import('./plugins/download/song.js');
         const hit = await mod.pickProbe(q);
         out.pick = hit ? { title: hit.title, artist: hit.artist || '', dur: hit.dur || 0, yt: !!hit.yt, sc: !!hit.sc, id: String(hit.yt || hit.sc || '').slice(-11) } : null;
+        if (u.searchParams.get('meta') === '1' && (hit?.yt || hit?.sc)) {
+          const ytdl2 = await import('./system/ytdl.js');
+          try { out.meta = await ytdl2.ytMeta(hit.yt || hit.sc); } catch (e) { out.meta = { ok: false, err: String(e?.message || e).slice(0, 160) }; }
+        }
         if (hit && dl) {
           const ytdl = await import('./system/ytdl.js');
           const t0 = Date.now();

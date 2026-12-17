@@ -287,9 +287,13 @@ const ytScore = (q, v) => {
   if (YT_OK.test(t)) s += 1;
   if (YT_JUNK.test(t)) s -= 3;
   /* أول كلمتين في العنوان لازم يكونوا من الطلب: بيمنع دمج/ميكس باسم أغنية تانية */
-  const head = words(v.title).slice(0, 2);
+  const tw = words(v.title);
   const qset = new Set(qw);
+  const head = tw.slice(0, 2);
   if (head.length && !head.some((w) => qset.has(w))) s -= 6;
+  /* ولو اسم الأغنية جاي متأخر في العنوان (حاجة تانية قبله) بنخصم على قد مكانه */
+  const pos = tw.findIndex((w) => qset.has(w));
+  if (pos > 0) s -= Math.min(6, pos * 3);
   const views = Number(v.views || 0);
   if (views > 0) s += Math.max(0, Math.min(6, Math.round(Math.log10(views)) - 4));
   return s;
