@@ -18,16 +18,16 @@ const sysOf = (t) => V.systemFor(byTag(t));
 
 /* ١) الصوت نفسه بقى الشخصية */
 check('the ERIN voice carries the persona', () => {
-  assert.ok(P.ERIN_PERSONA && P.ERIN_PERSONA.length > 400, 'ERIN_PERSONA missing');
+  assert.ok(P.ERIN_PERSONA && P.ERIN_PERSONA.length > 200, 'ERIN_PERSONA missing');
   assert.equal(byTag('ERIN').who, P.ERIN_PERSONA, 'ERIN voice not using the persona');
   assert.ok(sysOf('ERIN').includes(P.ERIN_PERSONA), 'prompt missing the persona');
 });
 
 check('the persona names his real markers', () => {
-  for (const w of ['بقولك', 'يعم', 'يسطا', 'صلي على النبي', 'انا املي فيك كبير', '🐦']) {
+  for (const w of ['بقولك', 'شوف', 'كمل', 'يعم', 'يسطا', 'يبني', '🐦']) {
     assert.ok(P.ERIN_PERSONA.includes(w), 'missing marker: ' + w);
   }
-  assert.ok(/مثال|أمثلة/.test(P.ERIN_PERSONA), 'no few-shot examples');
+  assert.ok(/دمه خفيف/.test(P.ERIN_PERSONA) && /قصير/.test(P.ERIN_PERSONA), 'persona lost its tone');
 });
 
 /* ٢) مش بتسرب لباقي الأصوات */
@@ -59,13 +59,12 @@ check('slang switch still governs the ERIN voice', () => {
 });
 
 /* ٥) البرومبت مش بيتضخم لدرجة تبطّئ الرد */
-check('ERIN prompt stays within a sane length', () => {
-  const s = sysOf('ERIN');
-  assert.ok(s.length <= 2800, 'ERIN prompt too long: ' + s.length);
-  for (const v of V.VOICES) {
-    if (v.tag === 'ERIN') continue;
-    assert.ok(V.systemFor(v).length <= 2000, v.tag + ' prompt too long: ' + V.systemFor(v).length);
-  }
+check('ERIN prompt is about as long as the other voices', () => {
+  const erin = sysOf('ERIN').length;
+  const others = V.VOICES.filter((v) => v.tag !== 'ERIN').map((v) => V.systemFor(v).length);
+  const maxOther = Math.max(...others);
+  assert.ok(erin <= maxOther + 300, `ERIN prompt ${erin} vs max other ${maxOther}`);
+  assert.ok(erin <= 2000, 'ERIN prompt too long: ' + erin);
 });
 
 console.log(`${pass} passed, ${fail} failed`);

@@ -65,5 +65,26 @@ check('env overrides reach the limits', () => {
   assert.equal(lim.queueWaitMs, 3000, 'queue wait override ignored');
 });
 
+check('owner requests bypass the queue', () => {
+  const g = readFileSync('lib/gemini.js', 'utf8');
+  assert.ok(/throttleBypass/.test(g), 'no bypass helper');
+  assert.ok(/opts\.priority \? throttleBypass\(tag\) : await throttle\(tag\)/.test(g), 'priority not wired in the chain');
+  const v = readFileSync('lib/voicebot.js', 'utf8');
+  assert.ok(/priority: !!m\.isOwner/.test(v), 'voice path does not pass owner priority');
+  assert.ok(/priority: !!opts\.priority/.test(v), 'answerText does not forward priority');
+});
+
+check('voice answers are capped for speed', () => {
+  const v = readFileSync('lib/voicebot.js', 'utf8');
+  assert.ok(/VOICE_MAX_TOKENS \|\| 120/.test(v), 'token cap not tightened');
+  assert.ok(/VOICE_MODEL_TIMEOUT_MS \|\| 12000/.test(v), 'model timeout not tightened');
+});
+
+check('a 5xx key is pushed down the order', () => {
+  const g = readFileSync('lib/gemini.js', 'utf8');
+  assert.ok(/state\.keyBad\[tag\] = Date\.now\(\)/.test(g), 'key health not recorded');
+  assert.ok(/sort\(\(a, b\) => bad\(a\.tag\) - bad\(b\.tag\)\)/.test(g), 'keys not reordered by health');
+});
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

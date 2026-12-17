@@ -642,6 +642,8 @@ const cmdFixHook = async (m) => {
     const leadFix = raw.replace(/^[​-‏‪-‮⁠﻿  ]+/, '');
     if (leadFix !== raw) { raw = leadFix; m.body = raw; if (m.text) m.text = raw; }
     const hexs = (x, n) => [...(x || '').slice(0, n)].map((c) => c.codePointAt(0).toString(16)).join(' ');
+    /* تشخيص: بنسجل إن الرسالة دي وصلت لهوك الأوامر فعلًا ولا لأ (بادئة + أول ٣ حروف هيكس بس) */
+    if (/^[./!]/.test(raw)) console.log('[ERIN-GATE]', JSON.stringify({ len: raw.length, hex: hexs(raw, 3) }));
     const origHex = hexs(raw, 3);
     if (raw && !/^[./!]/.test(raw[0]) && /^[٫۔．․。·]/.test(raw[0])) {
       const mm = raw.slice(1).match(/^\s*(\S+)([\s\S]*)$/);
