@@ -545,25 +545,7 @@ const audioCmd = async (m, { conn, text }) => {
         return;
       } catch (e) { ERR('audio-sc', e); continue; }
     }
-    /* (أ) بوت يوتيوب المجاني من جلسة تليجرام: بنبعت اللينك وندوس MP3 ونستنى الملف */
-    if (Date.now() >= tgGatedUntil) {
-      try {
-        const { tgBotAudio } = await import('../../lib/numbers/telegram.js');
-        const a = await tgBotAudio(url);
-        if (rec?.title && titleMismatch(rec.title, a.title)) {
-          throw new Error('mismatch: want "' + String(rec.title).slice(0, 40) + '" got "' + String(a.title || '').slice(0, 40) + '"');
-        }
-        const tmpFile = `/tmp/erin_tgaudio_${Date.now()}.${a.ext || 'm4a'}`;
-        fs.writeFileSync(tmpFile, a.buffer);
-        await sendFile(conn, m.chat, m, { file: tmpFile, title: a.title, ext: a.ext || 'm4a', mime: a.mime, noEncode: true }, 'audio');
-        LOG('audio-ok', `tg ${String(a.title || '').slice(0, 50)} ${Math.round(a.buffer.length / 1048576)}MB`);
-        try { m.react('✅'); } catch {}
-        return;
-      } catch (e) {
-        if (/requires channel subscription/i.test(String(e?.message || e))) tgGatedUntil = Date.now() + 60 * 60 * 1000;
-        ERR('audio-tg', e);
-      }
-    }
+    /* (أ) مسار تليجرام اتشال: جلسته مرفوضة (AUTH_KEY_DUPLICATED) وكل محاولة كانت بتضيع وقت. */
     /* (ب) الاحتياط: yt-dlp بالكوكيز على السيرفر */
     try {
       const r = await fetchMedia(url, 'audio');

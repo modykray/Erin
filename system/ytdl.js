@@ -304,7 +304,9 @@ export const sendFile = async (conn, chat, m, r, kind) => {
       console.log('[ERIN-SONG] send', `${kind} ${sizeLabel} ext=${outExt} encoded=${encoded} chat=…${String(chat || '').slice(-6)}`);
       /* واتساب بيسقّف الصوت المستقل حوالي 16MB: الملفات الأكبر بتتبعت على تليجرام
          من حساب إيرين نفسه (الرسائل المحفوظة)، ولو فشل بنبعتها كملف على واتساب */
-      if (buf.length > 15 * 1024 * 1024) {
+      /* إرسال الملفات الكبيرة على تليجرام مقفول افتراضيًا: جلسة تليجرام مرفوضة،
+         فبنروح على مسار واتساب (ملف) على طول بدل محاولة فاشلة بتأخر الرد. */
+      if (buf.length > 15 * 1024 * 1024 && process.env.ERIN_TG_BIG_SEND === '1') {
         const mb = Math.round(buf.length / 1048576);
         const name = `${(r.title || 'audio').toString().slice(0, 100)}.${r.ext || 'mp3'}`;
         let ok = false;
