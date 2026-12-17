@@ -46,6 +46,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vb-test-'));
     if (body.reference_id) return { ok: false, status: 402, arrayBuffer: async () => new ArrayBuffer(0) };
     return { ok: true, arrayBuffer: async () => new Uint8Array(3000).buffer };
   };
+  if (V._clearTtsCache) V._clearTtsCache();   /* الكاش الجديد: نمسحه عشان نختبر الطبقة نفسها */
   const r = await V.speakChain('كلام', 'VOICE1');
   globalThis.fetch = orig;
   check('falls back to the default voice', () => assert.equal(r.via, 'fish-default'));
@@ -62,6 +63,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vb-test-'));
   };
   const mp3File = path.join(tmp, 'g.mp3');
   execFileSync(ff, ['-hide_banner', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440', '-t', '1', '-c:a', 'libmp3lame', mp3File]);
+  if (V._clearTtsCache) V._clearTtsCache();   /* الكاش الجديد: نمسحه عشان نختبر الطبقة نفسها */
   const r = await V.speakChain('كلام', 'VOICE1');
   globalThis.fetch = orig;
   check('third layer is google, converted to opus', () => {

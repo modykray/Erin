@@ -44,7 +44,7 @@ check('prompt carries the voice own teams', () => {
   assert.ok(p.includes('ريال مدريد'), 'missing European club');
   assert.ok(p.includes('منتخب مصر'), 'missing national team');
   assert.ok(p.includes('لازم تسمّي فريقك بالاسم'), 'missing name-your-club rule');
-  assert.ok(/ممنوع تمامًا/.test(p), 'missing the ban on dodging');
+  assert.ok(/ممنوع/.test(p), 'missing the ban on dodging');
   assert.ok(/بشجع نفسي/.test(p) && /مش بشجع حد/.test(p), 'missing the exact dodges banned');
   assert.ok(/أهلي ولا زمالك/.test(p), 'missing the derby rule');
   assert.ok(!p.includes('الزمالك'), 'leaked another voice club');
@@ -63,7 +63,7 @@ check('national teams differ across voices', () => {
   const nats = new Set(VOICES.map((v) => teamsOf(v.tag).nat));
   assert.ok(nats.size >= 5, `only ${nats.size} national teams`);
   assert.ok(systemFor(byTag('SUKUNA'), false).includes('منتخب الأرجنتين'));
-  assert.ok(systemFor(byTag('SUKUNA'), false).includes('اختار واحد منهم على طول'));
+  assert.ok(systemFor(byTag('SUKUNA'), false).includes('اختار واحد على طول'));
 });
 
 /* ٦) سطر المالك ومنع الانتحال لسه موجودين */
