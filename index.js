@@ -48,6 +48,7 @@ import { downloadContentFromMessage } from '@whiskeysockets/baileys';
 import { installDecoder, webpReport, SOUND_INFO, logChunks, webpCompact, digestB64 } from './lib/soundsticker.js';
 import { makeJarbou3Hook } from './lib/jarbou3_hook.js';
 import { saveAssetFromMessage } from './lib/jarbou3.js';
+import { guardHook as erinGuardHook, setGuardApi as erinGuardApi } from './lib/guard.js';
 
 installDecoder();
 
@@ -729,6 +730,17 @@ const powerTimer = setInterval(() => {
   cs.beforeHandlers.unshift(async (m) => (globalThis.erinOff ? false : protectHook(m)));
   cs.beforeHandlers.unshift(cmdDevHook);
   // moderation filters run before the admin-only/power gate so they work in every mode
+  try {
+    erinGuardApi({
+      del: (chat, key) => client.sock.sendMessage(chat, { delete: key }),
+      send: (chat, text) => client.sock.sendMessage(chat, { text }),
+      kick: (chat, jid) => client.sock.groupParticipantsUpdate(chat, [jid], 'remove'),
+      isAdmin: (m) => isGroupAdminMsg(m),
+      isOwner: (m) => isOwnerMsg(m),
+    });
+    cs.beforeHandlers.unshift(erinGuardHook);
+    console.log('[ERIN-GUARD] hook installed');
+  } catch (e) { console.error('[ERIN-ERR] guard install', e?.message); }
   cs.beforeHandlers.unshift(linkHook);
   cs.beforeHandlers.unshift(swearHook);
   cs.beforeHandlers.unshift(cmdFixHook);
@@ -1756,11 +1768,27 @@ const wrapTimer = setInterval(() => {
     if (pn) { lidToPn.set(jid, pn); return pn; }
     return jid;
   };
+  const SEND_WINDOW = new Map();
   for (const fn of ['sendMessage', 'relayMessage']) {
     const orig = sock[fn]?.bind(sock);
     if (!orig) continue;
     sock[fn] = async (jid, ...rest) => {
       if (globalThis.erinOff) { console.log('[ERIN-POWER] send blocked while off'); return { key: { id: 'ERIN-OFF', remoteJid: jid, fromMe: true } }; }
+      /* حد للردود: البوت نفسه ما يبقاش سبام. ٦ رسايل في ١٠ ثواني للشات الواحد،
+         ومسح الرسائل (delete) مش داخل في الحد. */
+      try {
+        const isDelete = !!(rest[0] && typeof rest[0] === 'object' && rest[0].delete);
+        if (fn === 'sendMessage' && !isDelete) {
+          const now = Date.now();
+          const arr = (SEND_WINDOW.get(jid) || []).filter((t) => now - t <= 10000);
+          if (arr.length >= 6) {
+            console.log('[ERIN-SEND] throttled', String(jid).slice(-6), 'in-window=' + arr.length);
+            return { key: { id: 'ERIN-THROTTLE', remoteJid: jid, fromMe: true } };
+          }
+          arr.push(now);
+          SEND_WINDOW.set(jid, arr);
+        }
+      } catch {}
       /* keepLid: الرد يروح لنفس الشات اللي جاله (شات الـLID) بدل ما يتحول لرقم الموبايل */
       const keepLid = !!(rest[1] && rest[1].keepLid);
       if (keepLid && rest[1] && typeof rest[1] === 'object') { try { delete rest[1].keepLid; } catch {} }
