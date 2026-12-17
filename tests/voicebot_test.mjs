@@ -36,40 +36,49 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vb-test-'));
   check('returns the audio bytes', () => assert.equal(buf.length, 2000));
 }
 
-/* ٢) السلسلة: صوت الشخصية يفشل → الصوت الافتراضي ينجح */
+/* ٢) الصوت هو المنتج: نفس صوت الشخصية، محاولة زيادة، ومفيش تبديل لصوت تاني */
 {
   const order = [];
   const orig = globalThis.fetch;
   globalThis.fetch = async (url, opts) => {
     const body = JSON.parse(opts.body || '{}');
     order.push(body.reference_id ? 'voice' : 'default');
-    if (body.reference_id) return { ok: false, status: 402, arrayBuffer: async () => new ArrayBuffer(0) };
+    if (order.length === 1) return { ok: false, status: 503, arrayBuffer: async () => new ArrayBuffer(0) };
     return { ok: true, arrayBuffer: async () => new Uint8Array(3000).buffer };
   };
-  if (V._clearTtsCache) V._clearTtsCache();   /* الكاش الجديد: نمسحه عشان نختبر الطبقة نفسها */
+  if (V._clearTtsCache) V._clearTtsCache();
   const r = await V.speakChain('كلام', 'VOICE1');
   globalThis.fetch = orig;
-  check('falls back to the default voice', () => assert.equal(r.via, 'fish-default'));
-  check('tried the character voice first', () => assert.deepEqual(order, ['voice', 'default']));
+  check('retries the same character voice', () => assert.equal(r.via, 'fish-voice'));
+  check('never switches to another voice', () => assert.deepEqual(order, ['voice', 'voice']));
 }
 
-/* ٣) لو Fish كله وقع: Google TTS كطبقة تالتة */
+/* ٣) لو Fish وقع تمامًا: مفيش صوت بصوت تاني — بيرجع null عشان الرد يبقى نص من نفس الشخصية */
 {
   const orig = globalThis.fetch;
+  let fishCalls = 0;
   globalThis.fetch = async (url) => {
-    if (String(url).includes('api.fish.audio')) return { ok: false, status: 402, arrayBuffer: async () => new ArrayBuffer(0) };
-    /* google: بيرجع mp3 صغير حقيقي */
-    return { ok: true, arrayBuffer: async () => fs.readFileSync(mp3File) };
+    if (String(url).includes('api.fish.audio')) { fishCalls++; return { ok: false, status: 503, arrayBuffer: async () => new ArrayBuffer(0) }; }
+    throw new Error('no other tts allowed');
   };
-  const mp3File = path.join(tmp, 'g.mp3');
-  execFileSync(ff, ['-hide_banner', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440', '-t', '1', '-c:a', 'libmp3lame', mp3File]);
-  if (V._clearTtsCache) V._clearTtsCache();   /* الكاش الجديد: نمسحه عشان نختبر الطبقة نفسها */
+  if (V._clearTtsCache) V._clearTtsCache();
   const r = await V.speakChain('كلام', 'VOICE1');
   globalThis.fetch = orig;
-  check('third layer is google, converted to opus', () => {
-    assert.equal(r.via, 'google');
-    assert.equal(r.buf.toString('ascii', 0, 4), 'OggS');
-    assert.ok(r.buf.includes(Buffer.from('OpusHead')));
+  check('no voice swap when fish is down', () => assert.equal(r, null));
+  check('fish tried twice then gave up', () => assert.equal(fishCalls, 2));
+}
+
+/* ٣ب) Google TTS لسه متاح كدالة لو احتجناه، بس مش جوه سلسلة الصوت */
+{
+  const mp3File = path.join(tmp, 'g.mp3');
+  execFileSync(ff, ['-hide_banner', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440', '-t', '1', '-c:a', 'libmp3lame', mp3File]);
+  const orig = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, arrayBuffer: async () => fs.readFileSync(mp3File) });
+  const opus = await V.toOpus(await V.googleTts('كلام'));
+  globalThis.fetch = orig;
+  check('google tts helper still converts to opus', () => {
+    assert.equal(opus.toString('ascii', 0, 4), 'OggS');
+    assert.ok(opus.includes(Buffer.from('OpusHead')));
   });
 }
 
