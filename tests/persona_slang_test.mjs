@@ -19,13 +19,19 @@ check('slang line allows احا/احي/احو', () => {
   assert.ok(/سب خفيف/.test(SLANG_LINE));
 });
 
-/* ٢) الحدود التلاتة موجودة، ومفيش حدود زيادة */
-check('only the three boundaries stay closed', () => {
+/* ٢) حدود اتنين بس مقفولة، والتهديد مسموح صريح */
+check('only religion/ethnicity and explicit sex stay closed', () => {
   assert.ok(/دينية أو عرقية/.test(SLANG_LINE));
-  assert.ok(/تهديد حقيقي/.test(SLANG_LINE));
   assert.ok(/جنسي صريح/.test(SLANG_LINE));
   const bans = (SLANG_LINE.match(/ممنوع/g) || []).length;
-  assert.equal(bans, 3, `found ${bans} bans`);
+  assert.equal(bans, 2, `found ${bans} bans`);
+  assert.ok(!/ممنوع تهديد/.test(SLANG_LINE), 'threats are still banned');
+});
+
+/* ٢ب) التهديد/التنمّر مسموح ومطلوب في الشخصية */
+check('in-character threats are allowed and asked for', () => {
+  assert.ok(/التهديد والتنمّر/.test(SLANG_LINE));
+  assert.ok(/متخففش نبرتك/.test(SLANG_LINE));
 });
 
 /* ٣) كل الأصوات الـ٢٢ بيرثوا السطر (نص وصوت على نفس البرومبت) */
