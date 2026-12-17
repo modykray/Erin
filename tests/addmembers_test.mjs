@@ -1,4 +1,4 @@
-/* .اضافة: تطبيع الأرقام، الحدود، التكرار، الفحص، والتقرير */
+/* .اضافة: تطبيع الأرقام، الحدود، التكرار، الفحص، الكولداون، والتقرير */
 import assert from 'node:assert';
 
 let pass = 0, fail = 0;
@@ -21,33 +21,35 @@ check('numbers from lines, spaces and commas', () => {
   assert.deepEqual(r.numbers, ['201000000001', '201100000002', '201200000003', '201000000004']);
 });
 check('duplicates collapse', () => {
-  const r = P.parseNumbers('01000000001 +201000000001 00201000000001');
-  assert.equal(r.numbers.length, 1);
+  assert.equal(P.parseNumbers('01000000001 +201000000001 00201000000001').numbers.length, 1);
 });
+check('limit is 10 per command', () => assert.equal(P.MAX_ADD, 10));
 
 /* ===== الهاندلر ===== */
-const CHAT = '120363000000000321@g.us';
 const OWNER = '201044013292@s.whatsapp.net';
+let n = 0;
+const nextChat = () => '1203630000000' + (700 + (++n)) + '@g.us';
 
-const mk = ({ text = '', owner = true, isGroup = true, notOnWa = [], addStatus = '200', metaFails = false, chat = CHAT } = {}) => {
+const mk = ({ text = '', owner = true, isGroup = true, notOnWa = [], addStatus = '200', chat = null } = {}) => {
+  const c = chat || nextChat();
   const sent = [];
-  const calls = { add: [], onWa: 0 };
+  const calls = { add: [] };
   const conn = {
     user: { id: '249125241332@s.whatsapp.net' },
-    groupMetadata: async () => { if (metaFails) throw new Error('forbidden'); return { participants: [{ id: OWNER, admin: 'admin' }] }; },
-    onWhatsApp: async (jid) => { calls.onWa++; return [{ jid, exists: !notOnWa.includes(jid.split('@')[0]) }]; },
-    groupParticipantsUpdate: async (chat, jids) => { calls.add.push(jids[0]); return jids.map((j) => ({ jid: j, status: addStatus })); },
-    sendMessage: async (c, p) => { sent.push(p); return { key: { id: 'A' } }; },
+    groupMetadata: async () => ({ participants: [{ id: OWNER, admin: 'admin' }] }),
+    onWhatsApp: async (jid) => [{ jid, exists: !notOnWa.includes(jid.split('@')[0]) }],
+    groupParticipantsUpdate: async (chatId, jids) => { calls.add.push(jids[0]); return jids.map((j) => ({ jid: j, status: addStatus })); },
+    sendMessage: async (x, p) => { sent.push(p); return { key: { id: 'A' } }; },
   };
   const m = {
-    chat: isGroup ? chat : OWNER,
+    chat: isGroup ? c : OWNER,
     sender: OWNER,
     isOwner: owner,
     text, body: '.' + text,
-    key: { remoteJid: isGroup ? chat : OWNER },
+    key: { remoteJid: isGroup ? c : OWNER },
     reply: async (t) => { sent.push({ text: t }); return {}; },
   };
-  return { m, conn, sent, calls };
+  return { m, conn, sent, calls, chat: c };
 };
 
 {
@@ -64,11 +66,11 @@ const mk = ({ text = '', owner = true, isGroup = true, notOnWa = [], addStatus =
 }
 
 {
-  const t = mk({ text: 'اضافة ' + Array.from({ length: 51 }, (_, i) => '0100000' + String(1000 + i)).join(' ') });
+  const t = mk({ text: 'اضافة ' + Array.from({ length: 11 }, (_, i) => '0100000' + String(1000 + i)).join(' ') });
   await H(t.m, { conn: t.conn });
-  check('more than 50 is refused with the limit', () => {
+  check('more than 10 is refused with the limit', () => {
     assert.equal(t.calls.add.length, 0);
-    assert.match(JSON.stringify(t.sent), /الحد الأقصى 50/);
+    assert.match(JSON.stringify(t.sent), /الحد الأقصى 10/);
   });
 }
 
@@ -94,11 +96,11 @@ const mk = ({ text = '', owner = true, isGroup = true, notOnWa = [], addStatus =
 }
 
 {
-  const t = mk({ text: 'اضافة 01000000001', owner: false, metaFails: true, chat: '120363000000000999@g.us' });
+  const t = mk({ text: 'اضافة 01000000001', owner: false });
   await H(t.m, { conn: t.conn });
-  check('non-owner without metadata cannot add', () => {
+  check('non-owner is refused', () => {
     assert.equal(t.calls.add.length, 0);
-    assert.match(JSON.stringify(t.sent), /مش قادر أتأكد/);
+    assert.match(JSON.stringify(t.sent), /للمالك بس/);
   });
 }
 
@@ -108,6 +110,19 @@ const mk = ({ text = '', owner = true, isGroup = true, notOnWa = [], addStatus =
   check('refused in private chat', () => {
     assert.equal(t.calls.add.length, 0);
     assert.match(JSON.stringify(t.sent), /الجروبات بس/);
+  });
+}
+
+{
+  const chat = nextChat();
+  const t1 = mk({ text: 'اضافة 01000000021', chat });
+  await H(t1.m, { conn: t1.conn });
+  const t2 = mk({ text: 'اضافة 01000000022', chat });
+  await H(t2.m, { conn: t2.conn });
+  check('second run in the same group inside 10 minutes is blocked', () => {
+    assert.equal(t1.calls.add.length, 1);
+    assert.equal(t2.calls.add.length, 0);
+    assert.match(JSON.stringify(t2.sent), /استنى/);
   });
 }
 

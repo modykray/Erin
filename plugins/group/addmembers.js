@@ -8,6 +8,9 @@ import { clean, isJid } from '../../lib/gender.js';
 
 const numOf = (j) => clean(j).split('@')[0];
 const META_TTL_MS = 60000;
+const ADD_COOLDOWN_MS = 10 * 60 * 1000;
+const ADD_LAST = new Map();   /* chat -> آخر مرة اتضاف فيها */
+const GAP_MS = 3000;          /* فاصل بين كل رقم والتاني */
 const metaCache = new Map();
 
 const partsOf = async (conn, chat) => {
@@ -53,12 +56,15 @@ const handler = async (m, { conn }) => {
   try {
     if (!String(chat || '').endsWith('@g.us')) return safeReply(m, conn, '*الأمر ده في الجروبات بس*');
 
-    /* الصلاحية: المالك من غير شبكة، والباقي من بيانات الجروب */
+    /* للمالك بس: الإضافة الجماعية على رقم جديد خطر، فمفيش مشرفين هنا */
     const owner = !!(m.isOwner || (globalThis.erinIsOwnerMsg && globalThis.erinIsOwnerMsg(m)));
-    if (!owner) {
-      const parts = await partsOf(conn, chat);
-      if (!parts) return safeReply(m, conn, '*مش قادر أتأكد من صلاحيتك دلوقتي، جرّب بعد لحظة*');
-      if (!isAdminIn(parts, m.sender || m.key?.participant)) return safeReply(m, conn, '*🔒 الأمر ده للمالك والمشرفين بس*');
+    if (!owner) return safeReply(m, conn, '*🔒 الأمر ده للمالك بس*');
+
+    /* مرة كل ١٠ دقايق لكل جروب */
+    const last = ADD_LAST.get(chat) || 0;
+    const waitMs = ADD_COOLDOWN_MS - (Date.now() - last);
+    if (waitMs > 0) {
+      return safeReply(m, conn, `*استنى ${Math.ceil(waitMs / 60000)} دقيقة قبل ما تضيف تاني في الجروب ده*`);
     }
 
     const { numbers, bad } = parseNumbers(m.text || m.body || '');
@@ -73,6 +79,7 @@ const handler = async (m, { conn }) => {
     const parts = (await partsOf(conn, chat)) || [];
     const inGroup = new Set((parts || []).flatMap(identities).map(numOf));
 
+    ADD_LAST.set(chat, Date.now());
     const added = [];
     const failed = [];
     let i = 0;
@@ -98,7 +105,7 @@ const handler = async (m, { conn }) => {
         failed.push({ n, why: String(e?.message || e).includes('forbidden') ? 'البوت مش أدمن' : 'فشل الإرسال' });
       }
       /* فاصل بسيط بين الأرقام عشان ما نضربش حد */
-      if (i < numbers.length) await new Promise((r) => setTimeout(r, 1200));
+      if (i < numbers.length) await new Promise((r) => setTimeout(r, GAP_MS));
     }
 
     const lines = [`*📥 نتيجة الإضافة*`, `> اتضاف: ${added.length}`, `> فشل: ${failed.length}`];
