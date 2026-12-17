@@ -974,6 +974,19 @@ try {
       const u = new URL(req.url, 'http://x');
       const q = String(u.searchParams.get('q') || '').trim();
       const out = { q, ok: false };
+      /* lang=on|off بيفلّب مفتاح السب ويرجّع أول ٢٠٠ حرف من برومبت صوت، للاختبار بس */
+      const langWant = String(u.searchParams.get('lang') || '');
+      if (langWant) {
+        const ls = await import('./lib/lang_switch.js');
+        const cv0 = await import('./plugins/ai/char_voices.js');
+        if (langWant === 'on' || langWant === 'off') ls.setLang(langWant === 'on');
+        const v0 = cv0.VOICES.find((x) => x.tag === String(u.searchParams.get('voice') || 'SUKUNA').toUpperCase());
+        const prompt = cv0.systemFor(v0, false);
+        out.lang = { on: ls.isLangOn(), hasSlang: prompt.includes('احا يا جدع'), hasBan: /ممنوع تستخدم أي سب خفيف/.test(prompt), len: prompt.length };
+        out.ok = true;
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+        return res.end(JSON.stringify(out));
+      }
       if (!q) { res.writeHead(400, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ error: 'q required' })); }
       try {
         const song = await import('./plugins/download/song.js');
