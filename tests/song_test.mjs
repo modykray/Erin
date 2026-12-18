@@ -202,6 +202,14 @@ await check('المسار الكامل عبر Gradio', async () => {
   assert.equal(out.request.style, 'راب');
 });
 
+await check('Gradio خطأ كوتة → كود quota', async () => {
+  const fetchImpl = async (url) => {
+    if (url.endsWith('/gradio_api/call/generate')) return { ok: true, status: 200, json: async () => ({ event_id: 'e3' }) };
+    return { ok: true, status: 200, text: async () => 'event: error\ndata: "You have exceeded your GPU quota"\n\n' };
+  };
+  await assert.rejects(() => G.call('https://sp.example', '/generate', [], { fetchImpl }), (e) => e.code === 'quota');
+});
+
 await check('Gradio بيرجع error → كود failed', async () => {
   const fetchImpl = async (url) => {
     if (url.endsWith('/gradio_api/call/generate_music')) return { ok: true, status: 200, json: async () => ({ event_id: 'e2' }) };
