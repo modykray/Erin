@@ -7,6 +7,8 @@ const check = async (name, fn) => { try { await fn(); pass++; console.log('  ok'
 process.env.SESSION_PATH = process.env.SESSION_PATH || '/tmp/erin_suno_test/session.json';
 const S = await import('../lib/song/suno.js');
 const L = await import('../lib/song/suno_limit.js');
+const ST = await import('../lib/song/suno_store.js');
+const AD = await import('../lib/song/suno_admin.js');
 
 const ACC = JSON.stringify({ accounts: [
   { id: 'a1', token: 't1', cookie: 'c1' },
@@ -16,6 +18,7 @@ const ACC = JSON.stringify({ accounts: [
 const env = { SUNO_ACCOUNTS: ACC, SUNO_POLL_MS: '1000', SUNO_TIMEOUT_MS: '30000' };
 
 await check('قراءة الحسابات من JSON في متغيّر واحد', () => {
+  ST._reset();
   const a = S.parseAccounts(env);
   assert.equal(a.length, 3);
   assert.equal(a[0].id, 'a1');
@@ -25,6 +28,7 @@ await check('قراءة الحسابات من JSON في متغيّر واحد', 
 });
 
 await check('JSON مكسور أو فاضي → مفيش حسابات', () => {
+  ST._reset();
   assert.deepEqual(S.parseAccounts({ SUNO_ACCOUNTS: '{oops' }), []);
   assert.deepEqual(S.parseAccounts({}), []);
 });
@@ -57,28 +61,28 @@ const makeFetch = (plan) => async (url, opts = {}) => {
 };
 
 await check('حساب شغال → بيرجع الملف', async () => {
-  S._reset();
+  S._reset(); ST._reset();
   const out = await S.generateSuno({ prompt: 'x' }, { env, fetchImpl: makeFetch({ 'Bearer t1': 'ok' }), now: () => Date.now(), log: () => {}, allowDecrypt: false });
   assert.equal(out.buf.length, 5000);
   assert.equal(out.account, 'a1');
 });
 
 await check('أول حساب توكنه مرفوض → بينتقل للتاني', async () => {
-  S._reset();
+  S._reset(); ST._reset();
   const out = await S.generateSuno({ prompt: 'x' }, { env, fetchImpl: makeFetch({ 'Bearer t1': 'auth', 'Bearer t2': 'ok' }), now: () => Date.now(), log: () => {}, allowDecrypt: false });
   assert.equal(out.account, 'a2');
   assert.equal(S.isSpentToday('a1'), true);
 });
 
 await check('كريدت خلص → الحساب التاني', async () => {
-  S._reset();
+  S._reset(); ST._reset();
   const out = await S.generateSuno({ prompt: 'x' }, { env, fetchImpl: makeFetch({ 'Bearer t1': 'credits', 'Bearer t2': 'ok' }), now: () => Date.now(), log: () => {}, allowDecrypt: false });
   assert.equal(out.account, 'a2');
   assert.equal(S.isSpentToday('a1'), true);
 });
 
 await check('كل الحسابات خلصت → all-exhausted', async () => {
-  S._reset();
+  S._reset(); ST._reset();
   const all = { 'Bearer t1': 'credits', 'Bearer t2': 'auth', 'Bearer t3': 'credits' };
   await assert.rejects(
     () => S.generateSuno({ prompt: 'x' }, { env, fetchImpl: makeFetch(all), now: () => Date.now(), log: () => {} }),
@@ -87,6 +91,7 @@ await check('كل الحسابات خلصت → all-exhausted', async () => {
 });
 
 await check('مفيش حسابات → not-configured', async () => {
+  ST._reset();
   await assert.rejects(() => S.generateSuno({ prompt: 'x' }, { env: {}, fetchImpl: makeFetch({}), log: () => {} }), (e) => e.code === 'not-configured');
 });
 
@@ -104,7 +109,7 @@ await check('حد .سونو: ٣ في اليوم والرابع مرفوض', () =
 });
 
 await check('التوليد والتوصيل منفصلين: generateClip مش بينزّل صوت', async () => {
-  S._reset();
+  S._reset(); ST._reset();
   const urls = [];
   const fetchImpl = async (url, opts = {}) => {
     urls.push(url);
@@ -166,6 +171,49 @@ await check('deliverClip بيستخدم فك التشفير ويرجّع via=dec
   const out = await S.deliverClip({ id: 'c1' }, { env, fetchImpl: async () => { throw new Error('no net'); }, downloader });
   assert.equal(out.via, 'decrypt');
   assert.equal(out.buf.length, 2500);
+});
+
+
+/* ===== المخزون والـendpoint الإداري ===== */
+await check('upsertAccount بيضيف ويحدّث على الإيميل', async () => {
+  ST._reset();
+  const a = ST.upsertAccount({ email: 'x@y.com', session: 'tok1', device_id: 'd1' });
+  assert.equal(a.ok, true);
+  const b = ST.upsertAccount({ email: 'x@y.com', session: 'tok2' });
+  assert.equal(b.ok, true);
+  const pool = ST.listAccounts({});
+  assert.equal(pool.length, 1);
+  assert.equal(pool[0].token, 'tok2');
+  assert.equal(pool[0].deviceId, 'd1', 'الجهاز القديم ضاع');
+});
+
+await check('من غير email أو session → مرفوض', () => {
+  ST._reset();
+  assert.equal(ST.upsertAccount({ email: 'a@b.c' }).ok, false);
+  assert.equal(ST.upsertAccount({ session: 't' }).ok, false);
+});
+
+await check('الـendpoint: سر غلط أو مش متظبط → 404', async () => {
+  const mk = (headers, body) => ({ method: 'POST', headers, on: (ev, fn) => { if (ev === 'data') fn(Buffer.from(body)); if (ev === 'end') fn(); } });
+  const res = () => ({ code: 0, body: '', writeHead(c) { this.code = c; }, end(b) { this.body = String(b || ''); } });
+  const r1 = res(); await AD.sunoAdminRoute(mk({ 'x-suno-key': 'nope' }, '{}'), r1); assert.equal(r1.code, 404);
+  process.env.SUNO_ADMIN_KEY = '';
+  const r2 = res(); await AD.sunoAdminRoute(mk({}, '{}'), r2); assert.equal(r2.code, 404);
+});
+
+await check('الـendpoint: سر صح → الحساب بيتضاف', async () => {
+  ST._reset();
+  process.env.SUNO_ADMIN_KEY = 'k'.repeat(64);
+  const body = JSON.stringify({ email: 'z@z.com', session: 'sess-1', device_id: 'dev-9' });
+  const req = { method: 'POST', headers: { 'x-suno-key': 'k'.repeat(64) }, on: (ev, fn) => { if (ev === 'data') fn(Buffer.from(body)); if (ev === 'end') fn(); } };
+  const r = { code: 0, body: '', writeHead(c) { this.code = c; }, end(b) { this.body = String(b || ''); } };
+  await AD.sunoAdminRoute(req, r);
+  assert.equal(r.code, 200);
+  assert.ok(/ok/.test(r.body));
+  const pool = ST.listAccounts({});
+  assert.equal(pool.length, 1);
+  assert.equal(pool[0].email, 'z@z.com');
+  delete process.env.SUNO_ADMIN_KEY;
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);
