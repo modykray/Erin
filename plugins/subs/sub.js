@@ -16,9 +16,11 @@ if (subBots.list().length >= 30) {
      الشرط معلن بصراحة من غير أي بوابة وهمية: الجروب نفسه معرّف على القناة. */
   /* جروب التنصيب بيتحل من رابط الدعوة وقت التشغيل، فلو الجروب اتغيّر مفيش إعداد بيتعدل */
   const chat = String(m.chat || m.key?.remoteJid || '');
-  let inInstall = true;
+  let inInstall = false;
   try { inInstall = await isInstallChat(conn, chat, (...a) => console.log(...a)); } catch {}
-  if (!inInstall && !m.isOwner) {
+  /* مفيش أي استثناء: التنصيب في جروب التنصيب بس، ولا في الخاص ولا للمالك */
+  if (!inInstall) {
+    console.log('[ERIN-INSTALL] deny', JSON.stringify({ dm: !String(chat).endsWith('@g.us') }));
     return m.reply(`*التنصيب في جروب التنصيب بس*\n> ${installLink() || CHANNEL_LINK()}`);
   }
   /* تنصيب واحد في نفس الوقت */

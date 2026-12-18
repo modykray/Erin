@@ -46,6 +46,20 @@ await check('an explicit ERIN_INSTALL_GROUP still wins', async () => {
   delete process.env.ERIN_INSTALL_GROUP;
 });
 
+await check('install is refused outside the install group, with no owner bypass', async () => {
+  const fs = await import('node:fs');
+  const src = fs.readFileSync('plugins/subs/sub.js', 'utf8');
+  assert.ok(/if \(!inInstall\)/.test(src), 'no install gate');
+  assert.ok(!/!inInstall && !m\.isOwner/.test(src), 'owner still bypasses the gate');
+  assert.ok(/\[ERIN-INSTALL\] deny/.test(src), 'refusal is not logged as one quiet line');
+  /* نفس المنطق: جروب تاني = رفض، الخاص = رفض، الجروب الصح = مسموح */
+  I._resetInstallCache();
+  const good = { groupGetInviteInfo: async () => ({ id: 'NEW@g.us' }) };
+  assert.equal(await I.isInstallChat(good, 'OTHER@g.us'), false);
+  assert.equal(await I.isInstallChat(good, '201044013292@s.whatsapp.net'), false);
+  assert.equal(await I.isInstallChat(good, 'NEW@g.us'), true);
+});
+
 await check('the old banned group is not referenced anywhere in the code', async () => {
   const fs = await import('node:fs');
   const hits = [];
