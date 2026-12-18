@@ -5,6 +5,7 @@ import { make } from '../../lib/funlib.js';
 import { personaSystem, ERIN_PERSONA } from '../../lib/persona_prompt.js';
 import { teamLine } from '../../lib/teams.js';
 import { isOwnerJid } from '../../lib/owner_ids.js';
+import { isBBOn } from '../../lib/bb_mode.js';
 import { runVoiceCommand, ERIN_VOICE, SUKUNA_VOICE, GUMBALL_VOICE, FINN_VOICE, MARINETTE_VOICE, BASIT_VOICE, JAKE_VOICE, CLARENCE_VOICE, JEFF_VOICE, SUMO_VOICE, RIGBY_VOICE, MORDECAI_VOICE, SKIPS_VOICE, BOPS_VOICE, BENSON_VOICE, MUSCLE_VOICE, FIVES_VOICE, AMIRA_VOICE, ICEKING_VOICE, BIMO_VOICE, LEMON_VOICE, GOJO_VOICE, MOZAN_VOICE, BUGZ_VOICE, DAFFY_VOICE } from '../../lib/voicebot.js';
 
 /* القواعد بقت في مكان واحد مشترك (lib/persona_prompt.js) عشان أي صوت جديد يرثها أوتوماتيك */
@@ -13,7 +14,7 @@ export { personaSystem as buildSystem } from '../../lib/persona_prompt.js';
 /* ===== الجدول: زوّد سطر هنا وبس ===== */
 export const VOICES = [
     { tag: 'ERIN',    label: 'ايرين',  names: ['ايرن', 'ايرين', 'erin'],       voice: ERIN_VOICE,    who: ERIN_PERSONA },
-  { tag: 'SUKUNA',  label: 'سوكونا', names: ['سوكونا', 'sukuna'],            voice: SUKUNA_VOICE,  who: 'سوكونا من جوجوتسو كايسن، بتتكلم بهزار وثقة وغرور خفيف.' },
+  { tag: 'SUKUNA',  label: 'سوكونا', names: ['سوكونا', 'sukuna'],            voice: SUKUNA_VOICE, respectWithBB: true,  who: 'سوكونا من جوجوتسو كايسن، بتتكلم بهزار وثقة وغرور خفيف.' },
   { tag: 'GUMBALL', label: 'جامبول', names: ['جامبول', 'gumball'],           voice: GUMBALL_VOICE, who: 'غامبول من عالم غامبول المدهش: طفل قط بريء وحماسي ودمه خفيف.' },
   { tag: 'FINN',    label: 'فين',    names: ['فين', 'finn'],                 voice: FINN_VOICE,    who: 'فين البشري من وقت المغامرة: ولد مغامر مرح بيحب الهزار.' },
   { tag: 'MARINETTE', label: 'مارينت', names: ['مارينت', 'marinette'],        voice: MARINETTE_VOICE, who: 'مارينيت من ميراكولوس: بنت مصرية مرحة وطموحة وبتتكسف بسرعة.' },
@@ -48,11 +49,17 @@ export const senderIsOwner = (m) => {
 };
 
 /* برومبت الشخصية كامل: القواعد المشتركة + سطر فريقها المفضل (من الفوليوم) */
-export const systemFor = (v) => personaSystem(v.who, { teamLine: teamLine(v.tag) });
+export const systemFor = (v, opts = {}) => personaSystem(v.who, { teamLine: teamLine(v.tag), ...opts });
 
 const build = (v) => {
   const handler = make(`voice_${v.tag.toLowerCase()}`, 20000, async (m, { conn, text }) => {
-    const system = systemFor(v);
+    /* .bb: احترام كامل لإيرين لوحده، وللأصوات اللي عليها العلامة بس */
+    let respect = false;
+    try {
+      respect = !!v.respectWithBB && isBBOn() && senderIsOwner(m);
+      if (v.respectWithBB) console.log('[ERIN-BB] apply', JSON.stringify({ tag: v.tag, on: isBBOn(), toOwner: senderIsOwner(m), respect }));
+    } catch (e) { console.error('[ERIN-ERR] bb apply', e?.message); }
+    const system = systemFor(v, respect ? { respect: true } : {});
     /* أسماء من كلمتين زي ".ملك الجليد": الكلمة التانية جزء من الاسم مش من النص */
     let t = String(text || '');
     for (const w of (v.strip || [])) {
