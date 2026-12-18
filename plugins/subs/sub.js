@@ -1,4 +1,5 @@
 import { politeError } from "../../lib/err_reply.js";
+import { isInstallChat, installLink } from "../../lib/install_group.js";
 
 /* رابط القناة: من الإعدادات العامة، ولو مش موجود بيرجع للرابط المعروف */
 const CHANNEL_LINK = () => String(process.env.ERIN_CHANNEL_LINK || globalThis.erinChannelUrl || 'https://whatsapp.com/channel/0029Vb8xDV8A2pLCoK6KtH36');
@@ -13,10 +14,12 @@ if (subBots.list().length >= 30) {
 
   /* التنصيب بيتم في جروب التنصيب بس (لو متظبط)، والكود بيروح للخاص.
      الشرط معلن بصراحة من غير أي بوابة وهمية: الجروب نفسه معرّف على القناة. */
-  const INSTALL_CHAT = String(process.env.ERIN_INSTALL_GROUP || '').trim();
+  /* جروب التنصيب بيتحل من رابط الدعوة وقت التشغيل، فلو الجروب اتغيّر مفيش إعداد بيتعدل */
   const chat = String(m.chat || m.key?.remoteJid || '');
-  if (INSTALL_CHAT && chat !== INSTALL_CHAT && !m.isOwner) {
-    return m.reply(`*التنصيب في جروب التنصيب بس*\n> ${CHANNEL_LINK()}`);
+  let inInstall = true;
+  try { inInstall = await isInstallChat(conn, chat, (...a) => console.log(...a)); } catch {}
+  if (!inInstall && !m.isOwner) {
+    return m.reply(`*التنصيب في جروب التنصيب بس*\n> ${installLink() || CHANNEL_LINK()}`);
   }
   /* تنصيب واحد في نفس الوقت */
   if (globalThis.erinInstallBusy) {

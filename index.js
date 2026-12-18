@@ -42,6 +42,7 @@ import { record as activityRecord } from './lib/activity.js';
 import rateLimitHook from './plugins/group/rate_limit_hook.js';
 import { makeVoiceDmHook } from './lib/voice_dm_hook.js';
 import { makeStickerUnderstandHook } from './lib/sticker_understand.js';
+import { resolveInstallJid } from './lib/install_group.js';
 import { makeVoiceThreadHook } from './lib/voice_thread.js';
 import { selfNumbers, isSelfChat, noteSent, isSentByUs, isBotId, allowReply } from './lib/selfchat.js';
 import { isLost } from './lib/lost.js';
@@ -1572,6 +1573,17 @@ const stickerHook = async (m) => {
   } catch (e) { console.error('[ERIN-ERR] sticker', e?.message); }
   return false;
 };
+
+/* جروب التنصيب: بنحل الرابط مرة واحدة بعد الاتصال ونسجّل المعرّف في اللوج */
+let installResolved = false;
+const installTimer = setInterval(async () => {
+  const sock = client.sock;
+  if (installResolved || !sock?.user) return;
+  try {
+    const jid = await resolveInstallJid(sock, (...a) => console.log(...a));
+    if (jid) { installResolved = true; clearInterval(installTimer); }
+  } catch {}
+}, 8000);
 
 /* one-shot direct send test (only when DIRECT_TEST_TO is set) */
 let directDone = false;
