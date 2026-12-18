@@ -1021,18 +1021,40 @@ try {
     prefix: '/groups',
     handler: async (req, res) => {
       const out = { count: 0, groups: [] };
-      try {
-        const sock = client.sock;
+      const groupsOf = async (sock) => {
         const me = (sock?.user?.id || '').split(':')[0].split('@')[0];
         const meLid = (sock?.user?.lid || '').split(':')[0].split('@')[0];
         const all = await sock.groupFetchAllParticipating();
-        out.botUser = sock?.user?.id || null;
-        out.count = Object.keys(all || {}).length;
-        out.groups = Object.values(all || {}).map((g) => {
+        return Object.values(all || {}).map((g) => {
           const ps = g.participants || [];
           const mine = ps.find((p) => [p.id, p.phoneNumber, p.lid].filter(Boolean).some((x) => String(x).split(':')[0].split('@')[0] === me || String(x).split(':')[0].split('@')[0] === meLid));
           return { id: g.id, subject: g.subject || '', size: ps.length, botAdmin: /admin/.test(String(mine?.admin || '')), announce: !!g.announce, restrict: !!g.restrict };
         });
+      };
+      try {
+        const want = new URL(req.url, 'http://x').searchParams.get('sub');
+        if (want) {
+          /* قراءة من سوكت بوت فرعي (لما الجلسة الأساسية مش مفتوحة) */
+          const ids = want === 'all' ? (global.subBots?.list?.() || []).map((b) => b.id) : [want];
+          const per = [];
+          for (const id of ids) {
+            const sock = global.subBots?.get?.(id)?.sock;
+            if (!sock?.user) { per.push({ sub: String(id).slice(0, 12), error: 'not-connected' }); continue; }
+            try {
+              const gs = await groupsOf(sock);
+              per.push({ sub: String(id).slice(0, 12), phone: String(sock.user.id || '').split(':')[0].split('@')[0], count: gs.length, groups: gs });
+            } catch (e) { per.push({ sub: String(id).slice(0, 12), error: String(e?.message || e).slice(0, 80) }); }
+          }
+          out.subs = per;
+          out.groups = per.flatMap((p) => (p.groups || []).map((g) => ({ ...g, via: p.sub, phone: p.phone })));
+          out.count = out.groups.length;
+        } else {
+          const sock = client.sock;
+          if (!sock) throw new Error('main socket not connected');
+          out.botUser = sock?.user?.id || null;
+          out.groups = await groupsOf(sock);
+          out.count = out.groups.length;
+        }
         out.dbGroups = Object.keys((global.db && global.db.groups) || {});
       } catch (e) { out.error = e?.message; }
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
