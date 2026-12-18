@@ -1638,6 +1638,15 @@ if (sessionRegistered() || process.env.ERIN_ALLOW_PAIR === '1') {
   if (process.env.ERIN_ALLOW_PAIR === '1' && !sessionRegistered()) console.log('[ERIN-BOOT] pair mode: opening a socket to request a pairing code');
 } else {
   console.log('[ERIN-BOOT] no registered session — connection NOT opened (pair from GitHub, /session-import will connect)');
+  /* من غير جلسة، الأوامر ما بتتحمّلش، والبوتات الفرعية بتشارك نفس السجل فبتقعد
+     تستقبل وما تردّش. بنحمّلها هنا عشان البوتات الفرعية تشتغل لوحدها. */
+  setTimeout(async () => {
+    try {
+      if ((client.getAllCommands?.() || []).length) return;
+      await client.commandSystem.loadDirectory('./plugins');
+      console.log('[ERIN-BOOT] commands loaded without a session', (client.getAllCommands?.() || []).length);
+    } catch (e) { console.error('[ERIN-ERR] cmdload', String(e?.message || e).slice(0, 120)); }
+  }, 6000);
 }
 
 /* LID -> phone-number JID for replies, plus send logging */
