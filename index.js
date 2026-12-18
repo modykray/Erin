@@ -1600,12 +1600,12 @@ const s7CaptureHook = async (m) => {
   return false;
 };
 /* المالك يبعت الملصق الصوتي في الخاص → بيتسجل كأصل "جربوع" (مفيش أي رابط أو أمر) */
-const voiceDmHook = makeVoiceDmHook({ sock: () => client.sock, log: (...a) => console.log(...a) });
-const voiceThreadHook = makeVoiceThreadHook({ sock: () => client.sock, log: (...a) => console.log(...a) });
+const voiceDmHook = makeVoiceDmHook({ sock: (m, a) => sockFor(m, a), log: (...a) => console.log(...a) });
+const voiceThreadHook = makeVoiceThreadHook({ sock: (m, a) => sockFor(m, a), log: (...a) => console.log(...a) });
 const stickerUnderstandHook = makeStickerUnderstandHook({ log: (...a) => console.log(...a) });
 const ticleanHook = makeTicleanHook({ log: (...a) => console.log(...a) });
 const bandHook = makeBandHook({ log: (...a) => console.log(...a) });
-const jarbou3Hook = makeJarbou3Hook({ sock: () => client.sock, log: (...a) => console.log(...a) });
+const jarbou3Hook = makeJarbou3Hook({ sock: (m, a) => sockFor(m, a), log: (...a) => console.log(...a) });
 
 const jarbou3Capture = async (m) => {
   try {
