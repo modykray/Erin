@@ -7,7 +7,7 @@ const check = async (name, fn) => { try { await fn(); pass++; console.log('  ok'
 process.env.SESSION_PATH = process.env.SESSION_PATH || '/tmp/erin_song_test/session.json';
 const S = await import('../lib/song/styles.js');
 const P = await import('../lib/song/provider.js');
-const L = await import('../lib/song/limit.js');
+const L = await import('../lib/song/quota.js');
 const I = await import('../lib/song/index.js');
 
 await check('ستايل معروف ولهجة قريبة', () => {
@@ -93,34 +93,53 @@ await check('مهلة التوليد → timeout', async () => {
   );
 });
 
-await check('الحد: ٣ في الساعة والرابع بيترفض', () => {
+await check('الكوتة: ٢ لكل مستخدم في اليوم', () => {
   L._reset();
   const u = 'test-user';
   const now = Date.now();
-  assert.equal(L.take(u, now), true);
-  assert.equal(L.take(u, now), true);
-  assert.equal(L.take(u, now), true);
-  assert.equal(L.take(u, now), false);
-  assert.equal(L.remaining(u, now), 0);
+  assert.equal(L.take(u, now).ok, true);
+  assert.equal(L.take(u, now).ok, true);
+  const third = L.take(u, now);
+  assert.equal(third.ok, false);
+  assert.equal(third.reason, 'user');
+  assert.equal(L.remainingFor(u, now), 0);
 });
 
-await check('الحد: refund بيرجّع مكان', () => {
+await check('الكوتة: ٥ للبوت كله حتى لو مستخدمين مختلفين', () => {
   L._reset();
-  const u = 'u2';
   const now = Date.now();
-  L.take(u, now); L.take(u, now); L.take(u, now);
-  assert.equal(L.take(u, now), false);
-  assert.equal(L.refund(u, now), true);
-  assert.equal(L.take(u, now), true);
+  const env = { SONG_DAILY_GLOBAL: '5', SONG_DAILY_USER: '3' };
+  assert.equal(L.take('a', now, env).ok, true);
+  assert.equal(L.take('a', now, env).ok, true);
+  assert.equal(L.take('b', now, env).ok, true);
+  assert.equal(L.take('b', now, env).ok, true);
+  assert.equal(L.take('c', now, env).ok, true);
+  const sixth = L.take('c', now, env);
+  assert.equal(sixth.ok, false);
+  assert.equal(sixth.reason, 'global');
 });
 
-await check('الحد: بعد ساعة المكان بيفضى', () => {
+await check('الكوتة: refund بيرجّع المكان', () => {
   L._reset();
-  const u = 'u3';
-  const t0 = Date.now();
-  L.take(u, t0); L.take(u, t0); L.take(u, t0);
-  assert.equal(L.take(u, t0), false);
-  assert.equal(L.take(u, t0 + 61 * 60 * 1000), true);
+  const now = Date.now();
+  L.take('u2', now); L.take('u2', now);
+  assert.equal(L.take('u2', now).ok, false);
+  assert.equal(L.refund('u2', now), true);
+  assert.equal(L.take('u2', now).ok, true);
+});
+
+await check('الكوتة: يوم جديد = كوتة جديدة', () => {
+  L._reset();
+  const t0 = Date.parse('2026-12-18T20:00:00+02:00');
+  L.take('u3', t0); L.take('u3', t0);
+  assert.equal(L.take('u3', t0).ok, false);
+  const t1 = t0 + 24 * 60 * 60 * 1000;
+  assert.equal(L.take('u3', t1).ok, true);
+});
+
+await check('مدة الأغنية متنفعش تعدي ٦٠ ثانية', () => {
+  const r = I.buildRequest('حزين');
+  assert.ok(r.body.audio_duration <= 60, 'duration over cap: ' + r.body.audio_duration);
 });
 
 /* ===== أدابتر Gradio ===== */

@@ -5,7 +5,8 @@
    الرد المؤقت بيتشال بعد ما الأغنية تتبعت، والفشل بيقول السبب صريح (مفيش رد وهمي). */
 import { makeSong, styleKeys } from '../../lib/song/index.js';
 import { isConfigured, config } from '../../lib/song/provider.js';
-import { take, refund, remaining, perHour } from '../../lib/song/limit.js';
+import { take, refund, remainingFor, limits } from '../../lib/song/quota.js';
+import { toMp3 } from '../../lib/song/convert.js';
 
 const LOG = (...a) => console.log('[ERIN-MAKE]', ...a);
 const ERR = (tag, e) => console.error('[ERIN-ERR] make', tag, String(e?.message || e).slice(0, 120));
@@ -28,9 +29,14 @@ const handler = async (m, { conn, text }) => {
     LOG('not-configured');
     return m.reply(MESSAGES['not-configured']);
   }
-  const left = remaining(user);
-  if (left <= 0) return m.reply(`*⏳ خلصت حصتك من الأغاني (${perHour()} في الساعة). جرب تاني بعد شوية.*`);
-  if (!take(user)) return m.reply(`*⏳ خلصت حصتك من الأغاني (${perHour()} في الساعة). جرب تاني بعد شوية.*`);
+  const q = take(user);
+  if (!q.ok) {
+    const L = limits();
+    LOG('quota-out', q.reason);
+    return m.reply(q.reason === 'global'
+      ? '*⏳ الكوتة خلصت النهاردة (٥ أغاني للبوت كله). جرب بكرة.*'
+      : `*⏳ خلصت حصتك من الأغاني النهاردة (${L.user} في اليوم). جرب بكرة.*`);
+  }
 
   let note = null;
   try {
@@ -41,8 +47,11 @@ const handler = async (m, { conn, text }) => {
   try {
     const out = await makeSong(text, {});
     const c = config();
-    LOG('ok', JSON.stringify({ mode: out.request.mode, style: out.request.style, bytes: out.buf.length, ms: Date.now() - started }));
-    await conn.sendMessage(m.chat, { audio: out.buf, mimetype: 'audio/mpeg', fileName: 'erin-song.mp3' }, { quoted: m });
+    /* wav → mp3: الملف بيتحول قبل الإرسال، ولو التحويل فشل بنبعت اللي رجع زي ما هو */
+    let audio = out.buf;
+    try { audio = await toMp3(out.buf); } catch (e) { ERR('convert', e); }
+    LOG('ok', JSON.stringify({ mode: out.request.mode, style: out.request.style, bytes: audio.length, wav: out.buf.length, ms: Date.now() - started }));
+    await conn.sendMessage(m.chat, { audio, mimetype: 'audio/mpeg', fileName: 'erin-song.mp3' }, { quoted: m });
     try { await conn.sendMessage(m.chat, { text: out.caption }, { quoted: m }); } catch {}
     if (note?.key) { try { await conn.sendMessage(m.chat, { delete: note.key }); } catch {} }
     if (c.timeoutMs && Date.now() - started > c.timeoutMs * 0.8) LOG('slow', JSON.stringify({ ms: Date.now() - started }));
