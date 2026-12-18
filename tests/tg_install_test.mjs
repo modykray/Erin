@@ -106,7 +106,7 @@ await check('التدفق: رقم → كارت الكود → ready → رسال
   const api = fakeApi();
   const sub = fakeSubs();
   const store = freshStore();
-  const ins = createInstaller({ api, subBots: sub, store, cfg: { cooldownSec: 0, pairCardFallbackMs: 40, pairTimeoutMs: 500 } });
+  const ins = createInstaller({ api, subBots: sub, store, cfg: { cooldownSec: 0, pairWaitMs: 40, pairTimeoutMs: 500 } });
 
   const p = ins.handleMessage(msg('201554302724'));
   await sleep(10);
@@ -135,7 +135,7 @@ await check('رقم متسطب بس الجلسة مقفولة: بيتشال وي
   const api = fakeApi();
   const sub = fakeSubs({ existing: { id: 'x', connected: false } });
   const store = freshStore();
-  const ins = createInstaller({ api, subBots: sub, store, cfg: { cooldownSec: 0, pairCardFallbackMs: 40, pairTimeoutMs: 300 } });
+  const ins = createInstaller({ api, subBots: sub, store, cfg: { cooldownSec: 0, pairWaitMs: 40, pairTimeoutMs: 300 } });
   const p = ins.handleMessage(msg('201554302724'));
   await sleep(10);
   assert.deepEqual(sub.removed, ['201554302724'], 'القديم ما اتشالش');
@@ -252,13 +252,35 @@ await check('مسار تليجرام مالوش علاقة بقاعدة جروب
   assert.ok(!/isInstallChat\s*\(/.test(src), 'لسه بينادي isInstallChat');
 });
 
-/* ---------- ١٠) البوت الأساسي مش متصل ---------- */
-await check('لو البوت الأساسي مش متصل، التنصيب بيقولها صريحة', async () => {
+/* ---------- ١٠) الجلسة الأساسية مقفولة ---------- */
+await check('الجلسة الأساسية مقفولة: بنحاول برضه (البوت الفرعي بيفتح سوكت لوحده)', async () => {
   const api = fakeApi();
+  const sub = fakeSubs();
   const store = freshStore();
-  const ins = createInstaller({ api, subBots: fakeSubs(), store, cfg: { cooldownSec: 0 }, isMainOnline: () => false });
-  await ins.handleMessage(msg('201554302724'));
-  assert.ok(api.sent[0].text.includes('مش متصل'));
+  const ins = createInstaller({ api, subBots: sub, store, cfg: { cooldownSec: 0, pairWaitMs: 60 }, isMainOnline: () => false });
+  const p = ins.handleMessage(msg('201554302724'));
+  await sleep(10);
+  assert.ok(api.sent[0].text.includes('CODE2724'), 'مفيش محاولة اقتران');
+  sub.emit('ready', 'uid-201554302724');
+  await p;
+  assert.equal(store.byPhone('201554302724').install.state, 'connected');
+});
+
+/* ---------- ١١) مفيش كود من واتساب ---------- */
+await check('مفيش كود من واتساب: مفيش كارت كود خالص، ورسالة بسبب واضح', async () => {
+  const api = fakeApi();
+  const sub = new EventEmitter();
+  sub.add = async (phone) => { const uid = 'uid-' + phone; setTimeout(() => sub.emit('error', uid, new Error('connection closed')), 2); return uid; };
+  sub.getByPhone = () => null;
+  sub.get = () => undefined;
+  const store = freshStore();
+  const ins = createInstaller({ api, subBots: sub, store, cfg: { cooldownSec: 0, pairWaitMs: 60, pairTimeoutMs: 400 } });
+  const p = ins.handleMessage(msg('201554302724'));
+  await sleep(80);
+  const txt = api.sent.map((x) => x.text).join('\n');
+  assert.ok(!/copy_text/.test(JSON.stringify(api.sent.map((x) => x.extra))), 'اتبعت كارت كود من غير ما واتساب يطلّعه');
+  assert.ok(txt.includes('ماكتملش'), 'مفيش رسالة فشل: ' + txt.slice(0, 120));
+  await p;
 });
 
 for (const f of fails) console.log('FAIL', f);
