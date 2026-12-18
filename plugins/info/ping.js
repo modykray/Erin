@@ -8,7 +8,10 @@ const withTimeout = (p, ms) => Promise.race([
   new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms)),
 ]);
 
-const HERO = process.env.ERIN_PING_IMAGE || 'https://i.pinimg.com/originals/e2/21/20/e221203f319df949ee65585a657501a2.jpg';
+import { publicBase } from '../../lib/web.js';
+
+/* صورة إيرين بتاعتنا من مجلد assets (بتتقدّم من /media) — مفيش لينك خارجي يموت */
+const HERO = () => String(process.env.ERIN_PING_IMAGE || `${publicBase()}/media/erin-bot.jpg`);
 const CHANNEL = () => String(process.env.ERIN_CHANNEL_LINK || globalThis.erinChannelUrl || 'https://whatsapp.com/channel/0029Vb8xDV8A2pLCoK6KtH36');
 
 const ar = (n, one, two, few, many) => {
@@ -110,7 +113,7 @@ ${clock ? `🕒 *${clock}* (القاهرة)\n` : ''}
   /* نفس شكل الكارت المجرّب في باقي البوت: imageUrl + bodyText + footerText + أزرار
      (caption/media كان بيتشال والبادي بيضيع، واللايبراري كانت بتحط زر نسخ بلينك السيرفر) */
   const payload = {
-    imageUrl: HERO,
+    imageUrl: HERO(),
     bodyText: text,
     footerText: '𝐄𝐑𝐈𝐍 𝐁𝐎𝐓 🐦',
     buttons: [
