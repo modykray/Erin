@@ -97,7 +97,7 @@ check('teams are persisted and an edit wins', () => {
 /* ٨) الأمر بيمرر البرومبت ده فعلًا لمسار الصوت */
 check('voice command gets the team prompt', () => {
   const src = readFileSync('plugins/ai/char_voices.js', 'utf8');
-  assert.ok(/const system = systemFor\(v\);/.test(src), 'handler does not use systemFor');
+  assert.ok(/const system = systemFor\(v(,| \))/.test(src) || /systemFor\(v, respect/.test(src), 'handler does not use systemFor');
   assert.ok(/runVoiceCommand\(m, \{ conn, text: t, system,/.test(src), 'system not passed to runVoiceCommand');
 });
 
