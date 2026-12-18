@@ -1770,12 +1770,16 @@ const wrapTimer = setInterval(() => {
          وهو اللي بيولّع rate-overlimit من واتساب ويخلي البوت يبان ميت. */
   try {
     const SEND_GAP_MS = Math.max(1000, Number(process.env.ERIN_SEND_GAP_MS || 2500));
+    /* المسافة دي كانت عامة على كل الشاتس: رد على جروب A كان بيستنى مسافة جروب B.
+       بقت لكل شات، وفاضل حد أدنى صغير عام (٦٠٠ مللي) يمنع الرشقات. */
+    const SEND_GLOBAL_GAP_MS = Math.max(0, Number(process.env.ERIN_SEND_GLOBAL_GAP_MS ?? 600));
     /* كان 60 ثانية: أي رد على رسالة أقدم من دقيقة يتلغي. مع سوكت بيقفل ويفتح، الرسايل بتوصل
        متأخرة دقايق فالردود كلها كانت بتتلغي (مثال حقيقي: رد .تنصيب اتلغي وعمر الرسالة 306 ثانية).
        15 دقيقة بتسمح بالردود المتأخرة وتمنع دفعة الـbacklog الكبيرة (ساعات) في نفس الوقت. */
     const STALE_S = Math.max(10, Number(process.env.ERIN_STALE_S || 900));
     const rawSend = sock.sendMessage.bind(sock);
     const sendState = { nextAt: 0, skipped: 0, sent: 0 };
+    const chatNextAt = new Map();
     let sendChain = Promise.resolve();
     sock.sendMessage = (jid, content, opts) => {
       const job = sendChain.then(async () => {
@@ -1787,9 +1791,14 @@ const wrapTimer = setInterval(() => {
             return null;
           }
         } catch {}
-        const wait = Math.max(0, sendState.nextAt - Date.now());
+        const now0 = Date.now();
+        const waitGlobal = Math.max(0, sendState.nextAt - now0);
+        const waitChat = Math.max(0, (chatNextAt.get(jid) || 0) - now0);
+        const wait = Math.max(waitGlobal, waitChat);
         if (wait) await new Promise((r) => setTimeout(r, wait));
-        sendState.nextAt = Date.now() + SEND_GAP_MS;
+        sendState.nextAt = Date.now() + SEND_GLOBAL_GAP_MS;
+        chatNextAt.set(jid, Date.now() + SEND_GAP_MS);
+        if (chatNextAt.size > 200) { for (const [k, v] of chatNextAt) { if (v < Date.now()) chatNextAt.delete(k); } }
         const out = await rawSend(jid, content, opts);
         sendState.sent++;
         try { noteSent(out?.key?.id); } catch {}
@@ -1798,7 +1807,7 @@ const wrapTimer = setInterval(() => {
       sendChain = job.then(() => {}, () => {});
       return job;
     };
-    console.log('[ERIN-SEND] queue on gap=' + SEND_GAP_MS + 'ms stale=' + STALE_S + 's');
+    console.log('[ERIN-SEND] queue on gap=' + SEND_GAP_MS + 'ms/chat global=' + SEND_GLOBAL_GAP_MS + 'ms stale=' + STALE_S + 's');
   } catch (e) { console.error('[ERIN-ERR] send queue wrap', e?.message); }
   try { sock.ev.on('connection.update', (u) => { noteConnection(u); if (u?.connection === 'open') markOpen(); if (u?.connection === 'close') noteCloseCode(u?.lastDisconnect?.error?.output?.statusCode); guardSession(u, client).catch(() => {}); }); } catch {}
   try {
