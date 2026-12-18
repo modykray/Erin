@@ -1,13 +1,16 @@
 import os from 'os';
 import { diag } from '../../lib/lastin.js';
 
-/* بينج: كارت واحد بيقول حالة الاتصال وسرعته وحالة السيرفر — كل فحص بمهلة عشان الأمر يرد دايمًا */
+/* بينج: كارت واحد بشكل فخم — صورة إيرن فوق، ONLINE + البنج بالمللي، شريط،
+   وقت التشغيل، الرام، والمطور — وأزرار SPEED (بينج تاني) والمطور والقناة. */
 const withTimeout = (p, ms) => Promise.race([
   p,
   new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms)),
 ]);
 
-/* صيغة عربية طبيعية: 3 ساعات و10 دقايق */
+const HERO = process.env.ERIN_PING_IMAGE || 'https://i.pinimg.com/originals/e2/21/20/e221203f319df949ee65585a657501a2.jpg';
+const CHANNEL = () => String(process.env.ERIN_CHANNEL_LINK || globalThis.erinChannelUrl || 'https://whatsapp.com/channel/0029Vb8xDV8A2pLCoK6KtH36');
+
 const ar = (n, one, two, few, many) => {
   if (n === 1) return one;
   if (n === 2) return two;
@@ -27,7 +30,20 @@ const fmtUp = (sec) => {
   if (!parts.length) parts.push(ar(ss, 'ثانية', 'ثانيتين', 'ثواني', 'ثانية'));
   return parts.join(' و');
 };
-
+/* نفس أرقام كارت المنافس بس بشكلنا: 39m 36s */
+const shortUp = (sec) => {
+  const s = Math.max(0, Math.floor(sec));
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = s % 60;
+  return `${d ? d + 'd ' : ''}${h ? h + 'h ' : ''}${m ? m + 'm ' : ''}${ss}s`;
+};
+const bar = (ms) => {
+  const n = ms === null ? 4 : Math.max(1, Math.min(10, Math.round(10 - Math.min(10, ms / 90))));
+  return '▰'.repeat(n) + '▱'.repeat(10 - n);
+};
+const level = (ms) => (ms === null ? 'غير معروف' : ms <= 120 ? 'أسطوري' : ms <= 300 ? 'محترف' : ms <= 700 ? 'عادي' : 'بطيء');
 const rate = (ms) => {
   if (ms === null) return 'مش متاح دلوقتي 🤷';
   if (ms <= 150) return 'سريع جدًا ⚡';
@@ -36,7 +52,6 @@ const rate = (ms) => {
   return 'بطيء 🐌';
 };
 
-/* زمن الذهاب والعودة لسيرفرات واتساب — نداء حقيقي، ومهلة قصيرة */
 const pingWhatsApp = async (conn, m) => {
   const num = String(m.sender || '').split('@')[0];
   try {
@@ -58,22 +73,45 @@ const handler = async (m, { conn }) => {
     clock = new Date().toLocaleTimeString('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit' });
   } catch {}
 
-  const card = `╭─┈─┈─┈─⟞🏓⟝─┈─┈─┈─╮
-┃   *بـيـنـج إيـرن* 🐦
-╰─┈─┈─┈─⟞🏓⟝─┈─┈─┈─╯
+  const text = `╭━━━━━━━━━━━━━━━╮
+   *𝐄𝐑𝐈𝐍 𝐒𝐘𝐒𝐓𝐄𝐌* 🐦
+╰━━━━━━━━━━━━━━━╯
+┃ ⌬ ─────────────────
+┃   ⚔️ *إيـرن يـيـغـر* ⚔️
+┃ ⌬ ─────────────────
 
-┃ 🔌 الاتصال: *${online ? 'متصل ✅' : 'متعثر ⚠️'}*
-┃ 📡 واتساب: *${ping === null ? '—' : ping + ' ms'}*
-┃ ⏱️ شغّال من: *${fmtUp(up)}*
+${online ? '🟢' : '🔴'} *${online ? 'ONLINE' : 'OFFLINE'}*   ⚡ *${ping === null ? '—' : ping + ' ms'}*
+
+🚀 ${bar(ping)}
+      *${level(ping)}*
+
+👤 *إيرين* — المالك والمطوّر
+⏱️ *${shortUp(up)}*  ·  🧠 *${mem.toFixed(0)} MB*
+⚙️ *${load.toFixed(2)}*  ·  📥 *${diag.inbound}* · 📤 *${diag.sends}*
+${clock ? `🕒 *${clock}* (القاهرة)\n` : ''}
+┃ ⚡ السرعة: *${rate(ping)}*
+┃ ⏳ شغّال من: *${fmtUp(up)}*
 ┃ 🧠 الذاكرة: *${mem.toFixed(0)} / ${totalMem.toFixed(0)} MB*
-┃ ⚙️ حِمل السيرفر: *${load.toFixed(2)}*
-┃ 📥 واردة: *${diag.inbound}* · 📤 صادرة: *${diag.sends}*
-${clock ? `┃ 🕒 الساعة: *${clock}*\n` : ''}
-╭─┈─┈─┈─⟞🐦⟝─┈─┈─┈─╮
-┃ الحالة: *${rate(ping)}*
-╰─┈─┈─┈─⟞🐦⟝─┈─┈─┈─╯`;
+╰━━━━━━━━━━━━━━━╯`;
 
-  await conn.sendMessage(m.chat, { text: card }, { quoted: m });
+  const payload = {
+    caption: text,
+    footer: '𝐄𝐑𝐈𝐍 𝐁𝐎𝐓',
+    media: HERO,
+    mediaType: 'image',
+    buttons: [
+      { name: 'quick_reply', params: { display_text: '⚡ SPEED', id: '.بينج' } },
+      { name: 'quick_reply', params: { display_text: '🔗 المطور والقناة', id: '.المطور' } },
+    ],
+    mentions: [m.sender],
+    interactiveConfig: { buttons_limits: 10, list_title: '𝐄𝐑𝐈𝐍', button_title: 'اختار', canonical_url: 'https://example.com' },
+  };
+  try {
+    await conn.sendButton(m.chat, payload, m);
+  } catch (e) {
+    console.log('[ERIN-PING] card-fallback', String(e?.message || e).slice(0, 60));
+    await conn.sendMessage(m.chat, { text: `${text}\n\n> ${CHANNEL()}` }, { quoted: m });
+  }
 };
 
 handler.command = ["بينج", "بنج", "ping"];
