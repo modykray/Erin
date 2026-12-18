@@ -43,6 +43,8 @@ const fakeSubs = ({ slow = 0, existing = null } = {}) => {
     return uid;
   };
   sub.getByPhone = () => existing;
+  sub.removed = [];
+  sub.removeByPhone = async (p) => { sub.removed.push(p); return true; };
   sub.get = () => undefined;
   return sub;
 };
@@ -122,11 +124,25 @@ await check('التدفق: رقم → كارت الكود → ready → رسال
 
 await check('منع نفس الرقم مرتين: الرقم المتسطب بيرفض من غير ما يبعت كارت', async () => {
   const api = fakeApi();
-  const sub = fakeSubs({ existing: { id: 'x' } });
+  const sub = fakeSubs({ existing: { id: 'x', connected: true } });
   const store = freshStore();
   const ins = createInstaller({ api, subBots: sub, store, cfg: { cooldownSec: 0 } });
   await ins.handleMessage(msg('201554302724'));
   assert.ok(api.sent.length === 1 && api.sent[0].text.includes('متسطب بالفعل'));
+});
+
+await check('رقم متسطب بس الجلسة مقفولة: بيتشال ويتعاد ربطه', async () => {
+  const api = fakeApi();
+  const sub = fakeSubs({ existing: { id: 'x', connected: false } });
+  const store = freshStore();
+  const ins = createInstaller({ api, subBots: sub, store, cfg: { cooldownSec: 0, pairCardFallbackMs: 40, pairTimeoutMs: 300 } });
+  const p = ins.handleMessage(msg('201554302724'));
+  await sleep(10);
+  assert.deepEqual(sub.removed, ['201554302724'], 'القديم ما اتشالش');
+  assert.ok(api.sent[0].text.includes('CODE2724'), 'كارت الكود ما اتبعتش');
+  sub.emit('ready', 'uid-201554302724');
+  await p;
+  assert.equal(store.byPhone('201554302724').install.state, 'connected');
 });
 
 await check('رقم مربوط بحساب تليجرام تاني بيرفض', async () => {
