@@ -73,7 +73,7 @@ const pingWhatsApp = async (conn, m) => {
   } catch { return null; }
 };
 
-const handler = async (m, { conn }) => {
+export const sendPingCard = async (m, { conn }) => {
   const ping = await pingWhatsApp(conn, m);
   const up = (Date.now() - (diag.bootAt || Date.now())) / 1000;
   const mem = process.memoryUsage().rss / 1024 / 1024;
@@ -126,6 +126,8 @@ ${clock ? `🕒 *${clock}* (القاهرة)\n` : ''}
     await conn.sendMessage(m.chat, { text: `${text}\n\n> ${CHANNEL()}` }, { quoted: m });
   }
 };
+
+const handler = async (m, ctx) => sendPingCard(m, ctx);
 
 handler.command = ["بينج", "بنج", "ping"];
 handler.category = "info";

@@ -54,6 +54,21 @@ await check('no other bot brand leaks into the card', () => {
   assert.ok(!/ZINKS/i.test(src), 'competitor brand in source');
 });
 
+await check('.test uses the same rich card', async () => {
+  const tmod = await import('../plugins/info/test.js');
+  const sent2 = [];
+  const c2 = {
+    onWhatsApp: async () => [{ exists: true }],
+    sendButton: async (chat, payload) => { sent2.push(payload); return {}; },
+    sendMessage: async () => ({}),
+  };
+  await tmod.default(m, { conn: c2 });
+  assert.equal(sent2.length, 1);
+  assert.equal(sent2[0].mediaType, 'image');
+  assert.deepEqual(sent2[0].buttons.map((b) => b.params.id), ['.بينج', '.المطور']);
+  assert.ok(/ONLINE|OFFLINE/.test(sent2[0].caption));
+});
+
 await check('if the button card fails, it still answers with text', async () => {
   const sent2 = [];
   const badConn = {
