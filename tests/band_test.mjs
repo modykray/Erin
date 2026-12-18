@@ -24,7 +24,26 @@ await check('nothing is banned by default, and the list survives a restart', asy
   assert.equal(B.isBanned('x@g.us'), false);
 });
 
+await check('everything is off while the flag is closed', async () => {
+  const src = fs.readFileSync('plugins/owner/band.js', 'utf8');
+  assert.ok(/ERIN_BAND_ENABLED === '1'/.test(src), 'command has no flag');
+  assert.ok(/أمر البند متوقف/.test(src), 'no stopped message');
+  const hookSrc = fs.readFileSync('lib/band_hook.js', 'utf8');
+  assert.ok(/ERIN_BAND_ENABLED !== '1'\) return false/.test(hookSrc), 'hook ignores the flag');
+  delete process.env.ERIN_BAND_ENABLED;
+  let leaves = 0;
+  B.ban('flagged@g.us', 'test');
+  H._resetLeaveTried();
+  const hook = H.makeBandHook({ log: () => {} });
+  const m = { chat: 'flagged@g.us', key: { remoteJid: 'flagged@g.us', id: 'MF' } };
+  m.client = async () => ({ groupLeave: async () => { leaves++; } });
+  assert.equal(await hook(m), false);
+  assert.equal(leaves, 0, 'left a group while the feature is off');
+  B.unban('flagged@g.us');
+});
+
 await check('the hook leaves a banned group once and ignores its messages', async () => {
+  process.env.ERIN_BAND_ENABLED = '1';
   B.ban('banned@g.us', 'test');
   H._resetLeaveTried();
   let leaves = 0;
@@ -37,6 +56,7 @@ await check('the hook leaves a banned group once and ignores its messages', asyn
   assert.equal(r2, true);
   assert.equal(leaves, 1, 'leave attempted more than once');
   B.unban('banned@g.us');
+  delete process.env.ERIN_BAND_ENABLED;
 });
 
 await check('a normal group is untouched', async () => {

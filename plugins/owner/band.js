@@ -18,7 +18,11 @@ const send = async (conn, m, payload) => {
   catch { return conn.sendMessage(m.chat, { text: payload.bodyText || payload.caption || '' }, { quoted: m }); }
 };
 
+/* مقفول بأمر إيرين لحد ما نعرف طريقة البند الصح: ERIN_BAND_ENABLED=1 هو اللي بيشغّله */
+export const bandEnabled = () => process.env.ERIN_BAND_ENABLED === '1';
+
 const handler = async (m, { conn, args }) => {
+  if (!bandEnabled()) return m.reply('*⏸️ أمر البند متوقف دلوقتي*');
   if (!isOwnerMsg(m)) return m.reply('*🔒 الأمر ده للمطور بس*');
 
   const a = normArg(args && args[0]);
