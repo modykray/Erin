@@ -1,3 +1,4 @@
+import { publicBase } from '../../lib/web.js';
 import { getUser } from '../../lib/member.js';
 
 const handler = async (m, { conn, command, text }) => {
@@ -21,7 +22,7 @@ const handler = async (m, { conn, command, text }) => {
         user.name = name;
         user.age = parseInt(age);
         
-        const profilePic = await conn.profilePictureUrl(m.sender, 'image').catch(() => 'https://i.pinimg.com/originals/11/26/97/11269786cdb625c60213212aa66273a9.png');
+        const profilePic = await conn.profilePictureUrl(m.sender, 'image').catch(() => `${publicBase()}/media/erin-bot.jpg`);
         
         const msg = `╭─┈─┈─┈─⟞📝⟝─┈─┈─┈─╮
 ┃ *✅ تـم الـتـسـجـيـل بـنـجـاح*
@@ -67,7 +68,7 @@ const handler = async (m, { conn, command, text }) => {
         delete user.name;
         delete user.age;
         
-        const profilePic = await conn.profilePictureUrl(m.sender, 'image').catch(() => 'https://i.pinimg.com/originals/11/26/97/11269786cdb625c60213212aa66273a9.png');
+        const profilePic = await conn.profilePictureUrl(m.sender, 'image').catch(() => `${publicBase()}/media/erin-bot.jpg`);
         
         const msg = `╭─┈─┈─┈─⟞🗑️⟝─┈─┈─┈─╮
 ┃ *✅ تـم حـذف الـتـسـجـيـل*

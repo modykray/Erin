@@ -1,3 +1,4 @@
+import { publicBase } from '../../lib/web.js';
 import { getUser, numOf, displayPhone, knownPn, findUserByAnyId } from '../../lib/member.js';
 import { rankFor, nextLevelXp, FIRST_RANK } from '../../lib/levels.js';
 
@@ -41,7 +42,7 @@ async function handler(m, { conn, bot }) {
         }
         if (profilePic) break;
     }
-    if (!profilePic) profilePic = 'https://i.pinimg.com/originals/11/26/97/11269786cdb625c60213212aa66273a9.png';
+    if (!profilePic) profilePic = `${publicBase()}/media/erin-bot.jpg`;
 
     const msg = `╭─┈─┈─┈─⟞⚔️⟝─┈─┈─┈─╮
 ┃ *🕊️ بـروفـايـل ${pushName} ⚔️*

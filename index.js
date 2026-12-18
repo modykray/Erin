@@ -124,9 +124,7 @@ config.info = {
     author: 'إيرن / مودي'
   },
   images: [
-    "https://i.pinimg.com/originals/11/26/97/11269786cdb625c60213212aa66273a9.png",
-    "https://i.pinimg.com/originals/e2/21/20/e221203f319df949ee65585a657501a2.jpg",
-    "https://i.pinimg.com/originals/bb/77/0f/bb770fad66a634a6b3bf93e9c00bf4e5.jpg"
+    "https://erin-ams-production.up.railway.app/media/erin-bot.jpg"
   ]
 };
 /* رابط القناة في مكان واحد: أي مكان بيحتاجه (زي التنصيب) بياخده من هنا */

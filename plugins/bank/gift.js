@@ -1,3 +1,4 @@
+import { publicBase } from '../../lib/web.js';
 const rewards = {
     daily: { xp: 100, cookies: 5, cooldown: 86400000, name: '☀️ يومي', icon: '🌅', border: '☀️' },
     weekly: { xp: 500, cookies: 25, cooldown: 604800000, name: '📆 اسبوعي', icon: '🗓️', border: '📅' },
@@ -46,7 +47,7 @@ const handler = async (m, { conn, command }) => {
     user.xp = (user.xp || 0) + reward.xp;
     user.cookies = (user.cookies || 0) + reward.cookies;
     
-    const profilePic = await conn.profilePictureUrl(m.sender, 'image').catch(() => 'https://i.pinimg.com/originals/11/26/97/11269786cdb625c60213212aa66273a9.png');
+    const profilePic = await conn.profilePictureUrl(m.sender, 'image').catch(() => `${publicBase()}/media/erin-bot.jpg`);
     
     const msg = `╭─┈─┈─┈─⟞${reward.border}⟝─┈─┈─┈─╮
 ┃ *🎁 هـديـة ${reward.name} 🎁*

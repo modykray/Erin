@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 /* ============================================================
    .رقم — منيو أرقام مؤقتة
    اختار الخدمة → اختار الدولة → ٤ أرقام مع زراير:
@@ -54,7 +55,9 @@ const btn = (text, id) => ({ name: 'quick_reply', params: { display_text: text, 
    (zod بيرمي invalid_type: expected string, received undefined)، وده اللي
    كان بيخلّي .رقم يقع فورًا في الخاص وفي الجروب. بنبعت صورة مع الكارت،
    ولو الصورة وقعت بنبعت بكسل واحد مضمون عشان الأمر يفضل شغال. */
-const MENU_IMG = 'https://i.pinimg.com/originals/11/26/97/11269786cdb625c60213212aa66273a9.png';
+/* صورة الكارت = صورة إيرن الرسمية نفسها اللي .اوامر والترحيب بيستخدموها (assets/erin-bot.jpg) */
+let MENU_IMG = null;
+try { MENU_IMG = fs.readFileSync(new URL('../../assets/erin-bot.jpg', import.meta.url)); } catch (e) { console.error('[ERIN-ERR] raqm image', e?.message); }
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 const who = (m) => (m && typeof m.sender === 'string' && m.sender ? [m.sender] : []);
 const card = async (conn, m, payload) => {
