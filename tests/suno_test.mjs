@@ -1,0 +1,107 @@
+/* .سونو: قراءة الحسابات، التبديل عند 401/كريدت، اختيار أقصر مقطع ≤ ٦٠ ثانية، الحد اليومي. */
+import assert from 'assert';
+
+let pass = 0, fail = 0;
+const check = async (name, fn) => { try { await fn(); pass++; console.log('  ok', name); } catch (e) { fail++; console.log('  FAIL', name, '-', e?.message); } };
+
+process.env.SESSION_PATH = process.env.SESSION_PATH || '/tmp/erin_suno_test/session.json';
+const S = await import('../lib/song/suno.js');
+const L = await import('../lib/song/suno_limit.js');
+
+const ACC = JSON.stringify({ accounts: [
+  { id: 'a1', token: 't1', cookie: 'c1' },
+  { id: 'a2', token: 't2' },
+  { id: 'a3', token: 't3' },
+] });
+const env = { SUNO_ACCOUNTS: ACC, SUNO_POLL_MS: '1000', SUNO_TIMEOUT_MS: '30000' };
+
+await check('قراءة الحسابات من JSON في متغيّر واحد', () => {
+  const a = S.parseAccounts(env);
+  assert.equal(a.length, 3);
+  assert.equal(a[0].id, 'a1');
+  assert.equal(a[0].cookie, 'c1');
+  assert.equal(S.sunoConfigured(env), true);
+  assert.equal(S.sunoConfigured({}), false);
+});
+
+await check('JSON مكسور أو فاضي → مفيش حسابات', () => {
+  assert.deepEqual(S.parseAccounts({ SUNO_ACCOUNTS: '{oops' }), []);
+  assert.deepEqual(S.parseAccounts({}), []);
+});
+
+await check('أقصر مقطع ≤ ٦٠ ثانية', () => {
+  const clips = [
+    { audio_url: 'u1', metadata: { duration: 120 } },
+    { audio_url: 'u2', metadata: { duration: 58 } },
+    { audio_url: 'u3', metadata: { duration: 30 } },
+    { audio_url: 'u4', metadata: { duration: 62 } },
+  ];
+  assert.equal(S.pickClip(clips).audio_url, 'u3');
+  assert.equal(S.pickClip([{ audio_url: 'x', metadata: { duration: 120 } }]).audio_url, 'x');
+  assert.equal(S.pickClip([]), null);
+});
+
+const makeFetch = (plan) => async (url, opts = {}) => {
+  const acc = String(opts.headers?.Authorization || '');
+  if (url.endsWith('/api/generate/v2/')) {
+    const p = plan[acc];
+    if (p === 'auth') return { status: 401, ok: false };
+    if (p === 'credits') return { status: 402, ok: false };
+    return { status: 200, ok: true, json: async () => ({ clips: [{ id: 'c-' + acc }] }) };
+  }
+  if (url.includes('/api/feed/v2')) {
+    return { status: 200, ok: true, json: async () => ({ clips: [{ id: 'c', status: 'complete', audio_url: 'https://cdn/x.mp3', metadata: { duration: 42 } }] }) };
+  }
+  if (url.startsWith('https://cdn/')) return { status: 200, ok: true, arrayBuffer: async () => new Uint8Array(5000).buffer };
+  throw new Error('unexpected ' + url);
+};
+
+await check('حساب شغال → بيرجع الملف', async () => {
+  S._reset();
+  const out = await S.generateSuno({ prompt: 'x' }, { env, fetchImpl: makeFetch({ 'Bearer t1': 'ok' }), now: () => Date.now(), log: () => {} });
+  assert.equal(out.buf.length, 5000);
+  assert.equal(out.account, 'a1');
+});
+
+await check('أول حساب توكنه مرفوض → بينتقل للتاني', async () => {
+  S._reset();
+  const out = await S.generateSuno({ prompt: 'x' }, { env, fetchImpl: makeFetch({ 'Bearer t1': 'auth', 'Bearer t2': 'ok' }), now: () => Date.now(), log: () => {} });
+  assert.equal(out.account, 'a2');
+  assert.equal(S.isSpentToday('a1'), true);
+});
+
+await check('كريدت خلص → الحساب التاني', async () => {
+  S._reset();
+  const out = await S.generateSuno({ prompt: 'x' }, { env, fetchImpl: makeFetch({ 'Bearer t1': 'credits', 'Bearer t2': 'ok' }), now: () => Date.now(), log: () => {} });
+  assert.equal(out.account, 'a2');
+  assert.equal(S.isSpentToday('a1'), true);
+});
+
+await check('كل الحسابات خلصت → all-exhausted', async () => {
+  S._reset();
+  const all = { 'Bearer t1': 'credits', 'Bearer t2': 'auth', 'Bearer t3': 'credits' };
+  await assert.rejects(
+    () => S.generateSuno({ prompt: 'x' }, { env, fetchImpl: makeFetch(all), now: () => Date.now(), log: () => {} }),
+    (e) => e.code === 'all-exhausted',
+  );
+});
+
+await check('مفيش حسابات → not-configured', async () => {
+  await assert.rejects(() => S.generateSuno({ prompt: 'x' }, { env: {}, fetchImpl: makeFetch({}), log: () => {} }), (e) => e.code === 'not-configured');
+});
+
+await check('حد .سونو: ٣ في اليوم والرابع مرفوض', () => {
+  L._reset();
+  const u = 'u1';
+  const now = Date.now();
+  assert.equal(L.take(u, now), true);
+  assert.equal(L.take(u, now), true);
+  assert.equal(L.take(u, now), true);
+  assert.equal(L.take(u, now), false);
+  assert.equal(L.remaining(u, now), 0);
+  assert.equal(L.refund(u, now), true);
+  assert.equal(L.take(u, now), true);
+});
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
