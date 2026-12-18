@@ -1797,6 +1797,9 @@ const wrapTimer = setInterval(() => {
           const oddHex = (f0 && !/[./!A-Za-z0-9ء-ي]/.test(f0)) ? [...txt.slice(0, 4)].map((c) => c.codePointAt(0).toString(16)).join(' ') : undefined;
           noteInbound({ chat: k.remoteJid, fromMe: !!k.fromMe });
           try { recentPush(k, m.message, m.messageTimestamp); } catch (e) { console.error('[ERIN-ERR] recent push', e?.message); }
+          /* كاش «المرة الواحدة» من ستريم السوكيت نفسه: الرسالة اللي من غير بادئة أمر مش بتوصل لهوكس الأوامر،
+             فلو استنينا beforeHandlers الميديا كانت بتضيع. هنا بنلتقط لكل سوكيت (الرئيسي وكل بوت فرعي). */
+          try { captureViewOnce({ key: k, message: m.message, mtype: m.mtype, isViewOnce: m.isViewOnce, msg: m.msg }).catch((e) => console.error('[ERIN-VO] stream', e?.message)); } catch (e) { console.error('[ERIN-VO] stream outer', e?.message); }
           /* ممنوع نص الرسالة في اللوج: الطول والمسار والهيكس بس */
           console.log('[ERIN-IN]', JSON.stringify({ id: k.id, remoteJid: k.remoteJid, participant: k.participant, remoteJidAlt: k.remoteJidAlt, participantAlt: k.participantAlt, fromMe: !!k.fromMe, ownNumberInvolved: own, botUser: sock.user?.id, botLid: sock.user?.lid, hex: oddHex, textLen: String(txt || '').length }));
         } catch (e) { console.log('[ERIN-IN] log failed', e?.message); }

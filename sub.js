@@ -1,5 +1,6 @@
 import { SubBots } from "meowsab";
 import { ensureSubStore, describeClose } from "./lib/substore.js";
+import { captureViewOnce } from "./lib/vo_hook.js";
 
 async function sub(client) {
 
@@ -66,6 +67,9 @@ async function sub(client) {
 
 
   global.subBots.on('message', async (uid, msg) => {
+    /* كاش «المرة الواحدة» للبوتات الفرعية: الرسالة بتيجي هنا قبل أي فلترة على النص،
+       والميديا لوحدها مالهاش body فكانت بتضيع قبل ما توصل لهوكس الأوامر. */
+    try { await captureViewOnce(msg); } catch (e) { console.error('[ERIN-VO] sub', e?.message); }
     if (msg.key.id.includes("3EB0")) return;
 
     const body = getMessageText(msg);
