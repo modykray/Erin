@@ -631,7 +631,8 @@ globalThis.erinLink = {
   botIsAdmin: (chat) => globalThis.erinSwear.botIsAdmin(chat),
 };
 globalThis.erinHasLink = hasLink;
-const linkHook = async (m) => {
+const linkHook = async (m, a) => {
+  const sock = sockFor(m, a);
   try {
     if (globalThis.erinOff) return false;
     const chat = m.chat || (m.key && m.key.remoteJid) || '';
@@ -639,7 +640,7 @@ const linkHook = async (m) => {
     const t = [m.text, m.body, m.msg?.matchedText, m.msg?.canonicalUrl].filter(Boolean).join(' ');
     if (!t || !hasLink(t)) return false;
     if (isOwnerMsg(m) || await isGroupAdminMsg(m)) return false;
-    await client.sock.sendMessage(chat, { delete: m.key });
+    await sock.sendMessage(chat, { delete: m.key });
     console.log('[ERIN-LINK] deleted msg in', chat);
     return true;
   } catch (e) { console.error('[ERIN-ERR] linkHook', e?.message); return false; }
@@ -797,7 +798,7 @@ const powerTimer = setInterval(() => {
   });
   /* وضع «عام»: لكل جروب لوحده. لو مقفول، الأعضاء العاديين بيتم تجاهلهم،
      والمالك/المطور/الأدمن بيفضلوا شغالين. الأذان والتذكيرات مش ردود على أعضاء فمش متأثرة. */
-  cs.beforeHandlers.unshift(async (m) => {
+  cs.beforeHandlers.unshift(async (m, a) => {
     try {
       if (globalThis.erinOff) return false;
       const chat = m.chat || m.key?.remoteJid || '';
@@ -811,7 +812,7 @@ const powerTimer = setInterval(() => {
       if (now - (generalNotice.get(chat) || 0) > 10 * 60 * 1000) {
         generalNotice.set(chat, now);
         console.log('[ERIN-GENERAL] ignore member', String(chat).slice(-6));
-        try { await client.sock.sendMessage(chat, { text: '*🔴 البوت مقفول دلوقتي — الأدمن بس اللي بيستخدمه*' }, { quoted: m }); } catch {}
+        try { await sockFor(m, a).sendMessage(chat, { text: '*🔴 البوت مقفول دلوقتي — الأدمن بس اللي بيستخدمه*' }, { quoted: m }); } catch {}
       }
       return true;
     } catch { return false; }
@@ -1207,7 +1208,7 @@ const STICKERS = [
 /* ===== خد sticker (needs reply or mention) ===== */
 const KHOD_BUF = loadSticker('khod.webp');
 const khodLast = new Map();
-globalThis.erinKhod = async (m) => {
+globalThis.erinKhod = async (m, sockIn) => {
   if (!KHOD_BUF) return false;
   const chat = m.chat || m.key?.remoteJid;
   const hasTarget = !!(m.quoted || (m.mentionedJid && m.mentionedJid.length) || (m.msg?.contextInfo?.mentionedJid || []).length);
@@ -1217,23 +1218,25 @@ globalThis.erinKhod = async (m) => {
   if (now - (khodLast.get(k) || 0) < 5000) return true;
   khodLast.set(k, now);
   let qt = m; try { if (m.quoted?.fakeObj) qt = m.quoted.fakeObj(); } catch {}
-  if (!client.sock) return false;
-  try { await client.sock.sendMessage(chat, { sticker: KHOD_BUF }, { quoted: qt }); } catch (e) { await client.sock.sendMessage(chat, { sticker: KHOD_BUF }).catch(() => {}); }
+  const sock = sockIn || globalThis.erinSock || client.sock;
+  if (!sock) return false;
+  try { await sock.sendMessage(chat, { sticker: KHOD_BUF }, { quoted: qt }); } catch (e) { await sock.sendMessage(chat, { sticker: KHOD_BUF }).catch(() => {}); }
   return true;
 };
-const khodHook = async (m) => {
+const khodHook = async (m, a) => {
   try {
     if (globalThis.erinOff || m.key?.fromMe) return false;
     const t = (m.text || m.body || '').trim();
     if (!/^خد(\s+@?\S+)?$/.test(t)) return false;
-    return await globalThis.erinKhod(m);
+    return await globalThis.erinKhod(m, sockFor(m, a));
   } catch (e) { console.error('[ERIN-ERR] khod', e?.message); return false; }
 };
 /* ===== mention of the developer in a group -> sticker reply ===== */
 const NOMENTION_BUF = loadSticker('nomention.webp');
 const DEV_IDS = new Set([OWNER_1_NUM, OWNER_1_LID, '201148093280', '201213986134', '92836456300546']);
 const nomentionLast = new Map();
-const nomentionHook = async (m) => {
+const nomentionHook = async (m, a) => {
+  const sock = sockFor(m, a);
   try {
     if (globalThis.erinOff || m.key?.fromMe || !NOMENTION_BUF) return false;
     const chat = m.chat || m.key?.remoteJid || '';
@@ -1251,13 +1254,13 @@ const nomentionHook = async (m) => {
     if (!ments.some(x => DEV_IDS.has(x) || devLids.has(x))) return false;
     const senders = [m.sender, m.key?.participant, m.key?.participantAlt].filter(Boolean).map(numOf);
     if (senders.some(x => DEV_IDS.has(x) || devLids.has(x))) { console.log('[ERIN-NOMENTION] skip: dev self-mention'); return false; }
-    const me = [client.sock?.user?.id, client.sock?.user?.lid].filter(Boolean).map(numOf);
+    const me = [sock?.user?.id, sock?.user?.lid].filter(Boolean).map(numOf);
     if (senders.some(x => me.includes(x))) return false;
     const now = Date.now();
     if (now - (nomentionLast.get(chat) || 0) < 5000) return false;
-    if (!client.sock) return false;
+    if (!sock) return false;
     nomentionLast.set(chat, now);
-    await client.sock.sendMessage(chat, { sticker: NOMENTION_BUF }, { quoted: m });
+    await sock.sendMessage(chat, { sticker: NOMENTION_BUF }, { quoted: m });
     console.log('[ERIN-NOMENTION] sticker sent in', chat);
   } catch (e) { console.error('[ERIN-ERR] nomention', e?.message); }
   return false;
@@ -1266,7 +1269,8 @@ const nomentionHook = async (m) => {
 let GAMED_BUF = null; try { GAMED_BUF = fs.readFileSync(new URL('./assets/gamed.ogg', import.meta.url)); } catch (e) { console.error('[ERIN-ERR] gamed load', e?.message); }
 const gamedLast = new Map();
 const GAMED_RE = /^[وف]?(?:ال|[بلكو])?جامد(?:ه|ين|ون|ات)?$/;
-const gamedHook = async (m) => {
+const gamedHook = async (m, a) => {
+  const sock = sockFor(m, a);
   try {
     if (globalThis.erinOff || m.key?.fromMe || !GAMED_BUF) return false;
     const chat = m.chat || m.key?.remoteJid || '';
@@ -1276,7 +1280,7 @@ const gamedHook = async (m) => {
     const now = Date.now();
     if (now - (gamedLast.get(chat) || 0) < 5000) return false;
     gamedLast.set(chat, now);
-    await client.sock.sendMessage(chat, { audio: GAMED_BUF, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m });
+    await sock.sendMessage(chat, { audio: GAMED_BUF, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m });
   } catch (e) { console.error('[ERIN-ERR] gamed', e?.message); }
   return false;
 };
@@ -1284,7 +1288,8 @@ const gamedHook = async (m) => {
 let HUR_BUF = null; try { HUR_BUF = fs.readFileSync(new URL('./assets/hur.ogg', import.meta.url)); } catch (e) { console.error('[ERIN-ERR] hur load', e?.message); }
 const hurLast = new Map();
 const HUR_RE = /(?:^| )(?:انا|اني) حر(?:ه)?(?: |$)/;
-const hurHook = async (m) => {
+const hurHook = async (m, a) => {
+  const sock = sockFor(m, a);
   try {
     if (globalThis.erinOff || m.key?.fromMe || !HUR_BUF) return false;
     const chat = m.chat || m.key?.remoteJid || '';
@@ -1294,7 +1299,7 @@ const hurHook = async (m) => {
     const now = Date.now();
     if (now - (hurLast.get(chat) || 0) < 30000) return false;
     hurLast.set(chat, now);
-    await client.sock.sendMessage(chat, { audio: HUR_BUF, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m });
+    await sock.sendMessage(chat, { audio: HUR_BUF, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m });
     console.log('[ERIN-HUR]', chat);
   } catch (e) { console.error('[ERIN-ERR] hur', e?.message); }
   return false;
@@ -1303,7 +1308,8 @@ const hurHook = async (m) => {
 let MATHAL_BUF = null; try { MATHAL_BUF = fs.readFileSync(new URL('./assets/mathal.ogg', import.meta.url)); } catch (e) { console.error('[ERIN-ERR] mathal load', e?.message); }
 const mathalLast = new Map();
 const MATHAL_RE = /(?:^| )مثل(?: |$)/;
-const mathalHook = async (m) => {
+const mathalHook = async (m, a) => {
+  const sock = sockFor(m, a);
   try {
     if (globalThis.erinOff || m.key?.fromMe || !MATHAL_BUF) return false;
     const chat = m.chat || m.key?.remoteJid || '';
@@ -1313,7 +1319,7 @@ const mathalHook = async (m) => {
     const now = Date.now();
     if (now - (mathalLast.get(chat) || 0) < 60000) return false;
     mathalLast.set(chat, now);
-    await client.sock.sendMessage(chat, { audio: MATHAL_BUF, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m });
+    await sock.sendMessage(chat, { audio: MATHAL_BUF, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m });
     console.log('[ERIN-MATHAL]', chat);
   } catch (e) { console.error('[ERIN-ERR] mathal', e?.message); }
   return false;
@@ -1322,7 +1328,8 @@ const mathalHook = async (m) => {
 let QALBI_BUF = null; try { QALBI_BUF = fs.readFileSync(new URL('./assets/qalbi.ogg', import.meta.url)); } catch (e) { console.error('[ERIN-ERR] qalbi load', e?.message); }
 const qalbiLast = new Map();
 const QALBI_RE = /(?:^| )قلبي(?: |$)/;
-const qalbiHook = async (m) => {
+const qalbiHook = async (m, a) => {
+  const sock = sockFor(m, a);
   try {
     if (globalThis.erinOff || m.key?.fromMe || !QALBI_BUF) return false;
     const chat = m.chat || m.key?.remoteJid || '';
@@ -1332,7 +1339,7 @@ const qalbiHook = async (m) => {
     const now = Date.now();
     if (now - (qalbiLast.get(chat) || 0) < 30000) return false;
     qalbiLast.set(chat, now);
-    await client.sock.sendMessage(chat, { audio: QALBI_BUF, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m });
+    await sock.sendMessage(chat, { audio: QALBI_BUF, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m });
     console.log('[ERIN-QALBI]', chat);
   } catch (e) { console.error('[ERIN-ERR] qalbi', e?.message); }
   return false;
@@ -1341,7 +1348,8 @@ const qalbiHook = async (m) => {
 let GOODNIGHT_BUF = null; try { GOODNIGHT_BUF = fs.readFileSync(new URL('./assets/goodnight.ogg', import.meta.url)); } catch (e) { console.error('[ERIN-ERR] goodnight load', e?.message); }
 const goodnightLast = new Map();
 const GOODNIGHT_RE = /(?:^| )(?:و|ف)?(?:تصبح|تصبحي|تصبحو|تصبحوا|تصبحون|تصبحين) علي خير(?: |$)/;
-const goodnightHook = async (m) => {
+const goodnightHook = async (m, a) => {
+  const sock = sockFor(m, a);
   try {
     if (globalThis.erinOff || m.key?.fromMe || !GOODNIGHT_BUF) return false;
     const chat = m.chat || m.key?.remoteJid || '';
@@ -1351,7 +1359,7 @@ const goodnightHook = async (m) => {
     const now = Date.now();
     if (now - (goodnightLast.get(chat) || 0) < 15000) return false;
     goodnightLast.set(chat, now);
-    await client.sock.sendMessage(chat, { audio: GOODNIGHT_BUF, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m });
+    await sock.sendMessage(chat, { audio: GOODNIGHT_BUF, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m });
     console.log('[ERIN-GOODNIGHT]', chat);
   } catch (e) { console.error('[ERIN-ERR] goodnight', e?.message); }
   return false;
@@ -1360,7 +1368,8 @@ const goodnightHook = async (m) => {
 let MTEGY_BUF = null; try { MTEGY_BUF = fs.readFileSync(new URL('./assets/mtegy.ogg', import.meta.url)); } catch (e) { console.error('[ERIN-ERR] mtegy load', e?.message); }
 const mtegyLast = new Map();
 const MTEGY_RE = /(?:^|\s)(?:[وف]?متي?جي(?=\s|$)|[وف]?تي?جي\s+عادي[هة]?(?=\s|$))/;
-const mtegyHook = async (m) => {
+const mtegyHook = async (m, a) => {
+  const sock = sockFor(m, a);
   try {
     if (globalThis.erinOff || m.key?.fromMe || !MTEGY_BUF) return false;
     const chat = m.chat || m.key?.remoteJid || '';
@@ -1370,7 +1379,7 @@ const mtegyHook = async (m) => {
     const now = Date.now();
     if (now - (mtegyLast.get(chat) || 0) < 30000) return false;
     mtegyLast.set(chat, now);
-    await client.sock.sendMessage(chat, { audio: MTEGY_BUF, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m });
+    await sock.sendMessage(chat, { audio: MTEGY_BUF, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m });
   } catch (e) { console.error('[ERIN-ERR] mtegy', e?.message); }
   return false;
 };
@@ -1378,7 +1387,18 @@ const mtegyHook = async (m) => {
 const BOT_LINES = ["> *اسـمـي* ```ايــرن``` *يـاض* 🍷","> *يخلاثي كيوت🥹*","> *انا اهو موجود 🐦*","> *اديك بالشلوط🌚😋*"];
 const botLast = new Map();
 const BOT_TOKENS = new Set(['بوت']);
-const botHook = async (m) => {
+/* سوكت الرد الصح: سوكت الرسالة نفسها (البوت الفرعي اللي جابتها) وإلا السوكيت الرئيسي.
+   قبل كده الهوكس كانت بتنادي client.sock على طول، ولما الجلسة الأساسية تبقى مسجلة خروج
+   client.sock بيبقى null فالرد بيقع: Cannot read properties of null (reading 'sendMessage'). */
+const sockFor = (m, a) => {
+  try {
+    if (a && a.conn && typeof a.conn.sendMessage === 'function') return a.conn;
+  } catch {}
+  return globalThis.erinSock || client.sock;
+};
+
+const botHook = async (m, a) => {
+  const sock = sockFor(m, a);
   try {
     if (globalThis.erinOff || m.key?.fromMe) return false;
     const chat = m.chat || m.key?.remoteJid || '';
@@ -1389,7 +1409,7 @@ const botHook = async (m) => {
     if (now - (botLast.get(chat) || 0) < 10000) return false;
     botLast.set(chat, now);
     const line = BOT_LINES[Math.floor(Math.random() * BOT_LINES.length)];
-    await client.sock.sendMessage(chat, { text: line }, { quoted: m });
+    await sock.sendMessage(chat, { text: line }, { quoted: m });
     console.log('[ERIN-BOT] replied in', chat);
   } catch (e) { console.error('[ERIN-ERR] bot', e?.message); }
   return false;
@@ -1397,7 +1417,8 @@ const botHook = async (m) => {
 
 /* ===== exact word تفاعل -> random keyboard emoji as a text message ===== */
 const tafaulLast = new Map();
-const tafaulHook = async (m) => {
+const tafaulHook = async (m, a) => {
+  const sock = sockFor(m, a);
   try {
     if (globalThis.erinOff || m.key?.fromMe) return false;
     const chat = m.chat || m.key?.remoteJid || '';
@@ -1409,16 +1430,17 @@ const tafaulHook = async (m) => {
     const now = Date.now();
     if (now - (tafaulLast.get(chat) || 0) < 3000) return false;
     tafaulLast.set(chat, now);
-    if (t === 'تفاعل ترتيب') { await client.sock.sendMessage(chat, { text: rankingText(chat) }, { quoted: m }); return false; }
-    const rr = await startRound(client.sock, chat, m);
-    if (!rr.ok) await client.sock.sendMessage(chat, { text: `⏳ في جولة شغالة دلوقتي — لحق رياكشن *${rr.emoji}*` }, { quoted: m });
+    if (t === 'تفاعل ترتيب') { await sock.sendMessage(chat, { text: rankingText(chat) }, { quoted: m }); return false; }
+    const rr = await startRound(sock, chat, m);
+    if (!rr.ok) await sock.sendMessage(chat, { text: `⏳ في جولة شغالة دلوقتي — لحق رياكشن *${rr.emoji}*` }, { quoted: m });
     console.log('[ERIN-TAF] hook start', JSON.stringify({ chat, ok: rr.ok }));
   } catch (e) { console.error('[ERIN-ERR] tafaul', e?.message); }
   return false;
 };
 /* ===== plain word الألقاب / الالقاب -> list of group nicknames ===== */
 const nickLast = new Map();
-const nickHook = async (m) => {
+const nickHook = async (m, a) => {
+  const sock = sockFor(m, a);
   try {
     if (globalThis.erinOff || m.key?.fromMe) return false;
     const chat = m.chat || m.key?.remoteJid || '';
@@ -1432,11 +1454,11 @@ const nickHook = async (m) => {
     nickLast.set(chat, now);
     const data = global.db?.group?.[chat]?.nicknames;
     if (!data || !Object.keys(data).length) {
-      await client.sock.sendMessage(chat, { text: '📭 لا يوجد ألقاب مسجلة' }, { quoted: m });
+      await sock.sendMessage(chat, { text: '📭 لا يوجد ألقاب مسجلة' }, { quoted: m });
       return false;
     }
     const keys = Object.keys(data);
-    const map = await mentionMap(client.sock, m, keys);
+    const map = await mentionMap(sock, m, keys);
     const mentions = [...new Set(keys.map((k) => map.get(k) || k))];
     let list = '📋 — *الألقاب المسجلة:*\n\n';
     let i = 1;
@@ -1445,7 +1467,7 @@ const nickHook = async (m) => {
       list += `${i}. 👾 @${String(t).split('@')[0]} ≤ ${nick} ≥\n`;
       i++;
     }
-    await client.sock.sendMessage(chat, { text: list, mentions }, { quoted: m });
+    await sock.sendMessage(chat, { text: list, mentions }, { quoted: m });
     console.log('[ERIN-NICK] list sent in', chat);
   } catch (e) { console.error('[ERIN-ERR] nick hook', e?.message); }
   return false;
@@ -1455,7 +1477,8 @@ let PVT_BUF = null;
 try { PVT_BUF = fs.readFileSync(new URL('./assets/private_ask.webp', import.meta.url)); } catch (e) { console.error('[ERIN-ERR] pvt sticker load', e?.message); }
 const PVT_TOKENS = new Set(['بف', 'خاص']);
 const pvtLast = new Map();
-const pvtHook = async (m) => {
+const pvtHook = async (m, a) => {
+  const sock = sockFor(m, a);
   try {
     if (globalThis.erinOff || m.key?.fromMe || !PVT_BUF) return false;
     const chat = m.chat || m.key?.remoteJid || '';
@@ -1465,7 +1488,7 @@ const pvtHook = async (m) => {
     const now = Date.now();
     if (now - (pvtLast.get(chat) || 0) < 20000) return false;
     pvtLast.set(chat, now);
-    await client.sock.sendMessage(chat, { sticker: PVT_BUF }, { quoted: m });
+    await sock.sendMessage(chat, { sticker: PVT_BUF }, { quoted: m });
     console.log('[ERIN-PVT] sticker sent in', chat);
   } catch (e) { console.error('[ERIN-ERR] pvt', e?.message); }
   return false;
@@ -1473,7 +1496,8 @@ const pvtHook = async (m) => {
 /* ===== exact word خازوق in a group -> voice note ===== */
 let KHAZ_BUF = null; try { KHAZ_BUF = fs.readFileSync(new URL('./assets/khazouq.ogg', import.meta.url)); } catch (e) { console.error('[ERIN-ERR] khazouq load', e?.message); }
 const khazLast = new Map();
-const khazHook = async (m) => {
+const khazHook = async (m, a) => {
+  const sock = sockFor(m, a);
   try {
     if (globalThis.erinOff || m.key?.fromMe || !KHAZ_BUF) return false;
     const chat = m.chat || m.key?.remoteJid || '';
@@ -1483,20 +1507,21 @@ const khazHook = async (m) => {
     const now = Date.now();
     if (now - (khazLast.get(chat) || 0) < 5000) return false;
     khazLast.set(chat, now);
-    await client.sock.sendMessage(chat, { audio: KHAZ_BUF, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m });
+    await sock.sendMessage(chat, { audio: KHAZ_BUF, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m });
   } catch (e) { console.error('[ERIN-ERR] khazouq', e?.message); }
   return false;
 };
 /* ===== "انا مش بخير" في جروب -> ملصق ===== */
 let NOTOK_BUF = null;
 try { NOTOK_BUF = fs.readFileSync(new URL('./assets/not_ok.webp', import.meta.url)); } catch (e) { console.error('[ERIN-ERR] notok sticker load', e?.message); }
-const notokHook = async (m) => {
+const notokHook = async (m, a) => {
+  const sock = sockFor(m, a);
   try {
     const chat = m.chat || m.key?.remoteJid || '';
     const sent = await handleNotOk({
       text: m.text || m.body || '',
       chat,
-      sock: client.sock,
+      sock: sock,
       buf: NOTOK_BUF,
       quoted: m,
       fromMe: !!m.key?.fromMe,
@@ -1508,7 +1533,8 @@ const notokHook = async (m) => {
 };
 const stickerLast = new Map();
 /* ===== بيتا: استيكر اتبعت من حد تاني غير صاحبه الأول ===== */
-const betaHook = async (m) => {
+const betaHook = async (m, a) => {
+  const sock = sockFor(m, a);
   try {
     const chat = m.chat || m.key?.remoteJid || '';
     if (!String(chat).endsWith('@g.us')) return false;
@@ -1531,7 +1557,7 @@ const betaHook = async (m) => {
     const thief = numOf(who);
     const owner = numOf(first.jid);
     if (thief && owner) {
-      await client.sock.sendMessage(chat, {
+      await sock.sendMessage(chat, {
         text: `*🚨 استيكر مسروق!*\n@${thief} خد الاستيكر اللي @${owner} نزّله أول مرة 😂`,
         mentions: [who, first.jid].filter(Boolean),
       }, { quoted: m });
@@ -1601,7 +1627,8 @@ const jarbou3Capture = async (m) => {
   return false;
 };
 
-const stickerHook = async (m) => {
+const stickerHook = async (m, a) => {
+  const sock = sockFor(m, a);
   try {
     if (globalThis.erinOff || m.key?.fromMe) return false;
     const t = (m.text || m.body || '').trim();
@@ -1614,9 +1641,9 @@ const stickerHook = async (m) => {
     const k = hit.name + '|' + chat;
     const now = Date.now();
     if (now - (stickerLast.get(k) || 0) < 20000) return false;
-    if (!client.sock) return false;
+    if (!sock) return false;
     stickerLast.set(k, now);
-    await client.sock.sendMessage(chat, { sticker: hit.buf }, { quoted: m });
+    await sock.sendMessage(chat, { sticker: hit.buf }, { quoted: m });
   } catch (e) { console.error('[ERIN-ERR] sticker', e?.message); }
   return false;
 };
