@@ -106,7 +106,7 @@ await check('مدى المدة من البيئة', () => {
 });
 
 const makeFetch = (plan) => async (url, opts = {}) => {
-  const acc = String(opts.headers?.Authorization || '');
+  const acc = String(opts.headers?.Authorization || opts.headers?.authorization || '');
   if (url.endsWith('/api/generate/v2/')) {
     const p = plan[acc];
     if (p === 'auth') return { status: 401, ok: false };
