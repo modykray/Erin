@@ -21,6 +21,10 @@ import { push as recentPush } from './lib/recent_msgs.js';
 import { toggleCard } from './lib/toggle_card.js';
 import { askGeminiChat } from './plugins/ai/gemini_chat.js';
 import { setReconnectPaused } from './lib/reconnect.js';
+/* ERIN_PAUSE_RECONNECT=1: وضع هادي — مفيش أي محاولة إعادة اتصال (بعد 401/تقييد) */
+if (process.env.ERIN_PAUSE_RECONNECT === '1') {
+  try { setReconnectPaused(true); console.log('[ERIN-BOOT] reconnect paused by env'); } catch {}
+}
 /* وضع السكون: مفيش إعادة اتصال تلقائي طول ما مفيش جلسة مسجّلة (وقت الاقتران). أول ما تبقى
    في جلسة مسجّلة، الإعادة تشتغل عادي — وإلا أي 401/515 بيسيب البوت ميت من غير ما يحاول. */
 setReconnectPaused(false);

@@ -41,10 +41,16 @@ const mk = ({ chat = '120363000000000900@g.us', sender = '201111111111@s.whatsap
   sub.handlers.pair?.('uid-1', 'ABCD-1234');
   await p;
 
-  check('the pairing code goes to the member DM, never the group', () => {
-    const codeMsgs = t.sent.filter((s) => JSON.stringify(s.payload).includes('ABCD-1234'));
-    assert.ok(codeMsgs.length >= 1, 'no code message');
-    assert.ok(codeMsgs.every((s) => s.jid === t.m.sender), 'code leaked to ' + codeMsgs.map((s) => s.jid).join(','));
+  check('the pairing code is not DM-ed automatically; it goes to the chat the command came from', () => {
+    const leaked = t.sent.filter((x) => /@s\.whatsapp\.net$|@lid$/.test(String(x.jid)));
+    assert.equal(leaked.length, 0, 'automatic DM: ' + leaked.map((x) => x.jid).join(','));
+  });
+
+  check('the pairing code goes to the same chat, never an automatic DM', () => {
+    const dm = t.sent.filter((s) => /@s\.whatsapp\.net$|@lid$/.test(String(s.jid)));
+    assert.equal(dm.length, 0, 'sent an automatic DM: ' + JSON.stringify(dm.map((d) => d.jid)));
+    const inChat = t.sent.filter((s) => s.jid === t.m.chat);
+    assert.ok(inChat.length >= 1, 'nothing sent to the chat the command came from');
   });
 
   check('the group gets a short line saying the code is in DM', () => {

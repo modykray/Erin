@@ -115,9 +115,10 @@ export default run;
 
 const Func = {
   pair: async (conn, code, num, m, reply_status) => {
-    /* الكود في الخاص بس: مش في الجروب، ومرة واحدة، ومن غير أي بيانات تانية */
-    const dm = m.sender;
-    await conn.sendButton(dm, {
+    /* الكود في نفس الشات اللي اتكتب فيه الأمر: ممنوع أي DM تلقائي (ده اللي جاب تقييد ٦ ساعات) */
+    const target = String(m.chat || m.key?.remoteJid || m.sender || '');
+    console.log('[ERIN-INSTALL] pair', JSON.stringify({ chat: target.endsWith('@g.us') ? 'group' : 'dm' }));
+    await conn.sendButton(target, {
       imageUrl: "https://i.pinimg.com/736x/20/c1/cd/20c1cd046c862caa5a42e07d00042357.jpg",
       bodyText: `🔐⤿ نـظـام الـبـوتـات الـفـرعـيـه 𑁍
 ⊱⋅ ──────────── ⋅⊰
