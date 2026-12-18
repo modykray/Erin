@@ -117,7 +117,6 @@ ${clock ? `🕒 *${clock}* (القاهرة)\n` : ''}
       { name: 'quick_reply', params: { display_text: '🔗 المطور والقناة', id: '.المطور' } },
     ],
     mentions: [m.sender],
-    interactiveConfig: { buttons_limits: 10, list_title: '𝐄𝐑𝐈𝐍', button_title: 'اختار', canonical_url: 'https://example.com' },
   };
   try {
     await conn.sendButton(m.chat, payload, m);

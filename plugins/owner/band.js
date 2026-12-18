@@ -95,7 +95,6 @@ const handler = async (m, { conn, args }) => {
       list_title: 'الجروبات 🤍',
       button_title: 'تحديد',
       buttons_limits: 10,
-      canonical_url: 'https://example.com',
     },
   });
 };

@@ -48,6 +48,13 @@ await check('the card carries the status line, uptime, ram and owner', () => {
   assert.ok(/أسطوري|محترف|عادي|بطيء|غير معروف/.test(t), 'no level');
 });
 
+await check('no placeholder copy row leaks into the card', () => {
+  const p = sent[0];
+  assert.equal(p.interactiveConfig?.canonical_url, undefined, 'canonical_url placeholder still set');
+  assert.ok(!/example\.com/.test(JSON.stringify(p)), 'example.com leaked into the payload');
+  assert.ok(!/cta_copy/.test(JSON.stringify(p)), 'copy button leaked');
+});
+
 await check('no other bot brand leaks into the card', () => {
   const t = sent[0].caption + JSON.stringify(sent[0].footer || '');
   assert.ok(!/ZINKS|MORNING CAT/i.test(t), 'competitor brand leaked');
