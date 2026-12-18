@@ -164,6 +164,7 @@ import fs from 'fs';
 const POWER_FILE = (process.env.SESSION_PATH ? process.env.SESSION_PATH.replace(/\/[^/]*$/, '') : '.') + '/erin_power_off';
 /* هويات المالك بقت في lib/owner_ids.js عشان الأصوات تستخدمها من غير تكرار */
 import { OWNER_NUMS, OWNER_LIDS, isOwnerJid } from './lib/owner_ids.js';
+import { channelUrl } from './lib/channel.js';
 globalThis.erinOff = false;
 const ADMIN_FILE = POWER_FILE.replace('erin_power_off', 'erin_admin_only');
 globalThis.erinAdminOnly = false;
@@ -1138,7 +1139,7 @@ const greetTimer = setInterval(() => {
           if (ppUrl) break;
         }
         const img = ppUrl ? null : pickWelcomeImg();
-        const body = `${txt}\n\n${tag}`;
+        const body = `${txt}\n\n${tag}\n\n📢 قناتنا: ${channelUrl()}`;
         if (ppUrl) { try { await sock.sendMessage(chat, { image: { url: ppUrl }, caption: body, mentions }); console.log('[ERIN-WELCOME]', chat, tagNum, 'member-pic'); return; } catch (e) { console.error('[ERIN-ERR] welcome pp', e?.message); } }
         if (ppUrl && !img) { const fb = pickWelcomeImg(); if (fb) { await sock.sendMessage(chat, { image: fb, caption: body, mentions }); return; } }
         if (img) await sock.sendMessage(chat, { image: img, caption: body, mentions });
