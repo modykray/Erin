@@ -45,15 +45,57 @@ await check('اختيار المقطع: الأقرب لـ٣ دقايق جوه ٢
   assert.equal(S.pickClip([]), null);
 });
 
-await check('اختيار المقطع: مفيش ولا واحد في المدى → الأقرب للحدود', () => {
+await check('اختيار المقطع: مفيش ولا واحد في المدى → الأطول في الدفعة', () => {
   const clips = [
     { audio_url: 'short', metadata: { duration: 45 } },
     { audio_url: 'nearMin', metadata: { duration: 110 } },
     { audio_url: 'long', metadata: { duration: 300 } },
     { audio_url: 'nearMax', metadata: { duration: 250 } },
   ];
-  assert.equal(S.pickClip(clips).audio_url, 'nearMin');
-  assert.equal(S.pickClip(clips, { min: 120, max: 240, target: 180 }).audio_url, 'nearMin');
+  assert.equal(S.pickClip(clips).audio_url, 'long');
+  assert.equal(S.pickClip(clips, { min: 120, max: 240, target: 180 }).audio_url, 'long');
+});
+
+await check('كليب أقصر من ١٢٠ → بيترجع short=true', async () => {
+  S._reset(); ST._reset();
+  const fetchImpl = async (url) => {
+    if (url.endsWith('/api/generate/v2/')) return { status: 200, ok: true, json: async () => ({ clips: [{ id: 'c1' }] }) };
+    if (url.includes('/api/feed/v2')) return { status: 200, ok: true, json: async () => ({ clips: [{ id: 'c1', status: 'complete', audio_url: 'https://cdn/x.mp3', metadata: { duration: 20, prompt: 'كلمات', make_instrumental: false } }] }) };
+    throw new Error('unexpected ' + url);
+  };
+  const out = await S.generateClip({ mode: 'simple', description: 'اغنية مصرية' }, { env, fetchImpl, now: () => Date.now(), log: () => {} });
+  assert.equal(out.short, true);
+  assert.deepEqual(out.durations, [20]);
+});
+
+await check('الكليب من غير كلام → instrumental (مش بيتبعت)', async () => {
+  S._reset(); ST._reset();
+  const fetchImpl = async (url) => {
+    if (url.endsWith('/api/generate/v2/')) return { status: 200, ok: true, json: async () => ({ clips: [{ id: 'c1' }] }) };
+    if (url.includes('/api/feed/v2')) return { status: 200, ok: true, json: async () => ({ clips: [{ id: 'c1', status: 'complete', audio_url: 'https://cdn/x.mp3', metadata: { duration: 180, prompt: '', make_instrumental: true } }] }) };
+    throw new Error('unexpected ' + url);
+  };
+  await assert.rejects(
+    () => S.generateClip({ mode: 'simple', description: 'اغنية مصرية' }, { env, fetchImpl, now: () => Date.now(), log: () => {} }),
+    (e) => e.code === 'instrumental',
+  );
+});
+
+await check('lyricsState: فاضي = موسيقى، غايب = مش دليل', () => {
+  assert.equal(S.lyricsState({ metadata: { prompt: '' } }), 'empty');
+  assert.equal(S.lyricsState({ metadata: { prompt: 'كلام' } }), 'yes');
+  assert.equal(S.lyricsState({ metadata: {} }), 'none');
+  assert.equal(S.lyricsState({ metadata: { make_instrumental: true, prompt: 'x' } }), 'empty');
+});
+
+await check('وصف سونو البسيط فيه «مصري» + نوع + صوت، وكشف الكلمات', async () => {
+  const B = await import('../lib/song/suno_brief.js');
+  const b = B.localBrief('عايز اغنية راب حزينة عن صحاب الشارع');
+  assert.ok(/مصري/.test(b.description), 'الوصف مش فيه مصري');
+  assert.ok(/راب/.test(b.description));
+  assert.ok(b.title.length > 0);
+  assert.equal(B.looksLikeLyrics('[Verse]\nسطر\nسطر\nسطر'), true);
+  assert.equal(B.looksLikeLyrics('اغنية رومانسي عن البحر'), false);
 });
 
 await check('مدى المدة من البيئة', () => {
