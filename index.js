@@ -333,17 +333,12 @@ const powerHook = async (m) => {
             onId: '.بلوك تفعيل',
             offId: '.بلوك ايقاف',
             note,
-            extra: 'لما يكون مفعل: البوت بيرد على المالك والمشرفين بس في كل الجروبات.\n> للإيقاف: .بلوك ايقاف أو .عام'
+            extra: 'لما يكون مفعل: البوت بيرد على المالك والمشرفين بس في كل الجروبات.\n> للإيقاف: .بلوك ايقاف'
           });
         } catch (e) { console.error('[ERIN-ERR] erin card', e?.message); }
       } else {
         try { await m.reply(`*${globalThis.erinAdminOnly ? '🔒 وضع الادمنز شغال' : '🔓 رجع للكل'}*`); } catch {}
       }
-      return true;
-    }
-    if (!globalThis.erinOff && t.length <= 10 && flat2 === 'عام' && (isOwnerMsg(m) || await isGroupAdminMsg(m))) {
-      setAdminOnly(false);
-      try { await m.reply('*🔓 رجع للكل، البوت بيرد على الكل تاني*'); } catch {}
       return true;
     }
     if (!globalThis.erinOff && openGameIn(m.chat || (m.key && m.key.remoteJid)) && !isOwnerMsg(m)) return false;

@@ -66,13 +66,46 @@ check('clearing an own state falls back to the global switch', () => {
 });
 
 /* الأوامر: الكارت والأزرار */
-check('the command is owner/dev only and works with buttons', () => {
+check('the command is owner/dev only and uses the shared toggle card', () => {
   const src = readFileSync('plugins/admins/general.js', 'utf8');
   assert.ok(/handler\.command = \['عام'\]/.test(src), 'command name missing');
-  assert.ok(/quick_reply/.test(src) && /\.عام تشغيل/.test(src) && /\.عام ايقاف/.test(src), 'buttons missing');
+  assert.ok(/toggleCard\(/.test(src), 'not using the shared card');
+  assert.ok(/onId: '\.عام تشغيل'/.test(src) && /offId: '\.عام ايقاف'/.test(src), 'button ids missing');
   assert.ok(/isMaker\(m\)/.test(src), 'no owner gate');
   assert.ok(/جوه الجروبات بس/.test(src), 'no group gate');
 });
+
+/* سلوك الأمر نفسه: من غير وسيط مفيش تبديل — كارت بس */
+{
+  const mod = await import('../plugins/admins/general.js');
+  const handler = mod.default;
+  const chat = '120363413125594895@g.us';
+  const sent = [];
+  const conn = { sendButton: async (c, payload) => { sent.push(payload); return { key: { id: 'CARD1' } }; } };
+  const mk = (args) => ({
+    chat, sender: '201044013292@s.whatsapp.net', isOwner: true, key: { remoteJid: chat, id: 'X' },
+    reply: async (t) => { sent.push({ text: t }); return {}; },
+  });
+
+  await handler(mk([]), { conn, args: [] });
+  check('bare .عام shows the card and changes nothing', () => {
+    assert.equal(G.isGeneralOn(chat), true, 'bare command toggled the state');
+    const card = sent.find((p) => p && p.buttons);
+    assert.ok(card, 'no card with buttons was sent');
+    assert.equal(card.buttons.length, 2);
+    assert.deepEqual(card.buttons.map((b) => b.params.id), ['.عام تشغيل', '.عام ايقاف']);
+  });
+
+  await handler(mk(['ايقاف']), { conn, args: ['ايقاف'] });
+  check('pressing the off button turns the group off', () => assert.equal(G.isGeneralOn(chat), false));
+
+  await handler(mk(['تشغيل']), { conn, args: ['تشغيل'] });
+  check('pressing the on button turns it back on', () => assert.equal(G.isGeneralOn(chat), true));
+
+  const member = mk([]); member.isOwner = false;
+  await handler(member, { conn, args: ['ايقاف'] });
+  check('a normal member cannot use it', () => assert.equal(G.isGeneralOn(chat), true, 'a normal member changed the state'));
+}
 
 check('the hook blocks normal members only', () => {
   const idx = readFileSync('index.js', 'utf8');
