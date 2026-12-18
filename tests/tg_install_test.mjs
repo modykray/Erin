@@ -23,7 +23,7 @@ const fakeApi = () => {
     sent,
     answers,
     sendMessage: async (chat_id, text, extra = {}) => { sent.push({ chat_id, text, extra }); return { ok: true, result: { message_id: sent.length } }; },
-    answerCallbackQuery: async (id) => { answers.push(id); return { ok: true }; },
+    answerCallbackQuery: async (id, text) => { answers.push({ id, text }); return { ok: true }; },
     editMessageText: async () => ({ ok: true }),
     call: async () => ({ ok: true, result: true }),
   };
@@ -66,10 +66,10 @@ await check('كارت الكود فيه الرقم والكود وزرار نس�
   const t = cards.pairText({ phone: '201554302724', code: 'ABCD1234' });
   assert.ok(t.includes('201554302724') && t.includes('ABCD1234'));
   assert.ok(t.includes('الأجهزة المرتبطة') && t.includes('ربط جهاز') && t.includes('1️⃣') && t.includes('5️⃣'));
-  const kb = cards.pairKeyboard({ code: 'ABCD1234', videoUrl: 'https://example.com/v' });
+  const kb = cards.pairKeyboard({ code: 'ABCD1234' });
   const flat = JSON.stringify(kb);
   assert.ok(flat.includes('copy_text') && flat.includes('ABCD1234'), 'مفيش زرار نسخ');
-  assert.ok(flat.includes('https://example.com/v'), 'مفيش زرار الفيديو');
+  assert.ok(flat.includes('شرح التنصيب بالفيديو') && flat.includes('"video"'), 'مفيش زرار الفيديو');
 });
 
 await check('مفيش أي براندنج تاني في الكروت (لا ZINKS ولا غيره)', () => {
@@ -221,6 +221,14 @@ await check('إشعار القفل: بيتبعت مرة واحدة لصاحب ا
   assert.ok(api.sent[0].text.includes('SESSION CLOSED'));
   assert.ok(JSON.stringify(api.sent[0].extra).includes('حساباتي'));
   assert.equal(await ins.notifyClose('uid-1'), false, 'اتبعت مرتين');
+});
+
+await check('زرار الفيديو بيرد "قريبًا" من غير لينك', async () => {
+  const api = fakeApi();
+  const ins = createInstaller({ api, subBots: fakeSubs(), store: freshStore(), cfg: {} });
+  await ins.handleCallback({ id: 'q9', from: { id: 5 }, message: { chat: { id: 5 } }, data: 'video' });
+  assert.ok(JSON.stringify(api.answers).includes('قريبًا'), 'مفيش رد قريبًا');
+  assert.equal(api.sent.length, 0, 'بعت رسالة زيادة');
 });
 
 /* ---------- ٨) الرئيسية وحساباتي ---------- */
