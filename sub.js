@@ -89,10 +89,13 @@ async function sub(client) {
 
   global.subBots.on('close', (uid) => {
     console.log(`🔌 [SubBot ${uid}] Disconnected`);
+    /* اللي ربط من تليجرام بياخد رسالة SESSION CLOSED بالزرارين */
+    try { globalThis.erinTgInstall?.notifyClose(uid, 'close'); } catch {}
   });
 
   global.subBots.on('badSession', (uid) => {
     console.log(`⚠️ [SubBot ${uid}] Bad session, removed`);
+    try { globalThis.erinTgInstall?.notifyClose(uid, 'badSession'); } catch {}
   });
 
   return global.subBots;

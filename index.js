@@ -1896,6 +1896,11 @@ process.on('uncaughtException', (e) => {
     if (e.message.includes('rate-overlimit')) {}
 });
 
+/* بوت تليجرام للتنصيب: مسار منفصل عن التنصيب في واتساب (مش بيستخدم قاعدة جروب التنصيب) */
+import('./lib/tg_install/index.js')
+    .then((m) => m.startTelegramInstall({ client }))
+    .catch((e) => console.error('[ERIN-ERR] tginstall boot', String(e && e.message || e).slice(0, 200)));
+
 /* الأرقام: توصيل محوّل تليجرام بعد ما البوت يقوم (لو الـenv موجود) */
 import('./lib/numbers/telegram.js')
     .then((m) => m.startTelegramNumbers())
