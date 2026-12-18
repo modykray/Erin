@@ -1618,6 +1618,16 @@ const directTimer = setInterval(async () => {
    /session-import هو اللي بيشغّل الاتصال. */
 /* ERIN_ALLOW_PAIR=1: فتح اتصال من غير جلسة عشان يتولد pairing code للرقم الجديد.
    بيتشال بعد الربط، لأن أي محاولة من غير كود بتاخد رفض. */
+/* تشخيص الجلسة عند البوت: هل ملف الاعتماد موجود على الفوليوم فعلًا وبأي حجم —
+   عشان نعرف بعد أي اقتران إن الجلسة اتحفظت قبل أي restart. */
+try {
+  const sp = String(process.env.SESSION_PATH || './session');
+  const creds = sp.replace(/\/$/, '') + '/creds.json';
+  const ok = fs.existsSync(creds);
+  const size = ok ? fs.statSync(creds).size : 0;
+  console.log('[ERIN-AUTH]', JSON.stringify({ session: sp, creds: ok, bytes: size }));
+} catch (e) { console.log('[ERIN-AUTH] check-failed', e?.message); }
+
 if (sessionRegistered() || process.env.ERIN_ALLOW_PAIR === '1') {
   client.start();
   if (process.env.ERIN_ALLOW_PAIR === '1' && !sessionRegistered()) console.log('[ERIN-BOOT] pair mode: opening a socket to request a pairing code');
