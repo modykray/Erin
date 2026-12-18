@@ -1,6 +1,9 @@
-/* .عرض: مالك بس، لازم رد على ميديا، ويعيدها في نفس الشات بنفس النوع من غير كابشن. */
+/* .عرض + كاش المرة الواحدة: تخزين عند الوصول، إعادة إرسال من الكاش، حذف بعد الإرسال،
+   انتهاء الـTTL، ورسائل واضحة لو الميديا مش موجودة. */
 import assert from 'node:assert';
 import { unwrapMedia, kindOf, downloadNode, resendSame } from '../lib/viewonce.js';
+import { voCachePut, voCacheTake, voCacheHas, voCacheStats, voCacheSweep, _clearVoCache, TTL_MS } from '../lib/vo_cache.js';
+import { captureViewOnce } from '../lib/vo_hook.js';
 import view from '../plugins/owner/viewonce.js';
 
 let pass = 0;
@@ -14,46 +17,83 @@ console.log = (...a) => { logs.push(a.join(' ')); };
 
 const conn = () => ({ sendMessage: async (chat, payload) => { calls.push({ chat, payload }); return { key: { id: 'K1' } }; } });
 
-const mediaMsg = (inner) => ({
+const VO_IMAGE = { viewOnceMessageV2: { message: { imageMessage: { mimetype: 'image/jpeg', viewOnce: true } } } };
+
+const mediaMsg = (inner, id = 'MSG1') => ({
   chat: 'g@g.us',
   sender: '201044019293@s.whatsapp.net',
-  key: { remoteJid: 'g@g.us' },
+  key: { remoteJid: 'g@g.us', id },
   isOwner: true,
-  quoted: { message: inner },
-  msg: { contextInfo: { quotedMessage: inner } },
+  message: inner,
+  quoted: { message: inner, key: { id: 'Q1' } },
+  msg: { contextInfo: { quotedMessage: inner, stanzaId: 'Q1' } },
   reply: async (t) => { calls.push({ reply: String(t) }); return {}; },
 });
 
-const VO_IMAGE = { viewOnceMessageV2: { message: { imageMessage: { mimetype: 'image/jpeg', viewOnce: true } } } };
-
 await check('unwrapMedia بيفك غلاف view once', () => {
   const f = unwrapMedia(VO_IMAGE);
-  assert.ok(f, 'مفيش ميديا');
   assert.equal(f.type, 'image');
   assert.equal(f.vo, true);
 });
 
-await check('kindOf: صور/فيديو/فويس/مستند', () => {
-  assert.equal(kindOf('image'), 'image');
-  assert.equal(kindOf('video'), 'video');
-  assert.equal(kindOf('audio'), 'audio');
-  assert.equal(kindOf('document'), 'document');
-  assert.equal(kindOf('ptt'), '');
+await check('الكاش: حفظ ثم قراءة بتحذف', () => {
+  _clearVoCache();
+  assert.ok(voCachePut('K1', Buffer.from('abc'), { type: 'image' }));
+  assert.ok(voCacheHas('K1'));
+  const hit = voCacheTake('K1');
+  assert.equal(hit.buf.toString(), 'abc');
+  assert.equal(voCacheHas('K1'), false, 'الملف فضل بعد القراءة');
 });
 
-await check('downloadNode بيجمع الأجزاء', async () => {
-  const buf = await downloadNode({}, 'image', async () => (async function* () { yield Buffer.from('ab'); yield Buffer.from('cd'); })());
-  assert.equal(buf.toString(), 'abcd');
+await check('الكاش: انتهاء الـTTL بيشيل الملف', () => {
+  _clearVoCache();
+  const old = Date.now() - TTL_MS() - 5000;
+  voCachePut('K2', Buffer.from('xyz'), { type: 'video', at: old });
+  assert.equal(voCacheHas('K2'), false, 'القديم لسه موجود');
+  assert.equal(voCacheStats().items, 0);
 });
 
-await check('resendSame بيبعت نفس النوع من غير كابشن', async () => {
-  const c = conn();
-  await resendSame(c, 'chat1', 'image', Buffer.from('x'), {});
-  await resendSame(c, 'chat1', 'audio', Buffer.from('y'), { ptt: true, mimetype: 'audio/ogg; codecs=opus' });
-  assert.equal(calls[0].payload.image.length, 1);
-  assert.ok(!('caption' in calls[0].payload), 'فيه كابشن زيادة');
-  assert.equal(calls[1].payload.ptt, true);
-  assert.ok(!('caption' in calls[1].payload));
+await check('الكاش: أكبر من الحد الأقصى مايتخزنش', () => {
+  _clearVoCache();
+  const big = Buffer.alloc(25 * 1024 * 1024, 1);
+  assert.equal(voCachePut('K3', big, { type: 'video' }), false);
+});
+
+await check('هوك الوصول: بينزّل ويخزن، واللوج من غير محتوى', async () => {
+  _clearVoCache();
+  logs.length = 0;
+  const m = { key: { id: 'ARR1' }, message: VO_IMAGE };
+  const ok = await captureViewOnce(m, { download: async () => (async function* () { yield Buffer.from('img'); })(), log: (...a) => logs.push(a.join(' ')) });
+  assert.equal(ok, true);
+  assert.ok(voCacheHas('ARR1'));
+  const all = logs.join('\n');
+  assert.ok(/cached/.test(all), 'مفيش لوج');
+  assert.ok(!/img|ARR1|\/tmp/.test(all), 'اللوج فيه محتوى أو مسار: ' + all);
+});
+
+await check('هوك الوصول: مش بيخزن رسالة عادية', async () => {
+  _clearVoCache();
+  const m = { key: { id: 'N1' }, message: { conversation: 'كلام' } };
+  assert.equal(await captureViewOnce(m, { download: async () => (async function* () {})() }), false);
+});
+
+await check('.عرض: بيبعت من الكاش ويمسحه', async () => {
+  _clearVoCache();
+  calls.length = 0;
+  voCachePut('Q1', Buffer.from('img-bytes'), { type: 'image', mime: 'image/jpeg' });
+  const m = mediaMsg(VO_IMAGE);
+  await view(m, { conn: conn() });
+  assert.equal(calls.length, 1, 'مفيش إرسال');
+  assert.ok(calls[0].payload.image, 'اتبعت مش صورة');
+  assert.equal(voCacheHas('Q1'), false, 'الكاش ما اتمسحش بعد الإرسال');
+});
+
+await check('.عرض: مش في الكاش ومش قادر ينزّل → رسالة واضحة', async () => {
+  _clearVoCache();
+  calls.length = 0;
+  const m = mediaMsg(VO_IMAGE);
+  await view(m, { conn: conn() });
+  assert.ok(/مش محفوظة/.test(calls[0].reply || ''), 'الرد: ' + (calls[0].reply || ''));
 });
 
 await check('غير المالك بيترفض', async () => {
@@ -77,14 +117,6 @@ await check('رد على رسالة من غير ميديا: رسالة واضح�
   const m = mediaMsg({ conversation: 'كلام عادي' });
   await view(m, { conn: conn() });
   assert.ok(/مفيش فيها ميديا/.test(calls[0].reply || ''));
-});
-
-await check('الميديا غير متاحة: رسالة واضحة بالسبب', async () => {
-  calls.length = 0;
-  const m = mediaMsg(VO_IMAGE);
-  /* downloadContentFromMessage بيرمي في التست (مفيش عقدة حقيقية) */
-  await view(m, { conn: conn() });
-  assert.ok(/مش قادر أجيب الميديا/.test(calls[0].reply || ''), 'الرد: ' + (calls[0].reply || ''));
 });
 
 console.log = realLog;

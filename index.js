@@ -165,6 +165,7 @@ const POWER_FILE = (process.env.SESSION_PATH ? process.env.SESSION_PATH.replace(
 /* هويات المالك بقت في lib/owner_ids.js عشان الأصوات تستخدمها من غير تكرار */
 import { OWNER_NUMS, OWNER_LIDS, isOwnerJid } from './lib/owner_ids.js';
 import { channelUrl } from './lib/channel.js';
+import { captureViewOnce } from './lib/vo_hook.js';
 globalThis.erinOff = false;
 const ADMIN_FILE = POWER_FILE.replace('erin_power_off', 'erin_admin_only');
 globalThis.erinAdminOnly = false;
@@ -814,6 +815,12 @@ const powerTimer = setInterval(() => {
       }
       return true;
     } catch { return false; }
+  });
+  /* ميديا «المرة الواحدة»: بتتنزّل لحظة وصولها وتتحفظ في كاش مؤقت عشان .عرض يلاقيها.
+     الهوك بيرجع false دايمًا فمش بيمنع أي أمر ولا رد. */
+  cs.beforeHandlers.unshift(async (m) => {
+    try { await captureViewOnce(m); } catch {}
+    return false;
   });
   /* بصمة كل هوك بالترتيب عشان لما واحد يرمي خطأ نعرف هو مين */
   try {
