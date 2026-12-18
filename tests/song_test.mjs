@@ -137,6 +137,21 @@ await check('الكوتة: يوم جديد = كوتة جديدة', () => {
   assert.equal(L.take('u3', t1).ok, true);
 });
 
+await check('الستايل بياخد كلمات مكتوبة قبل النداء', async () => {
+  const r = I.buildRequest('حزين');
+  assert.ok(r.fallbackLyrics && r.fallbackLyrics.length > 20, 'مفيش كلمات احتياطية');
+  const out = await I.withLyrics(r, { writeLyricsFn: async () => 'كلمات من الموديل هنا وهي طويلة كفاية' });
+  assert.equal(out.body.lyrics, 'كلمات من الموديل هنا وهي طويلة كفاية');
+  assert.ok(!('sample_mode' in out.body), 'sample_mode لسه موجود');
+  assert.ok(out.body.prompt && out.body.prompt.length > 10, 'الوصف مش مبعوت');
+});
+
+await check('لو الموديل وقع، بنستخدم الكلمات الاحتياطية', async () => {
+  const r = I.buildRequest('رومانسي');
+  const out = await I.withLyrics(r, { writeLyricsFn: async () => { throw new Error('model down'); }, log: () => {} });
+  assert.equal(out.body.lyrics, r.fallbackLyrics);
+});
+
 await check('مدة الأغنية متنفعش تعدي ٦٠ ثانية', () => {
   const r = I.buildRequest('حزين');
   assert.ok(r.body.audio_duration <= 60, 'duration over cap: ' + r.body.audio_duration);
@@ -197,7 +212,14 @@ await check('المسار الكامل عبر Gradio', async () => {
     if (url.includes('/gradio_api/file=')) return { ok: true, status: 200, arrayBuffer: async () => new Uint8Array(5000).buffer };
     throw new Error('unexpected ' + url);
   };
-  const out = await I.makeSong('راب', { env: { SONG_API_URL: 'https://sp.example', SONG_MODE: 'gradio' }, fetchImpl });
+  let sentData = null;
+  const fetchImpl2 = async (url, opts = {}) => {
+    if (/\/gradio_api\/call\/[^/]+$/.test(url) && opts.body) { sentData = JSON.parse(opts.body).data; return fetchImpl(url, opts); }
+    return fetchImpl(url, opts);
+  };
+  const out = await I.makeSong('راب', { env: { SONG_API_URL: 'https://sp.example', SONG_MODE: 'gradio' }, fetchImpl: fetchImpl2, writeLyricsFn: async () => '[Verse]\nكلمات تجريبية طويلة شوية عشان تعدي الحد' });
+  assert.ok(Array.isArray(sentData), 'مفيش نداء');
+  assert.ok(/كلمات تجريبية/.test(String(sentData[1])), 'الكلمات مش مبعوتة: ' + sentData[1]);
   assert.equal(out.buf.length, 5000);
   assert.equal(out.request.style, 'راب');
 });
