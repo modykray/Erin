@@ -25,8 +25,9 @@ await check('it sends one image card with two buttons', async () => {
   await handler(m, { conn });
   assert.equal(sent.length, 1);
   const p = sent[0];
-  assert.equal(p.mediaType, 'image');
-  assert.ok(p.media, 'no image');
+  assert.ok(p.imageUrl, 'no image');
+  assert.ok(p.bodyText && p.bodyText.length > 80, 'body text missing from the payload');
+  assert.ok(/ONLINE|OFFLINE/.test(p.bodyText), 'status line missing from the body');
   assert.equal(p.buttons.length, 2);
   assert.deepEqual(p.buttons.map((b) => b.params.id), ['.بينج', '.المطور']);
 });
@@ -39,7 +40,7 @@ await check('the main bot shows Erin, a sub-bot shows its profile name', async (
 });
 
 await check('the card carries the status line, uptime, ram and owner', () => {
-  const t = sent[0].caption;
+  const t = sent[0].bodyText;
   assert.ok(/ONLINE|OFFLINE/.test(t), 'no status');
   assert.ok(/ms/.test(t), 'no ping');
   assert.ok(/Erin|احمد/.test(t), 'owner name missing');
@@ -56,7 +57,7 @@ await check('no placeholder copy row leaks into the card', () => {
 });
 
 await check('no other bot brand leaks into the card', () => {
-  const t = sent[0].caption + JSON.stringify(sent[0].footer || '');
+  const t = sent[0].bodyText + JSON.stringify(sent[0].footerText || '');
   assert.ok(!/ZINKS|MORNING CAT/i.test(t), 'competitor brand leaked');
   assert.ok(!/ZINKS/i.test(src), 'competitor brand in source');
 });
@@ -71,9 +72,9 @@ await check('.test uses the same rich card', async () => {
   };
   await tmod.default(m, { conn: c2 });
   assert.equal(sent2.length, 1);
-  assert.equal(sent2[0].mediaType, 'image');
+  assert.ok(sent2[0].imageUrl && sent2[0].bodyText);
   assert.deepEqual(sent2[0].buttons.map((b) => b.params.id), ['.بينج', '.المطور']);
-  assert.ok(/ONLINE|OFFLINE/.test(sent2[0].caption));
+  assert.ok(/ONLINE|OFFLINE/.test(sent2[0].bodyText));
 });
 
 await check('if the button card fails, it still answers with text', async () => {

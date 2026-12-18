@@ -107,16 +107,19 @@ ${clock ? `🕒 *${clock}* (القاهرة)\n` : ''}
 ┃ 🧠 الذاكرة: *${mem.toFixed(0)} / ${totalMem.toFixed(0)} MB*
 ╰━━━━━━━━━━━━━━━╯`;
 
+  /* نفس شكل الكارت المجرّب في باقي البوت: imageUrl + bodyText + footerText + أزرار
+     (caption/media كان بيتشال والبادي بيضيع، واللايبراري كانت بتحط زر نسخ بلينك السيرفر) */
   const payload = {
-    caption: text,
-    footer: '𝐄𝐑𝐈𝐍 𝐁𝐎𝐓',
-    media: HERO,
-    mediaType: 'image',
+    imageUrl: HERO,
+    bodyText: text,
+    footerText: '𝐄𝐑𝐈𝐍 𝐁𝐎𝐓 🐦',
     buttons: [
       { name: 'quick_reply', params: { display_text: '⚡ SPEED', id: '.بينج' } },
       { name: 'quick_reply', params: { display_text: '🔗 المطور والقناة', id: '.المطور' } },
     ],
     mentions: [m.sender],
+    newsletter: { name: 'إيرن ييغر', jid: globalThis.CH_JID },
+    interactiveConfig: { buttons_limits: 10, list_title: 'إيرن ييغر', button_title: 'Click Here' },
   };
   try {
     await conn.sendButton(m.chat, payload, m);
