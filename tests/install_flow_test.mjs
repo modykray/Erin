@@ -78,10 +78,11 @@ const mk = ({ chat = '120363000000000900@g.us', sender = '201111111111@s.whatsap
   const sub = mkSub();
   const t = mk({ chat: '120363000000000777@g.us' });
   await handler(t.m, { conn: t.conn, bot: { config: { info: { images: [] } } } });
-  check('outside the install group it refuses and shows the channel', () => {
+  check('outside the install group it refuses and shows the install group link', () => {
     const txt = JSON.stringify(t.sent);
     assert.match(txt, /جروب التنصيب/);
-    assert.match(txt, /whatsapp.com\/channel\/TEST/);
+    /* إيرين طلب: رسالة الرفض فيها رابط جروب التنصيب نفسه، مش رابط القناة */
+    assert.match(txt, /chat\.whatsapp\.com\//);
   });
   check('nothing was installed outside the group', () => assert.equal(sub.handlers.pair, undefined));
 }
@@ -91,7 +92,8 @@ const mk = ({ chat = '120363000000000900@g.us', sender = '201111111111@s.whatsap
   const t = mk({ chat: '120363000000000777@g.us', owner: true });
   const p = handler(t.m, { conn: t.conn, bot: { config: { info: { images: [] } } } });
   await new Promise((r) => setTimeout(r, 10));
-  check('the owner can install from anywhere', () => assert.ok(sub.handlers.pair, 'owner blocked'));
+  /* إيرين طلب إن مفيش استثناء للمالك: التنصيب في جروب التنصيب بس */
+  check('even the owner is refused outside the install group', () => assert.equal(sub.handlers.pair, undefined, 'owner bypassed the install gate'));
   sub.handlers.timeout = null;
   globalThis.erinInstallBusy = false;
   await Promise.race([p, new Promise((r) => setTimeout(r, 50))]);

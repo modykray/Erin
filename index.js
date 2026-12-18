@@ -13,6 +13,7 @@ import { startWatchdog } from './lib/watchdog.js';
 import { startReconnect, markOpen, startDeadSocketWatch, noteCloseCode } from './lib/reconnect.js';
 import { installSessionImportRoute } from './lib/session_import.js';
 import { installDataRoutes } from './lib/data_ops.js';
+import { installPanelRoute } from './lib/panel.js';
 import { installAiTestRoute } from './lib/ai_test.js';
 import { installRasmTestRoute } from './lib/rasm_test.js';
 import { modeArg } from './lib/erin_mode.js';
@@ -879,6 +880,7 @@ try {
   installHealthRoute();
   installSessionImportRoute({ getClient: () => client });
   installDataRoutes({ getClient: () => client });
+  installPanelRoute({ getClient: () => client });
   installAiTestRoute({ ask: askGeminiChat });
   installRasmTestRoute();
 global.webRoutes.push({
