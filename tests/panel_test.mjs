@@ -9,7 +9,7 @@ import { EventEmitter } from 'node:events';
 const dir = mkdtempSync(join(tmpdir(), 'erin-panel-'));
 process.env.DATA_DIR = dir;
 process.env.TEST_BASE = 'https://example.test';
-process.env.ERIN_OWNER_NUMBER = '201044013292';
+process.env.ERIN_OWNER_NUMBER = '201044019293';
 
 let pass = 0, fail = 0;
 const check = async (n, fn) => { try { await fn(); pass++; } catch (e) { fail++; console.log('FAIL', n, '-', e.message); } };
@@ -21,7 +21,7 @@ const BOT_LID = '168659775398062:12@lid';
 const GROUP = '120363413125594895@g.us';
 
 const MEMBERS = [
-  { id: '201044013292@s.whatsapp.net', admin: 'superadmin' },
+  { id: '201044019293@s.whatsapp.net', admin: 'superadmin' },
   { id: '201001234567@s.whatsapp.net', admin: null },
   { id: '201009876543@s.whatsapp.net', admin: 'admin' },
   { id: BOT_LID, admin: 'admin' },
@@ -140,7 +140,7 @@ await check('تنفيذ أمر: بيتنفذ فعلًا ويرد في الجرو
   assert.equal(r.command, 'اوامر');
   assert.equal(r.sent, 1);
   assert.equal(ranWith.chat, GROUP);
-  assert.equal(ranWith.sender, '201044013292@s.whatsapp.net');
+  assert.equal(ranWith.sender, '201044019293@s.whatsapp.net');
   assert.equal(ranWith.isOwner, true);
   const last = sock.sent[sock.sent.length - 1];
   assert.equal(last.chat, GROUP);

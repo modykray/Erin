@@ -15,7 +15,7 @@ const card = (await import('../plugins/admins/songswitch.js')).default;
 const songHandler = (await import('../plugins/download/song.js')).default;
 
 const CHAT = '120363000000000123@g.us';
-const OWNER = '201044013292@s.whatsapp.net';
+const OWNER = '201044019293@s.whatsapp.net';
 const ADMIN = '201777777777@s.whatsapp.net';
 const MEMBER = '201888888888@s.whatsapp.net';
 

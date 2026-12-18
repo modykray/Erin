@@ -15,7 +15,7 @@ const conn = {
   },
   sendMessage: async (chat, body) => { log.push({ step: 'text', text: String(body.text || '').slice(0, 50) }); return { ok: true }; },
 };
-const mkM = () => ({ chat: '201044013292@s.whatsapp.net', sender: '', isGroup: false, reply: async (t) => log.push({ step: 'reply', text: String(t).slice(0, 60) }) });
+const mkM = () => ({ chat: '201044019293@s.whatsapp.net', sender: '', isGroup: false, reply: async (t) => log.push({ step: 'reply', text: String(t).slice(0, 60) }) });
 
 const mod = await import('./plugins/tools/raqm.js');
 const raqm = mod.default;

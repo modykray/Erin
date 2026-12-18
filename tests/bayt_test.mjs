@@ -15,11 +15,11 @@ check('unknown self is not admin', () => assert.ok(!B.isBotAdmin({ participants:
 
 /* ٢) تجميع من اتصال: لينك للأدمن، وملاحظة واضحة لغير الأدمن */
 const sock = {
-  user: { id: '201044013292:5@s.whatsapp.net' },
+  user: { id: '201044019293:5@s.whatsapp.net' },
   groupFetchAllParticipating: async () => ({
-    '111@g.us': { subject: 'جروب الأدمن', participants: [{ id: '201044013292@s.whatsapp.net', admin: 'admin' }, { id: '2@s.whatsapp.net' }] },
-    '222@g.us': { subject: 'جروب عادي', participants: [{ id: '201044013292@s.whatsapp.net' }, { id: '3@s.whatsapp.net' }] },
-    '333@g.us': { subject: 'جروب بيفشل', participants: [{ id: '201044013292@s.whatsapp.net', admin: 'admin' }] },
+    '111@g.us': { subject: 'جروب الأدمن', participants: [{ id: '201044019293@s.whatsapp.net', admin: 'admin' }, { id: '2@s.whatsapp.net' }] },
+    '222@g.us': { subject: 'جروب عادي', participants: [{ id: '201044019293@s.whatsapp.net' }, { id: '3@s.whatsapp.net' }] },
+    '333@g.us': { subject: 'جروب بيفشل', participants: [{ id: '201044019293@s.whatsapp.net', admin: 'admin' }] },
   }),
   groupInviteCode: async (jid) => { if (jid === '333@g.us') throw new Error('forbidden'); return 'CODE123'; },
 };
@@ -43,7 +43,7 @@ check('groups with links sort first', () => assert.ok(inst.groups[0].link));
 
 /* ٣) التقرير مقروء ومفيهوش أي jid خام */
 const text = B.formatReport([inst], { subTotal: 0, subConnected: 0 });
-check('report names the main connection', () => assert.ok(/الاتصال الأساسي/.test(text) && /201044013292/.test(text)));
+check('report names the main connection', () => assert.ok(/الاتصال الأساسي/.test(text) && /201044019293/.test(text)));
 check('report shows group names', () => assert.ok(/جروب الأدمن/.test(text) && /جروب عادي/.test(text)));
 check('report has no raw group jid', () => assert.ok(!/@g\.us/.test(text)));
 check('report has no raw phone jid', () => assert.ok(!/@s\.whatsapp\.net/.test(text)));
@@ -69,7 +69,7 @@ check('report is not a wall of ids', () => assert.ok(text.length < 1500));
   const sent = [];
   const conn = { ...sock, sendMessage: async (chat, payload) => { sent.push({ chat, payload }); return {}; } };
   const mk = (chat, owner) => ({
-    chat, sender: owner ? '201044013292@s.whatsapp.net' : '201000000000@s.whatsapp.net',
+    chat, sender: owner ? '201044019293@s.whatsapp.net' : '201000000000@s.whatsapp.net',
     isOwner: owner, text: 'بيت', body: '.بيت', key: { remoteJid: chat, id: 'B1' },
     message: { extendedTextMessage: { text: '.بيت' } },
     reply: async (t) => { sent.push({ chat, payload: { text: t } }); return {}; },
@@ -86,7 +86,7 @@ check('report is not a wall of ids', () => assert.ok(text.length < 1500));
   });
 
   sent.length = 0;
-  await plugin(mk('201044013292@s.whatsapp.net', true), { conn });
+  await plugin(mk('201044019293@s.whatsapp.net', true), { conn });
   check('owner in DM gets one report', () => assert.equal(sent.length, 1));
   check('the DM report has no raw jids and no links leak', () => {
     const t = sent[0].payload.text;

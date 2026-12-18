@@ -31,7 +31,7 @@ const vb = await import('../lib/voicebot.js');
 
 const SYS = 'أنت جامبول، دمك خفيف.';
 const CHAT = '120363000000000001@g.us';
-const ME = '201044013292@s.whatsapp.net';
+const ME = '201044019293@s.whatsapp.net';
 const BOT = '201999999999@s.whatsapp.net';
 
 const mkHook = (over = {}) => {

@@ -2,7 +2,7 @@ import fs from 'fs';
 let IMG = null;
 try { IMG = fs.readFileSync(new URL('../assets/menu_full.jpg', import.meta.url)); } catch (e) { console.error('[OWNER] image load failed:', e?.message); }
 
-const NUM = String(process.env.ERIN_OWNER_NUMBER || '201044013292').replace(/[^0-9]/g, '');
+const NUM = String(process.env.ERIN_OWNER_NUMBER || '201044019293').replace(/[^0-9]/g, '');
 const NAME = 'إيرن / مودي';
 
 let handler = async (m, { conn }) => {

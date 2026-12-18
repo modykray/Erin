@@ -27,7 +27,7 @@ const mkConn = (groups, { failOn = [] } = {}) => {
   const sent = [];
   return {
     sent,
-    user: { id: '201044013292:1@s.whatsapp.net' },
+    user: { id: '201044019293:1@s.whatsapp.net' },
     groupFetchAllParticipating: async () => Object.fromEntries(groups.map((g) => [g, { id: g, subject: g, participants: [{ id: '9@s.whatsapp.net' }] }])),
     groupMetadata: async (chat) => ({ id: chat, participants: [{ id: '9@s.whatsapp.net' }], announce: false }),
     groupSettingUpdate: async () => true,

@@ -11,7 +11,7 @@ const eq = (name, got, want) => {
   else console.log('ok  ', name);
 };
 
-const CHAT = '201044013292@s.whatsapp.net';
+const CHAT = '201044019293@s.whatsapp.net';
 const nums = ['201557123551', '201557123552', '201555123553', '201557123554'];
 
 /* ١) التسليم بيفتح المراقبة */

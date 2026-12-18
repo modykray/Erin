@@ -9,7 +9,7 @@ const P = await import('../lib/persona_prompt.js');
 const V = await import('../plugins/ai/char_voices.js');
 const O = await import('../lib/owner_ids.js');
 
-const OWNER_PN = '201044013292@s.whatsapp.net';
+const OWNER_PN = '201044019293@s.whatsapp.net';
 const OWNER_LID = '168659775398062@lid';
 const OTHER = '201284694860@s.whatsapp.net';
 const CHAT = '120363000000000042@g.us';
@@ -60,6 +60,9 @@ check('prompt is identical for the owner and for anyone else', () => {
 
 check('owner detection still works (used elsewhere, not in the prompt)', () => {
   assert.equal(V.senderIsOwner(msg({ sender: OWNER_PN })), true);
+  /* الـLID مش مكتوب في الكود: بيتعلم من رسالة فيها الرقم والـLID مع بعض */
+  assert.equal(V.senderIsOwner(msg({ sender: OWNER_LID })), false);
+  O.learnOwnerLid([OWNER_PN, OWNER_LID]);
   assert.equal(V.senderIsOwner(msg({ sender: OWNER_LID })), true);
   assert.equal(V.senderIsOwner(msg({ sender: '999@lid', chat: '999@lid', key: { remoteJidAlt: OWNER_PN } })), true);
   assert.equal(V.senderIsOwner(msg({ sender: OTHER })), false);

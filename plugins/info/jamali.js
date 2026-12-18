@@ -3,8 +3,8 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 const dig = (v, d) => String(v || d || '').replace(/[^0-9]/g, '');
-const OWNER_NUMS = new Set([dig(process.env.ERIN_OWNER_NUMBER, '201044013292'), dig(process.env.ERIN_OWNER_NUMBER_2, '201044019293')]);
-const OWNER_LIDS = new Set([dig(process.env.ERIN_OWNER_LID, '168659775398062')]);
+const OWNER_NUMS = new Set([dig(process.env.ERIN_OWNER_NUMBER, '201044019293'), dig(process.env.ERIN_OWNER_NUMBER_2, '201044019293')]);
+const OWNER_LIDS = new Set([dig(process.env.ERIN_OWNER_LID)]);
 const numOf = (j) => (j || '').split(':')[0].split('@')[0];
 
 const handler = async (m, { conn }) => {

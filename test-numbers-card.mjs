@@ -19,7 +19,7 @@ adapter.setAdapter({
 });
 const out = [];
 const conn = { sendButtonNormal: async (c, p) => { const r = schema.safeParse(p); out.push({ ok: r.success, caption: p.caption }); return { ok: true }; }, sendMessage: async (c, b) => out.push({ text: b.text }) };
-const m = { chat: '201044013292@s.whatsapp.net', sender: '', isGroup: false, reply: async (t) => out.push({ reply: t }) };
+const m = { chat: '201044019293@s.whatsapp.net', sender: '', isGroup: false, reply: async (t) => out.push({ reply: t }) };
 const raqm = (await import('./plugins/tools/raqm.js')).default;
 await raqm(m, { conn, text: 'خ س 1' });
 await raqm(m, { conn, text: 'خ د 1' });

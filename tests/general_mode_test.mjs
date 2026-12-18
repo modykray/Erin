@@ -83,7 +83,7 @@ check('the command is owner/dev only and uses the shared toggle card', () => {
   const sent = [];
   const conn = { sendButton: async (c, payload) => { sent.push(payload); return { key: { id: 'CARD1' } }; } };
   const mk = (args) => ({
-    chat, sender: '201044013292@s.whatsapp.net', isOwner: true, key: { remoteJid: chat, id: 'X' },
+    chat, sender: '201044019293@s.whatsapp.net', isOwner: true, key: { remoteJid: chat, id: 'X' },
     reply: async (t) => { sent.push({ text: t }); return {}; },
   });
 

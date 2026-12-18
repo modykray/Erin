@@ -14,7 +14,7 @@ const D = await import('../lib/devlist.js');
 
 check('base has erin and ahmed', () => {
   const nums = D.devNums();
-  assert.ok(nums.includes('201044013292'));
+  assert.ok(nums.includes('201044019293'));
   assert.ok(nums.includes('201148093280'));
   assert.equal(D.devCount(), 2);
 });
@@ -35,13 +35,13 @@ check('add a member by pn and lid', () => {
 
 check('no duplicate by pn', () => assert.equal(D.addDev({ pn: '201111111111' }).reason, 'dup'));
 check('no duplicate by lid', () => assert.equal(D.addDev({ pn: '201111111111', lid: '999111' }).reason, 'dup'));
-check('base numbers are not re-added', () => assert.equal(D.addDev({ pn: '201044013292' }).reason, 'dup'));
+check('base numbers are not re-added', () => assert.equal(D.addDev({ pn: '201044019293' }).reason, 'dup'));
 check('nothing to add', () => assert.equal(D.addDev({}).reason, 'noids'));
 
 check('isDev matches pn, lid and plain number', () => {
   assert.equal(D.isDev('201111111111@s.whatsapp.net'), true);
   assert.equal(D.isDev('999111@lid'), true);
-  assert.equal(D.isDev('201044013292'), true);
+  assert.equal(D.isDev('201044019293'), true);
   assert.equal(D.isDev('201000000000@s.whatsapp.net'), false);
 });
 
@@ -58,7 +58,7 @@ check('a bad pn already in the file is hidden from devs()', () => {
 });
 
 check('base numbers cannot be removed', () => {
-  const r = D.removeDev({ pn: '201044013292' });
+  const r = D.removeDev({ pn: '201044019293' });
   assert.equal(r.removed, false);
   assert.equal(r.reason, 'base');
   assert.ok(D.devNums().includes('201148093280'));
@@ -90,7 +90,7 @@ check('survives a reload', async () => {});
   const fresh = await import('../lib/devlist.js?x=1');
   check('reload keeps the base list', () => {
     assert.equal(fresh.devCount(), 2);
-    assert.ok(fresh.devNums().includes('201044013292'));
+    assert.ok(fresh.devNums().includes('201044019293'));
     assert.ok(fresh.devNums().includes('201148093280'));
   });
 }

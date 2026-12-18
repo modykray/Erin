@@ -28,7 +28,7 @@ check('real test video built', () => assert.ok(videoBuf.length > 20000));
 
 const sent = [];
 const sock = {
-  user: { id: '201044013292:1@s.whatsapp.net' },
+  user: { id: '201044019293:1@s.whatsapp.net' },
   waUploadToServer: async () => ({ url: 'https://mmg.whatsapp.net/fake', directPath: '/fake', handle: 'fake' }),
   relayMessage: async (jid, msg) => { sent.push({ jid, msg }); return 'MSGID' },
   sendMessage: async (jid, payload) => { sent.push({ jid, payload }); return {} },
@@ -37,7 +37,7 @@ const sock = {
 const s7 = (await import('../plugins/tools/s7.js')).default;
 const jarbou3 = await import('../lib/jarbou3.js');
 
-const mkMsg = ({ chat = '201044013292@s.whatsapp.net', owner = true } = {}) => {
+const mkMsg = ({ chat = '201044019293@s.whatsapp.net', owner = true } = {}) => {
   const replies = [];
   const m = {
     chat, isOwner: owner, sender: chat, text: '', body: '.S7',
@@ -66,7 +66,7 @@ const mkMsg = ({ chat = '201044013292@s.whatsapp.net', owner = true } = {}) => {
 
 /* ٢) المالك في الخاص: الأصل بيتسجل بملفات حقيقية */
 {
-  const { m, replies } = mkMsg({ owner: true, chat: '201044013292@s.whatsapp.net' });
+  const { m, replies } = mkMsg({ owner: true, chat: '201044019293@s.whatsapp.net' });
   await s7(m, { conn: sock, text: '' });
   const p = jarbou3.paths();
   check('owner save confirms in one short line', () => assert.ok(replies.some((r) => /اتحفظ/.test(r))));
@@ -147,17 +147,17 @@ const mkMsg = ({ chat = '201044013292@s.whatsapp.net', owner = true } = {}) => {
   const dm = (body) => {
     const out = [];
     const m = {
-      chat: '201044013292@s.whatsapp.net', sender: '201044013292@s.whatsapp.net',
+      chat: '201044019293@s.whatsapp.net', sender: '201044019293@s.whatsapp.net',
       isOwner: true, text: body, body,
       message: { extendedTextMessage: { text: body } },
-      key: { remoteJid: '201044013292@s.whatsapp.net', id: 'C1' },
+      key: { remoteJid: '201044019293@s.whatsapp.net', id: 'C1' },
       reply: async (t) => { out.push(t); return {}; },
     };
     return { m, out };
   };
   /* المالك في جروب: مفيش مسح */
   {
-    const m = { chat: '120363432113014743@g.us', sender: '201044013292@s.whatsapp.net', isOwner: true, text: 'جربوع_حذف', body: '.جربوع_حذف', key: { remoteJid: '120363432113014743@g.us', id: 'C2' }, reply: async () => ({}) };
+    const m = { chat: '120363432113014743@g.us', sender: '201044019293@s.whatsapp.net', isOwner: true, text: 'جربوع_حذف', body: '.جربوع_حذف', key: { remoteJid: '120363432113014743@g.us', id: 'C2' }, reply: async () => ({}) };
     await cmd(m, { conn: sock, text: '' });
     check('clear in a group is refused', () => assert.ok(jarbou3.hasAsset()));
   }

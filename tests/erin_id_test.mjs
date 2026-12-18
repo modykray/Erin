@@ -17,18 +17,24 @@ const P = await import('../lib/persona_prompt.js');
 
 const msg = (ids, extra = {}) => ({ chat: '120363413125594895@g.us', sender: ids.sender, key: { ...ids, remoteJid: '120363413125594895@g.us' }, ...extra });
 
-await check('Erin by his number', () => assert.equal(E.isErin(msg({ sender: '201044013292@s.whatsapp.net' })), true));
+await check('Erin by his number', () => assert.equal(E.isErin(msg({ sender: '201044019293@s.whatsapp.net' })), true));
 
-await check('Erin by his number with a device suffix', () => assert.equal(E.isErin(msg({ sender: '201044013292:12@s.whatsapp.net' })), true));
+await check('Erin by his number with a device suffix', () => assert.equal(E.isErin(msg({ sender: '201044019293:12@s.whatsapp.net' })), true));
 
-await check('Erin by his LID only', () => assert.equal(E.isErin(msg({ sender: '168659775398062@lid' })), true));
+await check('Erin by his LID only (after the pair is learned)', async () => {
+  const M = await import('../lib/member.js');
+  const lid = '168659775398062@lid';
+  assert.equal(E.isErin(msg({ sender: lid })), false, 'LID مجهول اتعرف من غير تعلم');
+  M.learnLidPn(lid, '201044019293@s.whatsapp.net');
+  assert.equal(E.isErin(msg({ sender: lid })), true);
+});
 
-await check('Erin as a group participant field', () => assert.equal(E.isErin(msg({ sender: '999@s.whatsapp.net', participant: '201044013292@s.whatsapp.net' })), true));
+await check('Erin as a group participant field', () => assert.equal(E.isErin(msg({ sender: '999@s.whatsapp.net', participant: '201044019293@s.whatsapp.net' })), true));
 
 await check('a similar number is not Erin', () => {
-  assert.equal(E.isErin(msg({ sender: '201044019293@s.whatsapp.net' })), false);
   assert.equal(E.isErin(msg({ sender: '201044013293@s.whatsapp.net' })), false);
-  assert.equal(E.isErin(msg({ sender: '2010440132921@s.whatsapp.net' })), false);
+  assert.equal(E.isErin(msg({ sender: '2010440192931@s.whatsapp.net' })), false);
+  assert.equal(E.isErin(msg({ sender: '20104401929@s.whatsapp.net' })), false);
 });
 
 await check('a normal member is not Erin', () => assert.equal(E.isErin(msg({ sender: '201012345678@s.whatsapp.net' })), false));
@@ -44,7 +50,7 @@ await check('being flagged owner is not enough: no fallback', () => {
 
 await check('respect applies to Erin only when .bb is on', () => {
   B.setBB(true);
-  const erin = msg({ sender: '201044013292@s.whatsapp.net' });
+  const erin = msg({ sender: '201044019293@s.whatsapp.net' });
   const other = msg({ sender: '201012345678@s.whatsapp.net' });
   assert.equal(B.respectFor(true, E.isErin(erin)), true);
   assert.equal(B.respectFor(true, E.isErin(other)), false);

@@ -73,8 +73,8 @@ const CH_INVITE = '0029Vb8xDV8A2pLCoK6KtH36';
 
 /* ===== أرقام المالك من env (بنفس القيم الافتراضية، فمفيش قفل لو الenv ناقص) ===== */
 const digits = (v) => String(v == null ? '' : v).replace(/[^0-9]/g, '');
-const OWNER_1_NUM = digits(process.env.ERIN_OWNER_NUMBER) || '201044013292';
-const OWNER_1_LID = digits(process.env.ERIN_OWNER_LID) || '168659775398062';
+const OWNER_1_NUM = digits(process.env.ERIN_OWNER_NUMBER) || '201044019293';
+const OWNER_1_LID = digits(process.env.ERIN_OWNER_LID);
 const OWNER_2_NUM = digits(process.env.ERIN_OWNER_NUMBER_2) || '201044019293';
 const OWNER_2_LID = digits(process.env.ERIN_OWNER_LID_2) || '78456922595383';
 
@@ -163,7 +163,7 @@ const chTimer = setInterval(async () => {
 import fs from 'fs';
 const POWER_FILE = (process.env.SESSION_PATH ? process.env.SESSION_PATH.replace(/\/[^/]*$/, '') : '.') + '/erin_power_off';
 /* هويات المالك بقت في lib/owner_ids.js عشان الأصوات تستخدمها من غير تكرار */
-import { OWNER_NUMS, OWNER_LIDS } from './lib/owner_ids.js';
+import { OWNER_NUMS, OWNER_LIDS, isOwnerJid } from './lib/owner_ids.js';
 globalThis.erinOff = false;
 const ADMIN_FILE = POWER_FILE.replace('erin_power_off', 'erin_admin_only');
 globalThis.erinAdminOnly = false;
@@ -183,8 +183,8 @@ const numOf = (j) => (j || '').split(':')[0].split('@')[0];
 const isOwnerMsg = (m) => {
   if (m.isOwner) return true;
   const k = m.key || {};
-  return [m.sender, k.participant, k.participantAlt, k.remoteJid, k.remoteJidAlt].some(j => j && (OWNER_NUMS.has(numOf(j)) || OWNER_LIDS.has(numOf(j)))) && !(k.remoteJid || '').endsWith('@g.us') ||
-    [m.sender, k.participant, k.participantAlt].some(j => j && (OWNER_NUMS.has(numOf(j)) || OWNER_LIDS.has(numOf(j))));
+  /* المطابقة بالرقم أساسًا؛ الـLID بيتحل من الخريطة اللي بتتعلم وقت التشغيل */
+  return isOwnerJid([m.sender, k.participant, k.participantAlt, k.participantPn, k.remoteJidAlt, k.remoteJid]);
 };
 
 /* ===== مطوّر بصلاحيات أوامر بس (بيبو): بيتعرف بالرقم، وفي الجروبات بيتحل الـLID من بيانات الجروب. بدون eval/exec/كود/ملفات/إضافة مطور ===== */
@@ -1909,6 +1909,14 @@ sub(client)
 process.on('uncaughtException', (e) => {
     if (e.message.includes('rate-overlimit')) {}
 });
+
+/* ترحيل هوية المالك: الرقم القديم بيتشال من ملفات الفوليوم مرة واحدة */
+setTimeout(async () => {
+  try {
+    const m = await import('./lib/owner_migration.js');
+    m.migrateOldOwner({ log: (...a) => console.log(...a) });
+  } catch (e) { console.error('[ERIN-ERR] owner-migration', String(e?.message || e).slice(0, 90)); }
+}, 4000);
 
 /* بوت تليجرام للتنصيب: مسار منفصل عن التنصيب في واتساب (مش بيستخدم قاعدة جروب التنصيب) */
 import('./lib/tg_install/index.js')

@@ -15,7 +15,7 @@ const addH = (await import('../plugins/owner/adddev.js')).default;
 const rmH = (await import('../plugins/owner/rmdev.js')).default;
 
 const CHAT = '120363000000000042@g.us';
-const OWNER = '201044013292@s.whatsapp.net';
+const OWNER = '201044019293@s.whatsapp.net';
 const AHMED_LID = '168659775398062@lid';
 const AHMED_PN = '201284694860@s.whatsapp.net';
 
@@ -94,7 +94,7 @@ const quotedLidOnly = { sender: AHMED_LID, pushName: 'أحمد' };
   const t = mk({ mention: [OWNER + ''] });
   await rmH(t.m, { conn: t.conn });
   check('base number is protected', () => assert.match(t.replies.join(' '), /مش ممكن أشيل الأساس/));
-  check('base still there', () => assert.ok(D.devNums().includes('201044013292')));
+  check('base still there', () => assert.ok(D.devNums().includes('201044019293')));
 }
 
 console.log(`${pass} passed, ${fail} failed`);

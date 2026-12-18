@@ -129,6 +129,8 @@ await check('a failing chunk gives up instead of sending half an answer', async 
   let n = 0;
   const out = await mkVoiceReply({
     tts: async () => { n++; if (n >= 2) throw new Error('fish 500'); return Buffer.alloc(200, 1); },
+    /* المزود التاني كمان واقع: الاختبار بيخص حالة "الاتنين فشلوا" ومش بيكلم الشبكة */
+    fallbackTts: async () => { throw new Error('no-fallback'); },
     join: async () => Buffer.alloc(900, 2),
   }, longText, 'voice-fail');
   assert.equal(out, null);

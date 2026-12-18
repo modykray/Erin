@@ -16,7 +16,7 @@ const dhikr = (await import('../plugins/owner/dhikr.js')).default;
 const [female, male] = handlers;
 
 const CHAT = '120363000000000009@g.us';
-const OWNER = '201044013292@s.whatsapp.net';
+const OWNER = '201044019293@s.whatsapp.net';
 const BOT = '249125241332@s.whatsapp.net';
 
 const MEMBERS = [
@@ -37,8 +37,8 @@ const mk = ({ sender = OWNER, mention = [], chat = CHAT, isAdmin = false, noGrou
     sendMessage: async (c, payload) => { sent.push(payload); return { key: { id: 'S' + sent.length } }; },
   };
   const m = {
-    chat: noGroup ? '201044013292@s.whatsapp.net' : chat,
-    sender, key: { remoteJid: noGroup ? '201044013292@s.whatsapp.net' : chat, id: 'M1' },
+    chat: noGroup ? '201044019293@s.whatsapp.net' : chat,
+    sender, key: { remoteJid: noGroup ? '201044019293@s.whatsapp.net' : chat, id: 'M1' },
     mentionedJid: mention, text: '', body: '',
     reply: async (t) => { sent.push({ text: t }); return {}; },
   };

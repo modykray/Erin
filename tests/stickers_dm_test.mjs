@@ -5,7 +5,7 @@ let pass = 0, fail = 0;
 const check = (n, fn) => { try { fn(); pass++; } catch (e) { fail++; console.log('FAIL', n, '-', e.message); } };
 
 const GROUP = '120363400000000000@g.us';
-const OWNER = '201044013292@s.whatsapp.net';
+const OWNER = '201044019293@s.whatsapp.net';
 
 const mkM = (o = {}) => ({ chat: GROUP, sender: OWNER, text: '', reply: () => {}, react: () => {}, ...o });
 const mkConn = () => { const sent = []; return { sent, sendMessage: async (jid, payload) => { sent.push({ jid, payload }); } }; };

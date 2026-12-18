@@ -25,7 +25,7 @@ const conn = {
   sendMessage: async () => ({ ok: true }),
 };
 
-const m = { chat: '201044013292@s.whatsapp.net', sender: '', isGroup: false, reply: async (t) => { seen.push({ reply: String(t).slice(0, 60) }); } };
+const m = { chat: '201044019293@s.whatsapp.net', sender: '', isGroup: false, reply: async (t) => { seen.push({ reply: String(t).slice(0, 60) }); } };
 
 globalThis.__failUrl = true;
 const mod = await import('./plugins/tools/raqm.js');

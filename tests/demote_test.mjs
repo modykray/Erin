@@ -7,7 +7,7 @@ let pass = 0, fail = 0;
 const check = (n, fn) => { try { fn(); pass++; } catch (e) { fail++; console.log('FAIL', n, '-', e.message); } };
 
 const BOT = '249125241332@s.whatsapp.net';
-const OWNER = '201044013292@s.whatsapp.net';
+const OWNER = '201044019293@s.whatsapp.net';
 const TARGET = '201111111111@s.whatsapp.net';
 
 const mkConn = ({ botAdmin = true, targetAdmin = true } = {}) => {

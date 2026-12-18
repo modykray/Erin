@@ -9,8 +9,8 @@ const H = (await import('../plugins/group/addmembers.js')).default;
 
 /* ===== التطبيع ===== */
 check('egyptian formats normalize to one intl number', () => {
-  for (const x of ['01044013292', '+201044013292', '00201044013292', '201044013292', '1044013292']) {
-    assert.equal(P.toIntl(x), '201044013292', x);
+  for (const x of ['01044019293', '+201044019293', '00201044019293', '201044019293', '1044019293']) {
+    assert.equal(P.toIntl(x), '201044019293', x);
   }
 });
 check('junk is rejected', () => {
@@ -26,7 +26,7 @@ check('duplicates collapse', () => {
 check('limit is 10 per command', () => assert.equal(P.MAX_ADD, 10));
 
 /* ===== الهاندلر ===== */
-const OWNER = '201044013292@s.whatsapp.net';
+const OWNER = '201044019293@s.whatsapp.net';
 let n = 0;
 const nextChat = () => '1203630000000' + (700 + (++n)) + '@g.us';
 

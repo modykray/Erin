@@ -59,7 +59,7 @@ await check('install is refused outside the install group, with no owner bypass'
   I._resetInstallCache();
   const good = { groupGetInviteInfo: async () => ({ id: 'NEW@g.us' }) };
   assert.equal(await I.isInstallChat(good, 'OTHER@g.us'), false);
-  assert.equal(await I.isInstallChat(good, '201044013292@s.whatsapp.net'), false);
+  assert.equal(await I.isInstallChat(good, '201044019293@s.whatsapp.net'), false);
   assert.equal(await I.isInstallChat(good, 'NEW@g.us'), true);
 });
 

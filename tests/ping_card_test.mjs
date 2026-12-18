@@ -15,7 +15,7 @@ const conn = {
   sendButton: async (chat, payload) => { sent.push(payload); return { key: { id: 'P1' } }; },
   sendMessage: async () => ({ key: { id: 'P2' } }),
 };
-const m = { chat: 'g@g.us', sender: '201044013292@s.whatsapp.net', reply: async () => ({}) };
+const m = { chat: 'g@g.us', sender: '201044019293@s.whatsapp.net', reply: async () => ({}) };
 
 await check('the ping command still answers the same names', () => {
   assert.deepEqual(handler.command, ['بينج', 'بنج', 'ping']);
