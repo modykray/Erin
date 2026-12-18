@@ -151,7 +151,9 @@ const mkMsg = ({ chat = CHAT, sender = ME, text = 'إيه الأخبار؟', quo
     const sys = calls.ask[0].system;
     assert.ok(sys.startsWith(SYS), 'persona system changed');
     const extra = sys.slice(SYS.length).trim();
-    assert.ok(extra === '', 'unexpected extra prompt: ' + extra);
+    /* المسموح بس سطر طول الرد (ميزانية طول حسب رسالة العضو) — مفيش سطر مالك ولا هوية */
+    assert.ok(/^طول الرد هنا:/.test(extra), 'unexpected extra prompt: ' + extra);
+    assert.ok(!/المالك|إيرين هو مطوّر/.test(extra), 'owner line leaked: ' + extra);
   });
   check('same voice id used', () => assert.equal(calls.speak[0].voiceId, 'vid-g'));
   check('history reached the model', () => {
