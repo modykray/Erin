@@ -44,6 +44,7 @@ import { makeVoiceDmHook } from './lib/voice_dm_hook.js';
 import { makeStickerUnderstandHook } from './lib/sticker_understand.js';
 import { resolveInstallJid } from './lib/install_group.js';
 import { makeTicleanHook } from './lib/ticlean_hook.js';
+import { makeBandHook } from './lib/band_hook.js';
 import { makeVoiceThreadHook } from './lib/voice_thread.js';
 import { selfNumbers, isSelfChat, noteSent, isSentByUs, isBotId, allowReply } from './lib/selfchat.js';
 import { isLost } from './lib/lost.js';
@@ -721,6 +722,7 @@ const powerTimer = setInterval(() => {
   cs.beforeHandlers.push(notokHook);
   cs.beforeHandlers.push(nickHook);
   cs.beforeHandlers.push(rateLimitHook);
+  cs.beforeHandlers.push(bandHook);
   cs.beforeHandlers.push(ticleanHook);
   cs.beforeHandlers.push(stickerUnderstandHook);
   cs.beforeHandlers.push(voiceThreadHook);
@@ -1536,6 +1538,7 @@ const voiceDmHook = makeVoiceDmHook({ sock: () => client.sock, log: (...a) => co
 const voiceThreadHook = makeVoiceThreadHook({ sock: () => client.sock, log: (...a) => console.log(...a) });
 const stickerUnderstandHook = makeStickerUnderstandHook({ log: (...a) => console.log(...a) });
 const ticleanHook = makeTicleanHook({ log: (...a) => console.log(...a) });
+const bandHook = makeBandHook({ log: (...a) => console.log(...a) });
 const jarbou3Hook = makeJarbou3Hook({ sock: () => client.sock, log: (...a) => console.log(...a) });
 
 const jarbou3Capture = async (m) => {
