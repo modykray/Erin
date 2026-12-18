@@ -52,6 +52,9 @@ await check('install is refused outside the install group, with no owner bypass'
   assert.ok(/if \(!inInstall\)/.test(src), 'no install gate');
   assert.ok(!/!inInstall && !m\.isOwner/.test(src), 'owner still bypasses the gate');
   assert.ok(/\[ERIN-INSTALL\] deny/.test(src), 'refusal is not logged as one quiet line');
+  /* رسالة الرفض لازم فيها الرابط وجملة واضحة إن التنصيب جوه الجروب */
+  assert.ok(/جوه جروب التنصيب بس/.test(src), 'refusal message is not explicit');
+  assert.ok(/installLink\(\)/.test(src), 'refusal message has no install group link');
   /* نفس المنطق: جروب تاني = رفض، الخاص = رفض، الجروب الصح = مسموح */
   I._resetInstallCache();
   const good = { groupGetInviteInfo: async () => ({ id: 'NEW@g.us' }) };

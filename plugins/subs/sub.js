@@ -21,7 +21,7 @@ if (subBots.list().length >= 30) {
   /* مفيش أي استثناء: التنصيب في جروب التنصيب بس، ولا في الخاص ولا للمالك */
   if (!inInstall) {
     console.log('[ERIN-INSTALL] deny', JSON.stringify({ dm: !String(chat).endsWith('@g.us') }));
-    return m.reply(`*التنصيب في جروب التنصيب بس*\n> ${installLink() || CHANNEL_LINK()}`);
+    return m.reply(`*التنصيب بيتم جوه جروب التنصيب بس*\n> ادخل الجروب الأول وبعدين اكتب .تنصيب هناك:\n${installLink() || CHANNEL_LINK()}`);
   }
   /* تنصيب واحد في نفس الوقت */
   if (globalThis.erinInstallBusy) {
