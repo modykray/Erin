@@ -205,6 +205,8 @@ const devLidsIn = async (chat) => {
   if (inflight) return inflight;
   const run = (async () => {
     const ids = new Set();
+    /* مفيش جلسة أساسية مفتوحة = مفيش نيدان خالص (مش خطأ) */
+    if (!client.sock) return ids;
     try {
       const md = await client.sock.groupMetadata(chat);
       for (const p of md.participants || []) {
@@ -1185,7 +1187,8 @@ globalThis.erinKhod = async (m) => {
   if (now - (khodLast.get(k) || 0) < 5000) return true;
   khodLast.set(k, now);
   let qt = m; try { if (m.quoted?.fakeObj) qt = m.quoted.fakeObj(); } catch {}
-  try { await client.sock.sendMessage(chat, { sticker: KHOD_BUF }, { quoted: qt }); } catch (e) { await client.sock.sendMessage(chat, { sticker: KHOD_BUF }); }
+  if (!client.sock) return false;
+  try { await client.sock.sendMessage(chat, { sticker: KHOD_BUF }, { quoted: qt }); } catch (e) { await client.sock.sendMessage(chat, { sticker: KHOD_BUF }).catch(() => {}); }
   return true;
 };
 const khodHook = async (m) => {
@@ -1222,6 +1225,7 @@ const nomentionHook = async (m) => {
     if (senders.some(x => me.includes(x))) return false;
     const now = Date.now();
     if (now - (nomentionLast.get(chat) || 0) < 5000) return false;
+    if (!client.sock) return false;
     nomentionLast.set(chat, now);
     await client.sock.sendMessage(chat, { sticker: NOMENTION_BUF }, { quoted: m });
     console.log('[ERIN-NOMENTION] sticker sent in', chat);
@@ -1580,6 +1584,7 @@ const stickerHook = async (m) => {
     const k = hit.name + '|' + chat;
     const now = Date.now();
     if (now - (stickerLast.get(k) || 0) < 20000) return false;
+    if (!client.sock) return false;
     stickerLast.set(k, now);
     await client.sock.sendMessage(chat, { sticker: hit.buf }, { quoted: m });
   } catch (e) { console.error('[ERIN-ERR] sticker', e?.message); }
