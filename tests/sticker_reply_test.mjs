@@ -37,11 +37,12 @@ await check('a sticker message is recognised, text is not', () => {
   assert.equal(S.isStickerMsg({ message: { conversation: 'اه' }, mtype: 'conversation' }), false);
 });
 
-await check('a reply to the bot is recognised, a reply to someone else is not', () => {
+await check('only a voice note from a persona counts as context', () => {
   VTH.rememberSent('BOT-1', { chat: 'c@g.us', user: 'u@s.whatsapp.net', tag: 'SUKUNA', voiceId: 'vid' });
-  assert.equal(S.isReplyToBot({ quoted: { key: { id: 'BOT-1' } } }), true);
-  assert.equal(S.isReplyToBot({ quoted: { key: { id: 'BOT-1', fromMe: true } } }), true);
-  assert.equal(S.isReplyToBot({ quoted: { key: { id: 'OTHER-9' } } }), false);
+  assert.equal(S.isReplyToVoice({ quoted: { key: { id: 'BOT-1', fromMe: true }, message: { audioMessage: { ptt: true } } } }), true);
+  /* رسالة بوت نصية/قائمة: مفيش سجل فويس → تتجاهل */
+  assert.equal(S.isReplyToVoice({ quoted: { key: { id: 'TEXT-1', fromMe: true }, message: { conversation: 'اه' } } }), false);
+  assert.equal(S.isReplyToVoice({ quoted: { key: { id: 'OTHER-9' } } }), false);
 });
 
 await check('the question carries the sticker description and the quoted answer', () => {
@@ -93,13 +94,22 @@ await check('the hook ignores stickers that are not replies to the bot', async (
   assert.equal(called, false);
 });
 
+await check('a sticker on a bot text message is ignored', async () => {
+  let called = false;
+  const hook = H.makeStickerUnderstandHook({ reply: async () => { called = true; } });
+  const m = stickerMsg(Buffer.from('x'), { key: { id: 'TEXT-77', fromMe: true }, message: { conversation: 'قائمة الأوامر' } });
+  const r = await hook(m);
+  assert.equal(r, false);
+  assert.equal(called, false);
+});
+
 await check('the hook replies once for a sticker that answers the bot', async () => {
   const replies = [];
   const hook = H.makeStickerUnderstandHook({
     describe: async () => 'وش مصدوم',
     reply: async (m, opts) => { replies.push(opts); },
   });
-  const m = stickerMsg(Buffer.from('sticker-bytes'), { key: { id: 'BOT-1' } });
+  const m = stickerMsg(Buffer.from('sticker-bytes'), { key: { id: 'BOT-1', fromMe: true }, message: { audioMessage: { ptt: true } } });
   const r = await hook(m);
   assert.equal(r, true);
   assert.equal(replies.length, 1);
@@ -111,7 +121,7 @@ await check('the hook replies once for a sticker that answers the bot', async ()
 await check('a sticker that cannot be described still gets a reply', async () => {
   const replies = [];
   const hook = H.makeStickerUnderstandHook({ describe: async () => '', reply: async (m, opts) => { replies.push(opts); } });
-  const r = await hook(stickerMsg(Buffer.from('x'), { key: { id: 'BOT-1' } }));
+  const r = await hook(stickerMsg(Buffer.from('x'), { key: { id: 'BOT-1', fromMe: true }, message: { audioMessage: { ptt: true } } }));
   assert.equal(r, true);
   assert.equal(replies.length, 1);
   assert.ok(/مش واضح/.test(replies[0].text));
@@ -120,7 +130,7 @@ await check('a sticker that cannot be described still gets a reply', async () =>
 await check('a download failure answers instead of going silent', async () => {
   let replied = false;
   const hook = H.makeStickerUnderstandHook({ describe: async () => 'x', reply: async () => {} });
-  const m = stickerMsg(null, { key: { id: 'BOT-1' } });
+  const m = stickerMsg(null, { key: { id: 'BOT-1', fromMe: true }, message: { audioMessage: { ptt: true } } });
   m.download = async () => { throw new Error('boom'); };
   m.reply = async () => { replied = true; };
   const r = await hook(m);
