@@ -71,6 +71,23 @@ await check('هوك الوصول: بينزّل ويخزن، واللوج من غ
   assert.ok(!/img|ARR1|\/tmp/.test(all), 'اللوج فيه محتوى أو مسار: ' + all);
 });
 
+await check('شكل المكتبة: mtype + m.msg + isViewOnce من غير غلاف', async () => {
+  _clearVoCache();
+  const m = { key: { id: 'LIB1' }, mtype: 'imageMessage', isViewOnce: true, msg: { mimetype: 'image/jpeg', viewOnce: true } };
+  const ok = await captureViewOnce(m, { download: async () => (async function* () { yield Buffer.from('lib'); })(), log: () => {} });
+  assert.equal(ok, true, 'ما اتخزنش');
+  assert.ok(voCacheHas('LIB1'));
+});
+
+await check('ميديا عادية: بتتساب ومفيش تخزين', async () => {
+  _clearVoCache();
+  const logs2 = [];
+  const m = { key: { id: 'PLAIN1' }, mtype: 'imageMessage', isViewOnce: false, msg: { mimetype: 'image/jpeg' } };
+  const ok = await captureViewOnce(m, { download: async () => (async function* () { yield Buffer.from('p'); })(), log: (...a) => logs2.push(a.join(' ')) });
+  assert.equal(ok, false);
+  assert.ok(logs2.some((l) => /skip/.test(l)), 'مفيش لوج skip');
+});
+
 await check('هوك الوصول: مش بيخزن رسالة عادية', async () => {
   _clearVoCache();
   const m = { key: { id: 'N1' }, message: { conversation: 'كلام' } };
