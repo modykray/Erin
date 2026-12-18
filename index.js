@@ -69,7 +69,7 @@ globalThis.CH_JID = '120363434971453417@newsletter';
 /* ===== متسيبش أي rejection/exception يوقّع البوت كله ===== */
 process.on('unhandledRejection', (e) => { console.error('[ERIN-UNHANDLED]', e?.message || e); });
 process.on('uncaughtException', (e) => { console.error('[ERIN-UNCAUGHT]', e?.message || e); });
-const CH_INVITE = '0029Vb8xDV8A2pLCoK6KtH36';
+const CH_INVITE = '0029Vb9ugYq5fM5UhAa4oS2a';
 
 /* ===== أرقام المالك من env (بنفس القيم الافتراضية، فمفيش قفل لو الenv ناقص) ===== */
 const digits = (v) => String(v == null ? '' : v).replace(/[^0-9]/g, '');
@@ -117,7 +117,7 @@ config.info = {
   urls: {
     repo: "https://github.com/modykray/Erin",
     
-    channel: "https://whatsapp.com/channel/0029Vb8xDV8A2pLCoK6KtH36"
+    channel: "https://whatsapp.com/channel/0029Vb9ugYq5fM5UhAa4oS2a"
   },
   copyright: { 
     pack: 'إيرن / مودي', 
