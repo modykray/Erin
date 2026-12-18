@@ -58,21 +58,21 @@ const makeFetch = (plan) => async (url, opts = {}) => {
 
 await check('حساب شغال → بيرجع الملف', async () => {
   S._reset();
-  const out = await S.generateSuno({ prompt: 'x' }, { env, fetchImpl: makeFetch({ 'Bearer t1': 'ok' }), now: () => Date.now(), log: () => {} });
+  const out = await S.generateSuno({ prompt: 'x' }, { env, fetchImpl: makeFetch({ 'Bearer t1': 'ok' }), now: () => Date.now(), log: () => {}, allowDecrypt: false });
   assert.equal(out.buf.length, 5000);
   assert.equal(out.account, 'a1');
 });
 
 await check('أول حساب توكنه مرفوض → بينتقل للتاني', async () => {
   S._reset();
-  const out = await S.generateSuno({ prompt: 'x' }, { env, fetchImpl: makeFetch({ 'Bearer t1': 'auth', 'Bearer t2': 'ok' }), now: () => Date.now(), log: () => {} });
+  const out = await S.generateSuno({ prompt: 'x' }, { env, fetchImpl: makeFetch({ 'Bearer t1': 'auth', 'Bearer t2': 'ok' }), now: () => Date.now(), log: () => {}, allowDecrypt: false });
   assert.equal(out.account, 'a2');
   assert.equal(S.isSpentToday('a1'), true);
 });
 
 await check('كريدت خلص → الحساب التاني', async () => {
   S._reset();
-  const out = await S.generateSuno({ prompt: 'x' }, { env, fetchImpl: makeFetch({ 'Bearer t1': 'credits', 'Bearer t2': 'ok' }), now: () => Date.now(), log: () => {} });
+  const out = await S.generateSuno({ prompt: 'x' }, { env, fetchImpl: makeFetch({ 'Bearer t1': 'credits', 'Bearer t2': 'ok' }), now: () => Date.now(), log: () => {}, allowDecrypt: false });
   assert.equal(out.account, 'a2');
   assert.equal(S.isSpentToday('a1'), true);
 });
@@ -122,7 +122,7 @@ await check('التوصيل لوحده: clip id → mp3 من غير أي حسا�
     if (url.startsWith('https://cdn/')) return { status: 200, ok: true, arrayBuffer: async () => new Uint8Array(4096).buffer };
     throw new Error('unexpected ' + url);
   };
-  const out = await S.deliverClip({ id: 'clip-1', audio_url: 'https://cdn/x.mp3' }, { env, fetchImpl, log: () => {} });
+  const out = await S.deliverClip({ id: 'clip-1', audio_url: 'https://cdn/x.mp3' }, { env, fetchImpl, log: () => {}, allowDecrypt: false });
   assert.equal(out.buf.length, 4096);
   assert.equal(out.via, 'url');
 });
@@ -133,6 +133,39 @@ await check('التوصيل بيفضّل مزوّد فك التشفير لو م�
   const out = await S.deliverClip({ id: 'c9' }, { env, fetchImpl: async () => { throw new Error('no net'); }, downloader });
   assert.equal(out.via, 'decrypt');
   assert.deepEqual(calls, ['c9']);
+});
+
+/* ===== فك التشفير من غير حساب ===== */
+const A = await import('../lib/song/suno_audio.js');
+
+await check('clipIdOf بياخد id من كائن أو نص', () => {
+  assert.equal(A.clipIdOf({ id: 'abc' }), 'abc');
+  assert.equal(A.clipIdOf(' xyz '), 'xyz');
+  assert.equal(A.clipIdOf({ clipId: 'q1' }), 'q1');
+  assert.equal(A.clipIdOf(null), '');
+});
+
+await check('downloadClipAudio: info → decrypt → mp3 من غير أي توكن', async () => {
+  const calls = [];
+  const impl = {
+    clipInfo: async (id) => { calls.push('info:' + id); return { title: 't', media_urls: [{ url: 'https://cdn/x.m4a' }] }; },
+    decryptClip: async (id, url) => { calls.push('decrypt:' + id + ':' + url); return Buffer.alloc(9000, 3); },
+  };
+  const out = await A.downloadClipAudio('03e1569f', { impl, bitrate: '96k', convert: async (buf) => Buffer.concat([buf, Buffer.from('MP3')]) });
+  assert.deepEqual(calls, ['info:03e1569f', 'decrypt:03e1569f:https://cdn/x.m4a']);
+  assert.ok(out.buf.length > 0, 'مفيش mp3');
+  assert.equal(out.info.title, 't');
+});
+
+await check('downloadClipAudio: من غير معرّف → خطأ واضح', async () => {
+  await assert.rejects(() => A.downloadClipAudio({}, { impl: {} }), (e) => e.code === 'no-clip-id');
+});
+
+await check('deliverClip بيستخدم فك التشفير ويرجّع via=decrypt', async () => {
+  const downloader = async (clip) => ({ buf: Buffer.alloc(2500, 1), info: { title: 'x' } });
+  const out = await S.deliverClip({ id: 'c1' }, { env, fetchImpl: async () => { throw new Error('no net'); }, downloader });
+  assert.equal(out.via, 'decrypt');
+  assert.equal(out.buf.length, 2500);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);
