@@ -208,9 +208,9 @@ const devLidsIn = async (chat) => {
   const run = (async () => {
     const ids = new Set();
     /* مفيش جلسة أساسية مفتوحة = مفيش نيدان خالص (مش خطأ) */
-    if (!client.sock) return ids;
+    if (!liveSock()) return ids;
     try {
-      const md = await client.sock.groupMetadata(chat);
+      const md = await liveSock().groupMetadata(chat);
       for (const p of md.participants || []) {
         const pn = numOf(p.phoneNumber || (String(p.jid || '').endsWith('@s.whatsapp.net') ? p.jid : ''));
         if (CMD_DEV_NUMS.has(pn)) [p.id, p.lid].forEach((x) => x && ids.add(numOf(x)));
@@ -247,6 +247,9 @@ const cmdDevHook = async (m, a) => {
   } catch (err) { console.error('[ERIN-ERR] cmdDevHook', err?.message); }
   return false;
 };
+/* السوكت الحيّ: الرئيسي لو مفتوح، وإلا آخر سوكت بوت فرعي شاف رسالة.
+   الجلسة الأساسية لما تبقى مسجلة خروج client.sock بيبقى null، وأي groupMetadata عليه بيرمي. */
+const liveSock = () => client.sock || globalThis.erinSock || null;
 const adminCache = new Map();
 const isGroupAdminMsg = async (m) => {
   try {
@@ -254,7 +257,9 @@ const isGroupAdminMsg = async (m) => {
     if (!chat.endsWith('@g.us')) return false;
     let e = adminCache.get(chat);
     if (!e || Date.now() - e.t > 60000) {
-      const md = await client.sock.groupMetadata(chat);
+      const s0 = liveSock();
+      if (!s0) return false;
+      const md = await s0.groupMetadata(chat);
       const ids = new Set();
       for (const p of md.participants || []) if (p.admin) [p.id, p.lid, p.jid, p.phoneNumber].forEach(x => x && ids.add(numOf(x)));
       e = { t: Date.now(), ids }; adminCache.set(chat, e);
@@ -270,7 +275,8 @@ const ownerIdsIn = async (chat) => {
   if (e && Date.now() - e.t < 60000) return e.ids;
   const ids = new Set([...OWNER_NUMS, ...OWNER_LIDS]);
   try {
-    const md = await client.sock.groupMetadata(chat);
+    const s1 = liveSock();
+    const md = s1 ? await s1.groupMetadata(chat) : { participants: [] };
     for (const p of md.participants || []) {
       const all = [p.id, p.lid, p.jid, p.phoneNumber].filter(Boolean).map(numOf);
       if (all.some(x => OWNER_NUMS.has(x) || OWNER_LIDS.has(x))) all.forEach(x => ids.add(x));
@@ -464,8 +470,10 @@ globalThis.erinSwear = {
   set: (chat, on) => { if (on) swearGroups[chat] = 1; else delete swearGroups[chat]; saveSwear(); },
   isGroupAdmin: isGroupAdminMsg,
   botIsAdmin: async (chat) => {
-    const md = await client.sock.groupMetadata(chat);
-    const me = [client.sock.user?.id, client.sock.user?.lid].filter(Boolean).map(numOf);
+    const s2 = liveSock();
+    if (!s2) return false;
+    const md = await s2.groupMetadata(chat);
+    const me = [s2.user?.id, s2.user?.lid].filter(Boolean).map(numOf);
     return (md.participants || []).some(p => p.admin && [p.id, p.lid, p.jid, p.phoneNumber].filter(Boolean).map(numOf).some(x => me.includes(x)));
   },
 };
@@ -494,10 +502,12 @@ const swearStrike = async (chat, who) => {
   arr.push(now); strikes.set(k, arr);
   if (arr.length <= STRIKE_MAX) return;
   if (!(await globalThis.erinSwear.botIsAdmin(chat))) return;
-  const md = await client.sock.groupMetadata(chat);
+  const s3 = liveSock();
+  if (!s3) return;
+  const md = await s3.groupMetadata(chat);
   if (md.announce) return;
   for (const kk of [...strikes.keys()]) if (kk.startsWith(chat + '|')) strikes.delete(kk);
-  await client.sock.groupSettingUpdate(chat, 'announcement');
+  await s3.groupSettingUpdate(chat, 'announcement');
   lockState[chat] = Date.now() + LOCK_MS; saveLock();
   try { await client.sock.sendMessage(chat, { text: '*🔒 اتقفل الجروب 10 دقايق (للمشرفين بس) بسبب كتر السباب. هيفتح لوحده بعدها*' }); } catch {}
   console.log('[ERIN-SWEAR] group locked', chat);

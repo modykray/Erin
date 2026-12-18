@@ -31,5 +31,20 @@ for (const hook of ['botHook', 'pvtHook', 'stickerHook', 'nomentionHook', 'khazH
   });
 }
 
+await check('liveSock: الفحص الإداري مش بيقرا client.sock على طول', async () => {
+  const at = idx.indexOf('const isGroupAdminMsg = async (m) => {');
+  const end = idx.indexOf('\n};', at);
+  const body = idx.slice(at, end);
+  assert.ok(/liveSock\(\)/.test(body), 'لسه client.sock');
+  assert.ok(!/client\.sock/.test(body), 'لسه بيستخدم client.sock');
+});
+
+await check('sub.js: بيسجّل آخر سوكت فرعي', async () => {
+  const sub = fs.readFileSync(new URL('../sub.js', import.meta.url), 'utf8');
+  const at = sub.indexOf("global.subBots.on('message'");
+  assert.ok(at > 0);
+  assert.ok(/globalThis\.erinSock = b\.sock/.test(sub.slice(at, at + 400)), 'مش بيسجل السوكت');
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

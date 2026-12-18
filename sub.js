@@ -67,6 +67,8 @@ async function sub(client) {
 
 
   global.subBots.on('message', async (uid, msg) => {
+    /* آخر سوكت فرعي شاف رسالة: بيستخدمو أي مسار لسه بيقرا client.sock (زي فحص الأدمن) */
+    try { const b = global.subBots.get(uid); if (b?.sock) globalThis.erinSock = b.sock; } catch {}
     /* كاش «المرة الواحدة» للبوتات الفرعية: الرسالة بتيجي هنا قبل أي فلترة على النص،
        والميديا لوحدها مالهاش body فكانت بتضيع قبل ما توصل لهوكس الأوامر. */
     try { await captureViewOnce(msg); } catch (e) { console.error('[ERIN-VO] sub', e?.message); }

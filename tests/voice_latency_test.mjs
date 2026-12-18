@@ -33,7 +33,7 @@ check('full prompt stays small', () => {
 check('fish timeout defaults to 12s', async () => {});
 {
   const src = (await import('node:fs')).readFileSync('lib/voicebot.js', 'utf8');
-  check('fish timeout env default', () => assert.ok(/FISH_TIMEOUT_MS \|\| 6000/.test(src), 'timeout not set to 6s'));
+  check('fish timeout env default', () => assert.ok(/FISH_TIMEOUT_MS \|\| 4000/.test(src), 'timeout not set to 4s'));
   check('fish tries once before fallback', () => assert.ok(/FISH_TRIES \|\| 1/.test(src), 'لسه بيحاول مرتين قبل الـfallback'));
   check('latency line logged', () => assert.ok(/\[ERIN-VOICE\] lat/.test(src), 'مفيش سطر قياس'));
   check('tts cache wired', () => assert.ok(/TTS_CACHE/.test(src) && /tts-cache-hit/.test(src)));
