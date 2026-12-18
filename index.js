@@ -44,6 +44,8 @@ import { makeVoiceDmHook } from './lib/voice_dm_hook.js';
 import { makeVoiceThreadHook } from './lib/voice_thread.js';
 import { selfNumbers, isSelfChat, noteSent, isSentByUs, isBotId, allowReply } from './lib/selfchat.js';
 import { isLost } from './lib/lost.js';
+import { isGeneralOn } from './lib/general_mode.js';
+import { isDev } from './lib/devlist.js';
 import { downloadContentFromMessage } from '@whiskeysockets/baileys';
 import { installDecoder, webpReport, SOUND_INFO, logChunks, webpCompact, digestB64 } from './lib/soundsticker.js';
 import { makeJarbou3Hook } from './lib/jarbou3_hook.js';
@@ -248,6 +250,7 @@ const isGroupAdminMsg = async (m) => {
     return [m.sender, k.participant, k.participantAlt].some(j => j && e.ids.has(numOf(j)));
   } catch (err) { console.error('[ERIN-ERR] adminCheck', err?.message); return false; }
 };
+const generalNotice = new Map();
 const ownerIdCache = new Map();
 const ownerIdsIn = async (chat) => {
   let e = ownerIdCache.get(chat);
@@ -778,6 +781,27 @@ const powerTimer = setInterval(() => {
       if (!isLost()) return false;
       if (m.fromMe) return false;
       if (isOwnerMsg(m)) return false;
+      return true;
+    } catch { return false; }
+  });
+  /* وضع «عام»: لكل جروب لوحده. لو مقفول، الأعضاء العاديين بيتم تجاهلهم،
+     والمالك/المطور/الأدمن بيفضلوا شغالين. الأذان والتذكيرات مش ردود على أعضاء فمش متأثرة. */
+  cs.beforeHandlers.unshift(async (m) => {
+    try {
+      if (globalThis.erinOff) return false;
+      const chat = m.chat || m.key?.remoteJid || '';
+      if (!String(chat).endsWith('@g.us')) return false;
+      if (isGeneralOn(chat)) return false;
+      if (m.key?.fromMe) return false;
+      if (isOwnerMsg(m)) return false;
+      try { if (isDev(m.sender || m.key?.participant)) return false; } catch {}
+      if (await isGroupAdminMsg(m)) return false;
+      const now = Date.now();
+      if (now - (generalNotice.get(chat) || 0) > 10 * 60 * 1000) {
+        generalNotice.set(chat, now);
+        console.log('[ERIN-GENERAL] ignore member', String(chat).slice(-6));
+        try { await client.sock.sendMessage(chat, { text: '*🔴 البوت مقفول دلوقتي — الأدمن بس اللي بيستخدمه*' }, { quoted: m }); } catch {}
+      }
       return true;
     } catch { return false; }
   });
