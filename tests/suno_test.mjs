@@ -103,5 +103,37 @@ await check('حد .سونو: ٣ في اليوم والرابع مرفوض', () =
   assert.equal(L.take(u, now), true);
 });
 
+await check('التوليد والتوصيل منفصلين: generateClip مش بينزّل صوت', async () => {
+  S._reset();
+  const urls = [];
+  const fetchImpl = async (url, opts = {}) => {
+    urls.push(url);
+    if (url.endsWith('/api/generate/v2/')) return { status: 200, ok: true, json: async () => ({ clips: [{ id: 'clip-1' }] }) };
+    if (url.includes('/api/feed/v2')) return { status: 200, ok: true, json: async () => ({ clips: [{ id: 'clip-1', status: 'complete', audio_url: 'https://cdn/x.mp3', metadata: { duration: 40 } }] }) };
+    throw new Error('unexpected ' + url);
+  };
+  const out = await S.generateClip({ prompt: 'x' }, { env, fetchImpl, now: () => Date.now(), log: () => {} });
+  assert.equal(out.clip.id, 'clip-1');
+  assert.ok(!urls.some((u) => u.startsWith('https://cdn/')), 'نزّل صوت في مرحلة التوليد');
+});
+
+await check('التوصيل لوحده: clip id → mp3 من غير أي حساب', async () => {
+  const fetchImpl = async (url) => {
+    if (url.startsWith('https://cdn/')) return { status: 200, ok: true, arrayBuffer: async () => new Uint8Array(4096).buffer };
+    throw new Error('unexpected ' + url);
+  };
+  const out = await S.deliverClip({ id: 'clip-1', audio_url: 'https://cdn/x.mp3' }, { env, fetchImpl, log: () => {} });
+  assert.equal(out.buf.length, 4096);
+  assert.equal(out.via, 'url');
+});
+
+await check('التوصيل بيفضّل مزوّد فك التشفير لو موجود', async () => {
+  const calls = [];
+  const downloader = async (clip) => { calls.push(clip.id); return Buffer.alloc(3000, 1); };
+  const out = await S.deliverClip({ id: 'c9' }, { env, fetchImpl: async () => { throw new Error('no net'); }, downloader });
+  assert.equal(out.via, 'decrypt');
+  assert.deepEqual(calls, ['c9']);
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
