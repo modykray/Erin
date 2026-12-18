@@ -1,0 +1,62 @@
+/* .صنع — أغنية AI من ACE-Step 1.5 (MIT) عبر مزوّد HTTP قابل للتبديل.
+   .صنع                → ستايل عشوائي وكلمات من الموديل
+   .صنع حزين|رومانسي|مهرجان|راب → نفس الحكاية بالستايل ده
+   .صنع <نص>           → النص هو الكلمات
+   الرد المؤقت بيتشال بعد ما الأغنية تتبعت، والفشل بيقول السبب صريح (مفيش رد وهمي). */
+import { makeSong, styleKeys } from '../../lib/song/index.js';
+import { isConfigured, config } from '../../lib/song/provider.js';
+import { take, refund, remaining, perHour } from '../../lib/song/limit.js';
+
+const LOG = (...a) => console.log('[ERIN-MAKE]', ...a);
+const ERR = (tag, e) => console.error('[ERIN-ERR] make', tag, String(e?.message || e).slice(0, 120));
+
+const MESSAGES = {
+  'not-configured': '*🎵 صناعة الأغاني لسه مش متظبطة من ناحية السيرفر. المطور لازم يظبط مزوّد التوليد الأول.*',
+  unreachable: '*📡 سيرفر الأغاني مش راد دلوقتي. جرب تاني بعد شوية.*',
+  'submit-failed': '*⚠️ سيرفر الأغاني رفض الطلب. جرب تاني بعد شوية.*',
+  'query-failed': '*⚠️ مش قادر أتابع الأغنية مع السيرفر. جرب تاني.*',
+  'download-failed': '*⚠️ الأغنية اتولدت بس مش قادر أنزّلها. جرب تاني.*',
+  'download-empty': '*⚠️ الملف اللي رجع فاضي. جرب تاني.*',
+  timeout: '*⏳ الأغنية خدت وقت أطول من المسموح. جرب تاني أو قصّر الكلمات.*',
+  failed: '*❌ التوليد فشل من ناحية السيرفر. جرب تاني بكلمات أبسط.*',
+  'no-file': '*❌ السيرفر قال إن الأغنية جاهزة بس مفيش ملف. جرب تاني.*',
+};
+
+const handler = async (m, { conn, text }) => {
+  const user = String(m.sender || m.key?.participant || m.chat || '');
+  if (!isConfigured()) {
+    LOG('not-configured');
+    return m.reply(MESSAGES['not-configured']);
+  }
+  const left = remaining(user);
+  if (left <= 0) return m.reply(`*⏳ خلصت حصتك من الأغاني (${perHour()} في الساعة). جرب تاني بعد شوية.*`);
+  if (!take(user)) return m.reply(`*⏳ خلصت حصتك من الأغاني (${perHour()} في الساعة). جرب تاني بعد شوية.*`);
+
+  let note = null;
+  try {
+    note = await conn.sendMessage(m.chat, { text: '🎵 بعمل الأغنية…' }, { quoted: m });
+  } catch {}
+
+  const started = Date.now();
+  try {
+    const out = await makeSong(text, {});
+    const c = config();
+    LOG('ok', JSON.stringify({ mode: out.request.mode, style: out.request.style, bytes: out.buf.length, ms: Date.now() - started }));
+    await conn.sendMessage(m.chat, { audio: out.buf, mimetype: 'audio/mpeg', fileName: 'erin-song.mp3' }, { quoted: m });
+    try { await conn.sendMessage(m.chat, { text: out.caption }, { quoted: m }); } catch {}
+    if (note?.key) { try { await conn.sendMessage(m.chat, { delete: note.key }); } catch {} }
+    if (c.timeoutMs && Date.now() - started > c.timeoutMs * 0.8) LOG('slow', JSON.stringify({ ms: Date.now() - started }));
+  } catch (e) {
+    ERR('fail', e);
+    refund(user);
+    if (note?.key) { try { await conn.sendMessage(m.chat, { delete: note.key }); } catch {} }
+    const msg = MESSAGES[e?.code] || '*❌ حصلت مشكلة وأنا بعمل الأغنية. جرب تاني.*';
+    try { await m.reply(msg); } catch {}
+  }
+};
+
+handler.usage = ['صنع'];
+handler.category = 'ai';
+handler.command = ['صنع'];
+handler.help = `*.صنع* — أغنية AI\n*.صنع حزين / رومانسي / مهرجان / راب* — بستايل\n*.صنع <كلمات>* — الموديل يغني كلماتك\nالستايلات: ${styleKeys().join(' · ')}`;
+export default handler;
