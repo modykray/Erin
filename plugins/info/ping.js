@@ -52,6 +52,18 @@ const rate = (ms) => {
   return 'بطيء 🐌';
 };
 
+/* اسم صاحب النظام على الكارت: البوت الأصلي اسمه Erin، والبوت الفرعي اسم بروفايل اللي نصّبه */
+const MAIN_NUM = () => String(process.env.ERIN_MAIN_NUMBER || '201554302724').replace(/\D/g, '');
+export const ownerName = (conn, m) => {
+  const botNum = String(conn?.user?.id || '').split(':')[0].split('@')[0].replace(/\D/g, '');
+  if (!botNum || botNum === MAIN_NUM()) return 'Erin';
+  const prof = String(conn?.user?.name || conn?.user?.verifiedName || '').trim();
+  if (prof) return prof.slice(0, 30);
+  const who = String(m?.pushName || m?.name || '').trim();
+  if (who) return who.slice(0, 30);
+  return '+' + botNum;
+};
+
 const pingWhatsApp = async (conn, m) => {
   const num = String(m.sender || '').split('@')[0];
   try {
@@ -73,6 +85,7 @@ const handler = async (m, { conn }) => {
     clock = new Date().toLocaleTimeString('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit' });
   } catch {}
 
+  const who = ownerName(conn, m);
   const text = `╭━━━━━━━━━━━━━━━╮
    *𝐄𝐑𝐈𝐍 𝐒𝐘𝐒𝐓𝐄𝐌* 🐦
 ╰━━━━━━━━━━━━━━━╯
@@ -85,7 +98,7 @@ ${online ? '🟢' : '🔴'} *${online ? 'ONLINE' : 'OFFLINE'}*   ⚡ *${ping ===
 🚀 ${bar(ping)}
       *${level(ping)}*
 
-👤 *إيرين* — المالك والمطوّر
+👤 *${who}* — صاحب النظام
 ⏱️ *${shortUp(up)}*  ·  🧠 *${mem.toFixed(0)} MB*
 ⚙️ *${load.toFixed(2)}*  ·  📥 *${diag.inbound}* · 📤 *${diag.sends}*
 ${clock ? `🕒 *${clock}* (القاهرة)\n` : ''}

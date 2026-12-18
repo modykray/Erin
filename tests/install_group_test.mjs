@@ -63,6 +63,13 @@ await check('install is refused outside the install group, with no owner bypass'
   assert.equal(await I.isInstallChat(good, 'NEW@g.us'), true);
 });
 
+await check('install messages stay plain, with no foreign brand', async () => {
+  const fs = await import('node:fs');
+  const src = fs.readFileSync('plugins/subs/sub.js', 'utf8');
+  assert.ok(!/installCard/.test(src), 'install card added (Erin asked to keep install messages as they were)');
+  assert.ok(!/POMNI/i.test(src), 'old foreign brand still there');
+});
+
 await check('the old banned group is not referenced anywhere in the code', async () => {
   const fs = await import('node:fs');
   const hits = [];

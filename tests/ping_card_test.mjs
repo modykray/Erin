@@ -31,11 +31,18 @@ await check('it sends one image card with two buttons', async () => {
   assert.deepEqual(p.buttons.map((b) => b.params.id), ['.بينج', '.المطور']);
 });
 
+await check('the main bot shows Erin, a sub-bot shows its profile name', async () => {
+  const { ownerName } = await import('../plugins/info/ping.js');
+  assert.equal(ownerName({ user: { id: '201554302724:12@s.whatsapp.net' } }, { pushName: 'احمد' }), 'Erin');
+  assert.equal(ownerName({ user: { id: '201000000000:3@s.whatsapp.net', name: 'احمد' } }, { pushName: 'حاجة تانية' }), 'احمد');
+  assert.equal(ownerName({ user: { id: '201000000000:3@s.whatsapp.net' } }, { pushName: 'يوسف' }), 'يوسف');
+});
+
 await check('the card carries the status line, uptime, ram and owner', () => {
   const t = sent[0].caption;
   assert.ok(/ONLINE|OFFLINE/.test(t), 'no status');
   assert.ok(/ms/.test(t), 'no ping');
-  assert.ok(/إيرين/.test(t), 'owner missing');
+  assert.ok(/Erin|احمد/.test(t), 'owner name missing');
   assert.ok(/MB/.test(t), 'ram missing');
   assert.ok(/▰/.test(t), 'no progress bar');
   assert.ok(/أسطوري|محترف|عادي|بطيء|غير معروف/.test(t), 'no level');
