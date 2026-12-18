@@ -43,7 +43,7 @@ await check('مفيش SONG_API_URL → not-configured', async () => {
   await assert.rejects(() => I.makeSong('حزين', { env: {} }), (e) => e.code === 'not-configured');
 });
 
-const env = { SONG_API_URL: 'https://song.example/api', SONG_POLL_MS: '1000' };
+const env = { SONG_API_URL: 'https://song.example/api', SONG_POLL_MS: '1000', SONG_MODE: 'rest' };
 
 await check('المسار الكامل: إرسال → استعلام → تنزيل', async () => {
   let calls = 0;
@@ -121,6 +121,74 @@ await check('الحد: بعد ساعة المكان بيفضى', () => {
   L.take(u, t0); L.take(u, t0); L.take(u, t0);
   assert.equal(L.take(u, t0), false);
   assert.equal(L.take(u, t0 + 61 * 60 * 1000), true);
+});
+
+/* ===== أدابتر Gradio ===== */
+const G = await import('../lib/song/gradio.js');
+
+const infoBody = { named_endpoints: {
+  '/load_model': { parameters: [{ parameter_name: 'model' }] },
+  '/generate_music': { parameters: [
+    { parameter_name: 'caption' }, { parameter_name: 'lyrics' }, { parameter_name: 'audio_duration' },
+    { parameter_name: 'bpm' }, { parameter_name: 'vocal_language' }, { parameter_name: 'seed' } ] },
+} };
+
+await check('detectMode: Space بـGradio → gradio', async () => {
+  P._clearModeCache();
+  const fetchImpl = async (url) => {
+    if (url.endsWith('/gradio_api/info')) return { ok: true, status: 200, json: async () => infoBody };
+    throw new Error('no');
+  };
+  assert.equal(await P.detectMode({ SONG_API_URL: 'https://sp.example', SONG_MODE: 'auto' }, { fetchImpl }), 'gradio');
+});
+
+await check('detectMode: مفيش Gradio → rest', async () => {
+  P._clearModeCache();
+  const fetchImpl = async () => ({ ok: false, status: 404, json: async () => ({}) });
+  assert.equal(await P.detectMode({ SONG_API_URL: 'https://x.example', SONG_MODE: 'auto' }, { fetchImpl }), 'rest');
+});
+
+await check('discover بيختار endpoint التوليد وبيطابق الحقول', async () => {
+  const fetchImpl = async () => ({ ok: true, status: 200, json: async () => infoBody });
+  const ep = await G.discover('https://sp.example', { fetchImpl });
+  assert.equal(ep.apiName, '/generate_music');
+  const fields = ep.params.map((p) => p.field);
+  assert.deepEqual(fields, ['prompt', 'lyrics', 'duration', 'bpm', 'language', 'seed']);
+});
+
+await check('buildData بيرتب القيم على باراميترز الـendpoint', async () => {
+  const params = [{ field: 'prompt' }, { field: 'lyrics' }, { field: 'duration' }, { field: 'language' }, { field: null }];
+  const d = G.buildData(params, { sample_query: 'sad arabic', lyrics: 'كلام', audio_duration: 30, vocal_language: 'ar' });
+  assert.deepEqual(d, ['sad arabic', 'كلام', 30, 'ar', null]);
+});
+
+await check('findAudio بيلاقي الملف جوّه نتيجة متداخلة', () => {
+  const res = [{ meta: 'x' }, [{ url: 'https://sp.example/gradio_api/file=/tmp/a.mp3', orig_name: 'a.mp3' }]];
+  assert.equal(G.findAudio(res), 'https://sp.example/gradio_api/file=/tmp/a.mp3');
+  assert.equal(G.findAudio([{ foo: 'bar' }]), null);
+});
+
+await check('المسار الكامل عبر Gradio', async () => {
+  const fetchImpl = async (url, opts = {}) => {
+    if (url.endsWith('/gradio_api/info')) return { ok: true, status: 200, json: async () => infoBody };
+    if (url.endsWith('/gradio_api/call/generate_music')) return { ok: true, status: 200, json: async () => ({ event_id: 'e1' }) };
+    if (url.endsWith('/gradio_api/call/generate_music/e1')) {
+      return { ok: true, status: 200, text: async () => 'event: complete\ndata: [[{"url":"https://sp.example/gradio_api/file=/tmp/s.mp3","orig_name":"s.mp3"}]]\n\n' };
+    }
+    if (url.includes('/gradio_api/file=')) return { ok: true, status: 200, arrayBuffer: async () => new Uint8Array(5000).buffer };
+    throw new Error('unexpected ' + url);
+  };
+  const out = await I.makeSong('راب', { env: { SONG_API_URL: 'https://sp.example', SONG_MODE: 'gradio' }, fetchImpl });
+  assert.equal(out.buf.length, 5000);
+  assert.equal(out.request.style, 'راب');
+});
+
+await check('Gradio بيرجع error → كود failed', async () => {
+  const fetchImpl = async (url) => {
+    if (url.endsWith('/gradio_api/call/generate_music')) return { ok: true, status: 200, json: async () => ({ event_id: 'e2' }) };
+    return { ok: true, status: 200, text: async () => 'event: error\ndata: "boom"\n\n' };
+  };
+  await assert.rejects(() => G.call('https://sp.example', '/generate_music', [], { fetchImpl }), (e) => e.code === 'failed');
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);
