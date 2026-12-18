@@ -56,7 +56,7 @@ await check('a static sticker is described through one image', async () => {
   const f = path.join(dir, 's.webp');
   webp(f);
   let got = null;
-  const desc = await S.describeSticker(fs.readFileSync(f), {
+  const { desc } = await S.describeSticker(fs.readFileSync(f), {
     sticker: { isAnimated: false },
     ask: async (o) => { got = o; return { text: 'وش غضبان وبيفركش' }; },
   });
@@ -68,13 +68,48 @@ await check('an animated sticker becomes one grid image of frames', async () => 
   const f = path.join(dir, 'a.webp');
   webp(f, { animated: true });
   let got = null;
-  const desc = await S.describeSticker(fs.readFileSync(f), {
+  const { desc } = await S.describeSticker(fs.readFileSync(f), {
     sticker: { isAnimated: true },
     ask: async (o) => { got = o; return { text: 'شخصية بترقص' }; },
   });
   assert.equal(desc, 'شخصية بترقص');
   const png = Buffer.from(got.image.data, 'base64');
   assert.ok(png.length > 500, 'grid image too small');
+});
+
+await check('an audio-carrying media file is detected, extracted and transcribed', async () => {
+  const f = path.join(dir, 'sound.mp4');
+  execFileSync(ff, ['-hide_banner', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1',
+    '-f', 'lavfi', '-i', 'color=c=blue:size=120x120', '-shortest', '-c:v', 'libx264', '-c:a', 'aac', f]);
+  const buf = fs.readFileSync(f);
+  const probe = await S.probeMedia(buf);
+  assert.equal(probe.hasAudio, true, 'audio stream not detected');
+  const mp3 = await S.stickerAudio(buf);
+  assert.ok(mp3 && mp3.length > 500, 'audio not extracted');
+  let heard = false;
+  const { desc, meta } = await S.describeSticker(buf, {
+    sticker: {},
+    transcribe: async () => { heard = true; return 'بيقول يا جماعة'; },
+    ask: async (o) => { assert.ok(o.user.includes('بيقول يا جماعة'), 'transcript not sent to the model'); return { text: 'وش بيغني' }; },
+  });
+  assert.equal(heard, true);
+  assert.equal(meta.audioOk, true);
+  assert.ok(desc.includes('بيقول يا جماعة'), desc);
+});
+
+await check('audio that cannot be transcribed is announced, not treated as silent', async () => {
+  let replied = null;
+  let answered = false;
+  const hook = H.makeStickerUnderstandHook({
+    describe: async () => ({ desc: 'وش', meta: { hasAudio: true, audioOk: false } }),
+    reply: async () => { answered = true; },
+  });
+  const m = stickerMsg(Buffer.from('x'), { key: { id: 'BOT-1', fromMe: true }, message: { audioMessage: { ptt: true } } });
+  m.reply = async (t) => { replied = t; };
+  const r = await hook(m);
+  assert.equal(r, true);
+  assert.equal(answered, false, 'replied as if it heard the audio');
+  assert.ok(/مش سامعه/.test(String(replied)), String(replied));
 });
 
 await check('no temp files are left behind', async () => {
@@ -106,7 +141,7 @@ await check('a sticker on a bot text message is ignored', async () => {
 await check('the hook replies once for a sticker that answers the bot', async () => {
   const replies = [];
   const hook = H.makeStickerUnderstandHook({
-    describe: async () => 'وش مصدوم',
+    describe: async () => ({ desc: 'وش مصدوم', meta: { hasAudio: false } }),
     reply: async (m, opts) => { replies.push(opts); },
   });
   const m = stickerMsg(Buffer.from('sticker-bytes'), { key: { id: 'BOT-1', fromMe: true }, message: { audioMessage: { ptt: true } } });
@@ -120,7 +155,7 @@ await check('the hook replies once for a sticker that answers the bot', async ()
 
 await check('a sticker that cannot be described still gets a reply', async () => {
   const replies = [];
-  const hook = H.makeStickerUnderstandHook({ describe: async () => '', reply: async (m, opts) => { replies.push(opts); } });
+  const hook = H.makeStickerUnderstandHook({ describe: async () => ({ desc: '', meta: {} }), reply: async (m, opts) => { replies.push(opts); } });
   const r = await hook(stickerMsg(Buffer.from('x'), { key: { id: 'BOT-1', fromMe: true }, message: { audioMessage: { ptt: true } } }));
   assert.equal(r, true);
   assert.equal(replies.length, 1);
