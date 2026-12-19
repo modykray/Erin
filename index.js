@@ -909,16 +909,20 @@ try {
       /* الاتصال ممكن يكون على السوكت الأساسي أو على بوت فرعي — بنسأل الاتنين.
          الرقم بيرجع مع الحالة عشان محدش يتلخبط في رقم البوت. */
       const numOfSock = (s) => String(s?.user?.id || s?.user?.lid || '').split(':')[0].split('@')[0];
-      const main = client?.sock || globalThis.erinSock || null;
+      /* السوكت الميت بيفضل شايل user — فالسؤال الصح: الوصلة نفسها مفتوحة؟
+         readyState=1 معناه OPEN في WebSocket. من غيرها مفيش اتصال، مهما كان user موجود. */
+      const wsOpen = (s) => { try { const st = s?.ws?.readyState; return st === 1; } catch { return false; } };
+      const main = client?.sock || null;
       const mainNum = numOfSock(main);
       let subs = [];
       try { subs = global.subBots?.list?.() || []; } catch {}
-      if (mainNum && main) return { connected: true, number: mainNum, source: 'main', subs: subs.length };
+      if (main && mainNum && wsOpen(main)) return { connected: true, number: mainNum, source: 'main', subs: subs.length };
       for (const b of subs) {
+        if (!b || b.connected !== true) continue;
         let s = null;
         try { s = global.subBots.get?.(b.id)?.sock || null; } catch {}
-        const n = numOfSock(s) || String(b?.id || '').replace(/\D/g, '');
-        if (s && n) return { connected: true, number: n, source: 'sub', subs: subs.length };
+        const n = numOfSock(s) || String(b?.phone || '').replace(/\D/g, '');
+        if (s && n && wsOpen(s)) return { connected: true, number: n, source: 'sub', subs: subs.length };
       }
       return { connected: false, number: null, source: 'none', subs: subs.length };
     });

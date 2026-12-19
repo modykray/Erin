@@ -1,5 +1,6 @@
 import { SubBots } from "meowsab";
 import { ensureSubStore, describeClose } from "./lib/substore.js";
+import { snapshotStore, armRestore, applyPendingRestore } from "./lib/sub_backup.js";
 import { captureViewOnce } from "./lib/vo_hook.js";
 
 async function sub(client) {
@@ -54,16 +55,29 @@ async function sub(client) {
     console.log('[ERIN-SUB] load delay', JSON.stringify({ ms: LOAD_DELAY_MS }));
     await new Promise((r) => setTimeout(r, LOAD_DELAY_MS));
   }
+  /* استرجاع جلسة اتقفلت بكود 500 في التشغيل اللي فات — قبل load ومفيش اتصال شغال،
+     فمفيش أي تعارض. مرة واحدة بس لكل رقم (lib/sub_backup.js). */
+  try {
+    const r = applyPendingRestore();
+    if (r.restored.length || r.skipped.length) console.log('[ERIN-SUB] restore', JSON.stringify(r));
+  } catch (e) { console.error('[ERIN-ERR] sub restore', e?.message); }
+
   const loadedCount = await global.subBots.load();
   console.log(`✅ Loaded ${loadedCount} saved bots`);
 
+  /* آخر كود قطع لكل بوت — بنستخدمه عشان نعرف نسترجع ولا لأ */
+  const lastCode = new Map();
+
   global.subBots.on('ready', async (uid, sock) => {
     console.log(`✅ [SubBot ${uid}] Connected!`);
+    /* نسخة من المخزن بعد الاتصال مباشرة: دي اللي بترجّع الجلسة لو واتساب قفلها بكود 500 */
+    try { console.log('[ERIN-SUB] snapshot', JSON.stringify(snapshotStore())); } catch (e) { console.error('[ERIN-ERR] sub snapshot', e?.message); }
     /* سبب أي قطع بكوده، عشان مايبقاش "انقطع" من غير سبب */
     try {
       sock?.ev?.on('connection.update', (u) => {
         if (u?.connection !== 'close') return;
         const d = describeClose(u);
+        lastCode.set(uid, d.code);
         console.log('[ERIN-SUB] close', JSON.stringify({ uid: String(uid).slice(0, 8), code: d.code, why: d.why }));
       });
     } catch (e) { console.log('[ERIN-SUB] listener-fail', String(e?.message || e).slice(0, 60)); }
@@ -73,13 +87,36 @@ async function sub(client) {
     console.log(`🔐 [SubBot ${uid}] Pairing code: ${code}`);
   });
 
+  /* تأخير حلقة الأحداث: لو عدّى نص ثانية يبقى فيه شغل تقيل بيكدّس الحلقة —
+     وده اللي بيسبق رسالة «100 pending update containers». بنقيس ونسجّل بس. */
+  try {
+    let last = Date.now();
+    setInterval(() => {
+      const now = Date.now();
+      const lag = now - last - 15000;
+      last = now;
+      if (lag > 500) console.log('[ERIN-SUB] lag', JSON.stringify({ ms: lag }));
+    }, 15000).unref?.();
+  } catch {}
+
+
+  /* تنزيل واحد لكل بوت في نفس الوقت (شوف تعليق الكاش تحت) */
+  const voBusy = new Set();
 
   global.subBots.on('message', async (uid, msg) => {
     /* آخر سوكت فرعي شاف رسالة: بيستخدمو أي مسار لسه بيقرا client.sock (زي فحص الأدمن) */
     try { const b = global.subBots.get(uid); if (b?.sock) globalThis.erinSock = b.sock; } catch {}
     /* كاش «المرة الواحدة» للبوتات الفرعية: الرسالة بتيجي هنا قبل أي فلترة على النص،
-       والميديا لوحدها مالهاش body فكانت بتضيع قبل ما توصل لهوكس الأوامر. */
-    try { await captureViewOnce(msg); } catch (e) { console.error('[ERIN-VO] sub', e?.message); }
+       والميديا لوحدها مالهاش body فكانت بتضيع قبل ما توصل لهوكس الأوامر.
+       التنزيل بيشتغل في الخلفية وواحد بس لكل بوت في نفس الوقت: التنزيل المتزامن جوه
+       مسار الرسائل بيكدّس طابور تحديثات واتساب (شوفنا «100 pending update containers»)
+       والكدّس ده اللي بيخلي السيرفر يقفل الجهاز بكود 500. */
+    if (!voBusy.has(uid)) {
+      voBusy.add(uid);
+      captureViewOnce(msg)
+        .catch((e) => console.error('[ERIN-VO] sub', e?.message))
+        .finally(() => voBusy.delete(uid));
+    }
     if (msg.key.id.includes("3EB0")) return;
 
     const body = getMessageText(msg);
@@ -108,7 +145,12 @@ async function sub(client) {
   });
 
   global.subBots.on('badSession', (uid) => {
+    const code = Number(lastCode.get(uid) || 0);
     console.log(`⚠️ [SubBot ${uid}] Bad session, removed`);
+    /* 500 = واتساب قفل الجهاز؛ المكتبة مسحت الجلسة. بنسلّح استرجاع مرة واحدة عند الريستارت
+       الجاي بدل ما الربط يضيع. 401 خروج حقيقي ومش بنسترجع. */
+    try { console.log('[ERIN-SUB] arm', JSON.stringify({ uid: String(uid).slice(0, 8), code, ...armRestore(uid, code) })); }
+    catch (e) { console.error('[ERIN-ERR] sub arm', e?.message); }
     try { globalThis.erinTgInstall?.notifyClose(uid, 'badSession'); } catch {}
   });
 
