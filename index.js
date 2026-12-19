@@ -932,6 +932,7 @@ try {
   installPanelRoute({ getClient: () => client });
   installAiTestRoute({ ask: askGeminiChat });
   installRasmTestRoute();
+  try { const { installStkTestRoute } = await import('./lib/stk_test.js'); installStkTestRoute(); } catch (e) { console.error('[ERIN-ERR] stk test route', e?.message); }
 global.webRoutes.push({
     prefix: '/gemtest',
     handler: async (req, res) => {
