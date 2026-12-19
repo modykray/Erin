@@ -56,7 +56,7 @@ const rate = (ms) => {
 };
 
 /* اسم صاحب النظام على الكارت: البوت الأصلي اسمه Erin، والبوت الفرعي اسم بروفايل اللي نصّبه */
-const MAIN_NUM = () => String(process.env.ERIN_MAIN_NUMBER || '201554302724').replace(/\D/g, '');
+const MAIN_NUM = () => String(process.env.ERIN_MAIN_NUMBER || '').replace(/\D/g, '');
 export const ownerName = (conn, m) => {
   const botNum = String(conn?.user?.id || '').split(':')[0].split('@')[0].replace(/\D/g, '');
   if (!botNum || botNum === MAIN_NUM()) return 'Erin';
