@@ -46,6 +46,14 @@ async function sub(client) {
     console.error(`❌ [SubBot ${uid}] Error:`, error?.message || error);
   });
 
+  /* تأخير تحميل البوتات المحفوظة: أثناء النشر بيفضل كونتينر قديم شغال بنفس الجلسة،
+     والجديد لو فتح اتصال فورًا واتساب بيعمل logout للجهاز (401 loggedOut) والجلسة تموت.
+     ٦٠ ثانية بتخلي القديم يخلص خالص. بيتظبط بـ SUB_LOAD_DELAY_MS. */
+  const LOAD_DELAY_MS = Math.max(0, Number(process.env.SUB_LOAD_DELAY_MS || 60000));
+  if (LOAD_DELAY_MS) {
+    console.log('[ERIN-SUB] load delay', JSON.stringify({ ms: LOAD_DELAY_MS }));
+    await new Promise((r) => setTimeout(r, LOAD_DELAY_MS));
+  }
   const loadedCount = await global.subBots.load();
   console.log(`✅ Loaded ${loadedCount} saved bots`);
 
