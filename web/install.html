@@ -192,6 +192,10 @@
       if (tries > 80) { clearInterval(timer); return; }
       try {
         var d = await api('status?sid=' + encodeURIComponent(sid));
+        /* الكود ممكن يوصل بعد ما الصفحة عرضت الشرايط — بنحدّثه أول ما ييجي */
+        if (d.code && ($('code').textContent === '--------' || !$('code').textContent)) {
+          $('code').textContent = d.code;
+        }
         if (d.state === 'ready') {
           clearInterval(timer);
           $('codeCard').classList.add('hidden');

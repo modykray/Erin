@@ -232,6 +232,42 @@ await check('sid مش معروف = 404', async () => {
   assert.equal(out.code, 404);
 });
 
+await check('كود الربط اللي بييجي قبل ما add ترجّع الـuid مبيضيعش (سباق)', async () => {
+  const bus = new EventEmitter();
+  const added = [];
+  bus.add = async (num) => {
+    const uid = 'E' + num;
+    added.push(num);
+    bus.emit('pair', uid, 'EARLY999');   /* قبل الـreturn — زي meowsab */
+    return uid;
+  };
+  bus.list = () => added.map((n) => ({ uid: 'E' + n, phone: n }));
+  bus.get = () => ({ sock: null });
+  global.subBots = bus;
+  const r = await I.startInstall({ number: '201077788888', ip: '5.5.5.5' });
+  assert.ok(r.sid, 'sid');
+  assert.equal(r.code, 'EARLY999', 'code=' + JSON.stringify(r));
+  const st = I.installStatus(r.sid);
+  assert.equal(st.code, 'EARLY999');
+  assert.equal(st.state, 'code');
+});
+
+await check('كود بيوصل بعد الرد: status بيرجّعه بدل ما يفضل فاضي', async () => {
+  const bus = new EventEmitter();
+  const added = [];
+  bus.add = async (num) => { const uid = 'L' + num; added.push(num); return uid; };
+  bus.list = () => added.map((n) => ({ uid: 'L' + n, phone: n }));
+  bus.get = () => ({ sock: null });
+  global.subBots = bus;
+  const r = await I.startInstall({ number: '201099900000', ip: '6.6.6.6', waitMs: 1200 });
+  assert.ok(r.sid, 'sid');
+  assert.equal(r.code, null);
+  bus.emit('pair', 'L201099900000', 'LATE1234');
+  const st = I.installStatus(r.sid);
+  assert.equal(st.code, 'LATE1234');
+  assert.equal(st.state, 'code');
+});
+
 await check('sub.js بيركّب الموقع وأمر المالك موجود', async () => {
   const { readFileSync, existsSync } = await import('node:fs');
   const sub = readFileSync(new URL('../sub.js', import.meta.url), 'utf8');
