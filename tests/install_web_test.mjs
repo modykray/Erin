@@ -130,6 +130,29 @@ await check('العزل: التنصيب بيستخدم subBots بس', async () =
   assert.ok(src.includes("issueToken(num, 'own')"), 'panel token must be own-scoped');
 });
 
+await check('طلب الحذف بيتسجل ويظهر للمالك', () => {
+  const r = I.requestRemoval({ number: '+201011112222', ip: '8.8.8.8' });
+  assert.equal(r.ok, true);
+  assert.ok(!JSON.stringify(r).includes('201011112222'), 'الرقم بيرجع مقنّع');
+  const list = I.pendingRemovals();
+  assert.equal(list.length, 1);
+  assert.ok(!JSON.stringify(list).includes('201011112222'));
+});
+
+await check('الحذف الفعلي بيمسح الجلسة ومجلداتها', async () => {
+  const { mkdirSync, existsSync } = await import('node:fs');
+  const sub = join(dir, 'sub', 'U201011112222');
+  mkdirSync(sub, { recursive: true });
+  assert.ok(existsSync(sub));
+  const subs = makeSubs();
+  global.subBots = subs;
+  const r = await I.purgeSub('201011112222');
+  assert.equal(r.ok, true);
+  assert.ok(r.dirs >= 1);
+  assert.equal(existsSync(sub), false);
+  assert.equal(I.pendingRemovals().length, 0);
+});
+
 /* ===== الراوتر ===== */
 I.installInstallSite();
 const route = global.webRoutes.find((r) => r.prefix === '/install');
@@ -193,6 +216,15 @@ await check('start + status من الـ API', async () => {
 await check('start من أوريجين تاني بيترفض', async () => {
   const out = await hit('POST', '/install/api/start', { body: { number: '201033344444' }, headers: { origin: 'https://evil.example' } });
   assert.equal(out.code, 403);
+});
+
+await check('مسار طلب الحذف من الصفحة', async () => {
+  const out = await hit('POST', '/install/api/remove', { body: { number: '201066677777' }, headers: { origin: 'https://example.test' } });
+  assert.equal(out.code, 200);
+  const d = JSON.parse(out.body);
+  assert.equal(d.ok, true);
+  const bad = await hit('POST', '/install/api/remove', { body: { number: 'x' } });
+  assert.equal(bad.code, 400);
 });
 
 await check('sid مش معروف = 404', async () => {

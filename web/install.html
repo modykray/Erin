@@ -23,6 +23,8 @@
   .card h2{font-size:15.5px;margin:0 0 10px;font-weight:800}
   .warnbox{border-color:rgba(255,181,69,.3);background:linear-gradient(180deg,rgba(255,181,69,.08),rgba(255,181,69,.03))}
   .warnbox b{color:#ffd39a}
+  .plain{margin:10px 0 0;padding-inline-start:18px;color:#cfd9ee;font-size:13px}
+  .plain li{margin-bottom:7px}
   .muted{color:var(--dim);font-size:13px}
   .steps{counter-reset:s;list-style:none;padding:0;margin:0}
   .steps li{position:relative;padding:0 34px 0 0;margin-bottom:10px;font-size:13.5px;color:#cfd9ee}
@@ -70,6 +72,11 @@
     <div class="card warnbox">
       <h2>اقرا ده الأول</h2>
       <p class="muted" style="margin:0">لما تربط رقمك هنا، <b>الرقم بيتحوّل لبوت على سيرفرنا</b>: الرسايل اللي على الرقم بتوصل للسيرفر عشان البوت يرد عليها. يعني الرقم ده بيبقى تحت إدارة السيرفر مش تحت إيدك لوحدك. لو مش مرتاح لكده، متنصّبش.</p>
+      <ul class="plain">
+        <li>البوت بيرد على أوامر الجروبات اللي هو فيها، وبردو على الأوامر اللي تتبعتله على الخاص على الرقم ده.</li>
+        <li><b>تقدر تشيل الربط في أي وقت بنفسك</b> من واتساب: الأجهزة المرتبطة ← اختار الجهاز ← تسجيل خروج. مش محتاج تكلم حد.</li>
+        <li>لو عايز السيرفر يمسح بيانات الربط كلها، اكتب رقمك تحت وابعت طلب الحذف.</li>
+      </ul>
     </div>
 
     <div class="card">
@@ -102,6 +109,16 @@
       <div class="muted" style="margin-top:10px">الكود صالح لمدة دقيقتين. لو خلص، اضغط «رقم تاني» وجرب من جديد.</div>
     </div>
 
+    <div class="card">
+      <h2>طلب حذف الربط</h2>
+      <p class="muted" style="margin:0 0 10px">لو مش عايز البوت شغال على رقمك، ابعت طلب وهنمسح سيشن الرقم من السيرفر. وكمان تقدر تفصل نفسك فورًا من الأجهزة المرتبطة في واتساب.</p>
+      <label class="field"><span>رقم الواتساب</span>
+        <input id="rmNum" class="inp" type="tel" inputmode="numeric" placeholder="201012345678" autocomplete="off" maxlength="18">
+      </label>
+      <button id="rmBtn" class="btn" style="background:rgba(255,93,108,.10);border-color:rgba(255,93,108,.32);color:#ffa8b1">ابعت طلب الحذف</button>
+      <div id="rmMsg" class="err"></div>
+    </div>
+
     <div class="card hidden" id="doneCard">
       <h2>تمام، البوت بقى جاهز ✅</h2>
       <p class="muted">لوحتك الخاصة اتعملت. افتحها من الزرار ده، وهي محبوسة على رقمك انت بس.</p>
@@ -131,7 +148,8 @@
     add_failed:'مقدرناش نبدأ التنصيب. جرب تاني بعد شوية',
     expired:'الطلب خلص وقته، ابدأ من جديد',
     bad_body:'طلب غير صالح',
-    bad_origin:'طلب غير صالح'
+    bad_origin:'طلب غير صالح',
+    bad_number2:'الرقم مش صح'
   };
   function hum(e){ return MSG[e] || 'حصلت مشكلة، جرب تاني'; }
 
@@ -220,6 +238,24 @@
     $('doneCard').classList.add('hidden');
     $('formCard').classList.remove('hidden');
     $('num').value = ''; err('');
+  });
+
+  $('rmBtn').addEventListener('click', async function(){
+    var btn = this; var out = $('rmMsg');
+    out.style.color = '#ff9aa3';
+    var num = ($('rmNum').value || '').trim();
+    if (!num) { out.textContent = 'اكتب الرقم'; return; }
+    btn.disabled = true; btn.textContent = 'بيبعت...';
+    try {
+      await api('remove', { number: num });
+      out.style.color = '#8df3d8';
+      out.textContent = 'اتسجل طلبك ✅ وهنمسح السيشن. ولو مستعجل، افصل الربط من الأجهزة المرتبطة دلوقتي.';
+      $('rmNum').value = '';
+    } catch(e) {
+      out.textContent = hum(e.message);
+    } finally {
+      btn.disabled = false; btn.textContent = 'ابعت طلب الحذف';
+    }
   });
 
   loadInfo();
