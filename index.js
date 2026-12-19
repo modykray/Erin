@@ -654,6 +654,27 @@ const linkHook = async (m, a) => {
     return true;
   } catch (e) { console.error('[ERIN-ERR] linkHook', e?.message); return false; }
 };
+/* ===== حماية الجروبات (lib/group_guard.js) =====
+   نفس منطق .رابط: مفيش حذف للمشرفين ولا للمالك، والرسالة اللي تخالف المفتاح المفعل بتتمسح.
+   الفحص كله في lib/group_guard.js عشان يبقى قابل للاختبار من غير واتساب. */
+let guardMod = null;
+try { guardMod = await import('./lib/group_guard.js'); } catch (e) { console.error('[ERIN-ERR] guard import', e?.message); }
+globalThis.erinGuard = guardMod;
+const guardHook = async (m, a) => {
+  const sock = sockFor(m, a);
+  try {
+    if (!guardMod || globalThis.erinOff) return false;
+    const chat = m.chat || (m.key && m.key.remoteJid) || '';
+    if (!chat.endsWith('@g.us') || m.key?.fromMe) return false;
+    const why = guardMod.violation(chat, m);
+    if (!why) return false;
+    if (isOwnerMsg(m) || await isGroupAdminMsg(m)) return false;
+    await sock.sendMessage(chat, { delete: m.key });
+    console.log('[ERIN-GUARD] deleted', JSON.stringify({ why }));
+    return true;
+  } catch (e) { console.error('[ERIN-ERR] guardHook', e?.message); return false; }
+};
+
 /* ===== command rescue: strip tatweel/diacritics/invisible chars from the command token ===== */
 const AR_JUNK = /[\u200B-\u200F\u202A-\u202E\u2060\uFEFF\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g;
 const stripAr = (x) => (x || '').normalize('NFKC').replace(AR_JUNK, '');
@@ -768,6 +789,7 @@ const powerTimer = setInterval(() => {
     console.log('[ERIN-GUARD] hook installed');
   } catch (e) { console.error('[ERIN-ERR] guard install', e?.message); }
   cs.beforeHandlers.unshift(linkHook);
+  try { cs.beforeHandlers.unshift(guardHook); } catch {}
   cs.beforeHandlers.unshift(swearHook);
   cs.beforeHandlers.unshift(cmdFixHook);
   /* رسايل رقم البوت:
@@ -932,7 +954,6 @@ try {
   installPanelRoute({ getClient: () => client });
   installAiTestRoute({ ask: askGeminiChat });
   installRasmTestRoute();
-  try { const { installStkTestRoute } = await import('./lib/stk_test.js'); installStkTestRoute(); } catch (e) { console.error('[ERIN-ERR] stk test route', e?.message); }
 global.webRoutes.push({
     prefix: '/gemtest',
     handler: async (req, res) => {
