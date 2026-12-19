@@ -24,8 +24,18 @@ const MESSAGES = {
   'no-file': '*❌ السيرفر قال إن الأغنية جاهزة بس مفيش ملف. جرب تاني.*',
 };
 
+/* .صنع واقف دلوقتي: مزوّد ACE-Step نفسه بيرمي error فاضي على كل طلب (اتأكد بثلاث نداءات).
+   لحد ما يتصلح، الأمر بيرد برسالة واضحة بدل ما يفضل يحاول ويفشل في السكوت.
+   أول ما يشتغل: SONG_MAINTENANCE=0. */
+const MAINTENANCE = String(process.env.SONG_MAINTENANCE ?? '1') !== '0';
+const MAINT_MSG = '*🛠️ صناعة الأغاني تحت الإصلاح دلوقتي*\n> استخدم *.سونو* لحد ما ترجع.';
+
 const handler = async (m, { conn, text }) => {
   const user = String(m.sender || m.key?.participant || m.chat || '');
+  if (MAINTENANCE) {
+    LOG('maintenance');
+    return m.reply(MAINT_MSG);
+  }
   if (!isConfigured()) {
     LOG('not-configured');
     return m.reply(MESSAGES['not-configured']);

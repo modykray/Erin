@@ -10,7 +10,7 @@
    ولو مفيش كليب في المدى (١٢٠–٢٤٠ ث) بناخد الأطول؛ ولو الأطول لسه أقل من ١٢٠ بنقول للمستخدم
    إن سونو رجّع كليب قصير ونسيبه هو يقرر — مش بنبعته على إنه تمام. */
 import { generateSuno, sunoConfigured } from '../../lib/song/suno.js';
-import { take, refund, remaining, perDay } from '../../lib/song/suno_limit.js';
+import { takeBoth, refundBoth, remaining, perDay, globalRemaining, lastUsedAt, markUsed, globalPerDay } from '../../lib/song/suno_limit.js';
 import { toMp3 } from '../../lib/song/convert.js';
 import { buildBrief, looksLikeLyrics, styleTags } from '../../lib/song/suno_brief.js';
 
@@ -68,7 +68,25 @@ const handler = async (m, { conn, text }) => {
   }
   const left = remaining(user);
   if (left <= 0) return m.reply(`*⏳ خلصت حصتك من سونو النهاردة (${perDay()} في اليوم). جرب بكرة.*`);
-  if (!take(user)) return m.reply(`*⏳ خلصت حصتك من سونو النهاردة (${perDay()} في اليوم). جرب بكرة.*`);
+  /* كولداون بين كل أغنية والتانية لنفس الشخص — الحسابات كريدتها محدود */
+  const COOLDOWN_MS = Math.max(60000, Number(process.env.SUNO_COOLDOWN_MS || 300000));
+  const since = Date.now() - lastUsedAt(user);
+  if (since < COOLDOWN_MS) {
+    const wait = Math.ceil((COOLDOWN_MS - since) / 60000);
+    LOG('cooldown', JSON.stringify({ waitMin: wait }));
+    return m.reply(`*⏳ استنى ${wait} دقيقة قبل أغنية تانية.*\n> الكريدت محدود، فكل واحد له أغنية كل ${Math.round(COOLDOWN_MS / 60000)} دقايق.`);
+  }
+  if (globalRemaining() <= 0) {
+    LOG('global-cap', JSON.stringify({ cap: globalPerDay() }));
+    return m.reply('*⏳ حصة البوت من أغاني سونو خلصت النهاردة. جرب بكرة.*');
+  }
+  const slot = takeBoth(user);
+  if (!slot.ok) {
+    return m.reply(slot.reason === 'global'
+      ? '*⏳ حصة البوت من أغاني سونو خلصت النهاردة. جرب بكرة.*'
+      : `*⏳ خلصت حصتك من سونو النهاردة (${perDay()} في اليوم). جرب بكرة.*`);
+  }
+  markUsed(user);
 
   let note = null;
   try { note = await conn.sendMessage(m.chat, { text: '🎵 بعمل الأغنية على سونو…' }, { quoted: m }); } catch {}
@@ -83,7 +101,7 @@ const handler = async (m, { conn, text }) => {
 
     /* كليب قصير: منبعتهوش على إنه تمام، نسيب القرار للمستخدم */
     if (out.short) {
-      refund(user);
+      refundBoth(user);
       LOG('short', JSON.stringify({ sec, durations: out.durations || [] }));
       await delNote();
       try {
@@ -100,7 +118,7 @@ const handler = async (m, { conn, text }) => {
     await delNote();
   } catch (e) {
     ERR('fail', e);
-    refund(user);
+    refundBoth(user);
     await delNote();
     const msg = MESSAGES[e?.code] || '*❌ حصلت مشكلة وأنا بعمل الأغنية على سونو. جرب تاني.*';
     try { await m.reply(msg); } catch {}
