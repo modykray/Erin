@@ -70,6 +70,40 @@ async function sub(client) {
      لكود القطع. ده كان سبب إن النسخة الاحتياطية عمرها ما اشتغلت لبوت محفوظ. */
   global.subBots.on('ready', async (uid, sock) => {
     console.log(`✅ [SubBot ${uid}] Connected!`);
+    /* تشخيص الإرسال: بنلف sendMessage/relayMessage عشان نعرف كل رسالة خارجة نجحت ولا فشلت.
+       من غير ده أي فشل في الإرسال بيعدي صامت (الأمر بيتنفذ والرد مبيوصلش). */
+    try {
+      const tag = (chat) => String(chat || '').slice(0, 30);
+      if (typeof sock?.sendMessage === 'function' && !sock.__erinOut) {
+        sock.__erinOut = true;
+        const origSend = sock.sendMessage.bind(sock);
+        sock.sendMessage = async (...args) => {
+          try {
+            const r = await origSend(...args);
+            console.log('[ERIN-OUT] ok', JSON.stringify({ via: 'sendMessage', chat: tag(args[0]), id: r?.key?.id || '' }));
+            return r;
+          } catch (e) {
+            console.log('[ERIN-OUT] fail', JSON.stringify({ via: 'sendMessage', chat: tag(args[0]), err: String(e?.message || e).slice(0, 120) }));
+            throw e;
+          }
+        };
+      }
+      if (typeof sock?.relayMessage === 'function' && !sock.__erinRelay) {
+        sock.__erinRelay = true;
+        const origRelay = sock.relayMessage.bind(sock);
+        sock.relayMessage = async (...args) => {
+          try {
+            const r = await origRelay(...args);
+            console.log('[ERIN-OUT] ok', JSON.stringify({ via: 'relay', chat: tag(args[0]), id: r?.key?.id || '' }));
+            return r;
+          } catch (e) {
+            console.log('[ERIN-OUT] fail', JSON.stringify({ via: 'relay', chat: tag(args[0]), err: String(e?.message || e).slice(0, 120) }));
+            throw e;
+          }
+        };
+      }
+      console.log('[ERIN-OUT] wrapped', JSON.stringify({ uid: String(uid).slice(0, 8) }));
+    } catch (e) { console.log('[ERIN-OUT] wrap-fail', String(e?.message || e).slice(0, 80)); }
     /* نسخة من المخزن بعد الاتصال مباشرة: دي اللي بترجّع الجلسة لو واتساب قفلها بكود 500 */
     try { console.log('[ERIN-SUB] snapshot', JSON.stringify(snapshotStore())); } catch (e) { console.error('[ERIN-ERR] sub snapshot', e?.message); }
     /* سبب أي قطع بكوده، عشان مايبقاش "انقطع" من غير سبب */

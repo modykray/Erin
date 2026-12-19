@@ -76,7 +76,15 @@ const pingWhatsApp = async (conn, m) => {
   } catch { return null; }
 };
 
-export const sendPingCard = async (m, { conn }) => {
+export const sendPingCard = async (m, ctx) => {
+  const conn = ctx?.conn || globalThis.erinSock || null;
+  console.log('[ERIN-PING] enter', JSON.stringify({
+    hasCtx: !!ctx,
+    hasConn: !!conn,
+    btn: typeof conn?.sendButton === 'function',
+    msg: typeof conn?.sendMessage === 'function',
+    chat: String(m?.chat || '').slice(0, 28),
+  }));
   const ping = await pingWhatsApp(conn, m);
   const up = (Date.now() - (diag.bootAt || Date.now())) / 1000;
   const mem = process.memoryUsage().rss / 1024 / 1024;
@@ -125,10 +133,18 @@ ${clock ? `🕒 *${clock}* (القاهرة)\n` : ''}
     interactiveConfig: { buttons_limits: 10, list_title: 'إيرن ييغر', button_title: 'Click Here' },
   };
   try {
+    if (typeof conn?.sendButton !== 'function') throw new Error('no-sendButton');
     await conn.sendButton(m.chat, payload, m);
+    console.log('[ERIN-PING] card-sent');
   } catch (e) {
-    console.log('[ERIN-PING] card-fallback', String(e?.message || e).slice(0, 60));
-    await conn.sendMessage(m.chat, { text: `${text}\n\n> ${CHANNEL()}` }, { quoted: m });
+    console.log('[ERIN-PING] card-fallback', String(e?.message || e).slice(0, 80));
+    /* الرد النصي في try لوحده: قبل كده لو هو كمان فشل كان الخطأ بيتبلع والرد ميتبعتش خالص */
+    try {
+      await conn.sendMessage(m.chat, { text: `${text}\n\n> ${CHANNEL()}` }, { quoted: m });
+      console.log('[ERIN-PING] text-sent');
+    } catch (e2) {
+      console.log('[ERIN-PING] text-fail', String(e2?.message || e2).slice(0, 120));
+    }
   }
 };
 
