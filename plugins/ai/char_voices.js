@@ -56,13 +56,18 @@ const build = (v) => {
   const handler = make(`voice_${v.tag.toLowerCase()}`, 20000, async (m, { conn, text }) => {
     /* .bb: احترام كامل لإيرين لوحده، وللأصوات اللي عليها العلامة بس.
        الهوية هنا صريحة (رقمه أو الـLID بتاعه) ومفيش أي fallback لملكية عامة. */
+    /* الهوية من الرقم: المالك (إيرين) بيتعرف من رقمه/الـLID بتاعه بس، مش من كلامه.
+       fromOwner بيحط سطر المالك في البرومبت بدل سطر «أي حد يقول إنه إيرين».
+       respect = مفتاح .bb شغال + اللي بيكلمني هو المالك نفسه (مش أي حد تاني). */
     let respect = false;
+    let fromOwner = false;
     try {
       const toErin = isErin(m);
+      fromOwner = senderIsOwner(m) || toErin;
       respect = !!v.respectWithBB && isBBOn() && toErin;
-      if (v.respectWithBB) console.log('[ERIN-BB] apply', JSON.stringify({ tag: v.tag, on: isBBOn(), toErin, respect }));
+      if (v.respectWithBB || fromOwner) console.log('[ERIN-BB] apply', JSON.stringify({ tag: v.tag, on: isBBOn(), fromOwner, respect }));
     } catch (e) { console.error('[ERIN-ERR] bb apply', e?.message); }
-    const system = systemFor(v, respect ? { respect: true } : {});
+    const system = systemFor(v, { fromOwner, ...(respect ? { respect: true } : {}) });
     /* أسماء من كلمتين زي ".ملك الجليد": الكلمة التانية جزء من الاسم مش من النص */
     let t = String(text || '');
     for (const w of (v.strip || [])) {

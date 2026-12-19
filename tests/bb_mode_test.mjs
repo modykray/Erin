@@ -64,5 +64,36 @@ await check('Sukuna carries the flag and other voices do not', async () => {
   assert.ok(!rows.find((v) => v.tag === 'GUMBALL').respectWithBB);
 });
 
+
+await check('owner message carries the owner line instead of the impostor line', () => {
+  const sys = P.personaSystem('سوكونا', { lang: true, fromOwner: true });
+  assert.ok(sys.includes(P.OWNER_HERE_LINE), 'owner line missing');
+  assert.ok(!sys.includes(P.IMPOSTOR_LINE), 'impostor line still there for the owner');
+  assert.ok(/الحقيقي/.test(sys) === false || /ممنوع تمامًا تقول إنك/.test(sys), 'owner line wording');
+});
+
+await check('everyone else still gets the impostor line and no owner line', () => {
+  const sys = P.personaSystem('سوكونا', { lang: true });
+  assert.ok(sys.includes(P.IMPOSTOR_LINE));
+  assert.ok(!sys.includes(P.OWNER_HERE_LINE));
+});
+
+await check('.bb on: respect for the owner only, others stay normal', () => {
+  B.setBB(true);
+  const ownerSys = P.personaSystem('سوكونا', { lang: true, fromOwner: true, respect: B.respectFor(true, true) });
+  const otherSys = P.personaSystem('سوكونا', { lang: true, fromOwner: false, respect: B.respectFor(true, false) });
+  assert.ok(ownerSys.includes(P.RESPECT_LINE), 'owner must get respect');
+  assert.ok(!otherSys.includes(P.RESPECT_LINE), 'others must not get respect');
+  assert.ok(otherSys.includes(P.SLANG_LINE), 'others keep normal tone');
+  B.setBB(false);
+});
+
+await check('all voices read the owner identity from the number', () => {
+  const src = fs.readFileSync('plugins/ai/char_voices.js', 'utf8');
+  assert.ok(/fromOwner = senderIsOwner\(m\) \|\| toErin/.test(src), 'owner detection not wired');
+  assert.ok(/const toErin = isErin\(m\)/.test(src), 'identity not read from the number');
+  assert.ok(/systemFor\(v, \{ fromOwner/.test(src), 'owner line not passed to the prompt');
+});
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
