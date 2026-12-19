@@ -1,6 +1,6 @@
 import './lib/relink.js';
 import './lib/logredact.js';
-import { noteInbound, noteDrop, noteSend, noteUpsert, noteConnection, noteHistory, installLastInRoute, installHealthRoute } from './lib/lastin.js';
+import { noteInbound, noteDrop, noteSend, noteUpsert, noteConnection, noteHistory, installLastInRoute, installHealthRoute, setLiveProbe } from './lib/lastin.js';
 import "./lib/web.js";
 import { installErrorLog } from './lib/errlog.js';
 installErrorLog();
@@ -902,6 +902,17 @@ setTimeout(async () => {
 try {
   installLastInRoute();
   installHealthRoute();
+  /* فحص الصحة بيسأل السوكت الحقيقي — مش عدّاد connection.update اللي بيبقى صفر
+     لو الاتصال جاي من مسار تاني. الرقم بيرجع في /health كمان. */
+  try {
+    setLiveProbe(() => {
+      const s = client?.sock || globalThis.erinSock || null;
+      const raw = String(s?.user?.id || s?.user?.lid || '');
+      const num = raw.split(':')[0].split('@')[0];
+      const open = !!s && (s.ws?.isOpen === true || s.ws?.readyState === 1 || !!s?.user);
+      return { connected: !!num && open, number: num || null, source: s ? (globalThis.erinSock && globalThis.erinSock === s ? 'global' : 'client') : 'none' };
+    });
+  } catch (e) { console.error('[ERIN-ERR] live probe', e?.message); }
   installSessionImportRoute({ getClient: () => client });
   installDataRoutes({ getClient: () => client });
   installPanelRoute({ getClient: () => client });
