@@ -132,6 +132,18 @@ ${clock ? `🕒 *${clock}* (القاهرة)\n` : ''}
     newsletter: { name: 'إيرن ييغر', jid: globalThis.CH_JID },
     interactiveConfig: { buttons_limits: 10, list_title: 'إيرن ييغر', button_title: 'Click Here' },
   };
+  /* الكارت بالأزرار بيتبعت من غير خطأ بس المستلم مش بيشوفه (واتساب بيرمي رسالة
+     فيها أزرار/نيوزليتر من جهاز مربوط). فالأصل بقى رسالة نصية — بتوصل مضمونة —
+     والكارت بيتفعّل بـERIN_PING_CARD=1 لو رجع يشتغل. */
+  if (process.env.ERIN_PING_CARD !== '1') {
+    try {
+      await conn.sendMessage(m.chat, { text: `${text}\n\n> ${CHANNEL()}` }, { quoted: m });
+      console.log('[ERIN-PING] text-sent');
+      return;
+    } catch (e) {
+      console.log('[ERIN-PING] text-fail', String(e?.message || e).slice(0, 120));
+    }
+  }
   try {
     if (typeof conn?.sendButton !== 'function') throw new Error('no-sendButton');
     await conn.sendButton(m.chat, payload, m);
