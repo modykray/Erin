@@ -165,6 +165,7 @@ import { OWNER_NUMS, OWNER_LIDS, isOwnerJid } from './lib/owner_ids.js';
 import { channelUrl } from './lib/channel.js';
 import { captureViewOnce } from './lib/vo_hook.js';
 import { sunoAdminRoute } from './lib/song/suno_admin.js';
+import { tgReadRoute } from './lib/numbers/tgread_route.js';
 globalThis.erinOff = false;
 const ADMIN_FILE = POWER_FILE.replace('erin_power_off', 'erin_admin_only');
 globalThis.erinAdminOnly = false;
@@ -1792,6 +1793,7 @@ globalThis.__erinLiveSock = () => client.sock;
    مسار واحد بس، بهيدر x-suno-key (سر في SUNO_ADMIN_KEY)، وبياخد {email, session, device_id}.
    مفيش قراءة ولا أي فعل تاني. لو السر مش متظبط المسار بيرجع 404. */
 /* مؤقت: /start لـsmslybot للتأكد إن الإرسال شغال — بيتشال بعد ما يخلص */
+try { global.webRoutes.push({ prefix: '/tgread', handler: tgReadRoute }); } catch (e) { console.error('[ERIN-ERR] tgread route', e?.message); }
 try { global.webRoutes.push({ prefix: '/suno-accounts', handler: sunoAdminRoute }); console.log('[ERIN-SUNO] admin route on /suno-accounts'); } catch (e) { console.error('[ERIN-ERR] suno route', e?.message); }
 const lidToPn = new Map();
 const wrapTimer = setInterval(() => {
