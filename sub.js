@@ -104,6 +104,14 @@ async function sub(client) {
     try { globalThis.erinTgInstall?.notifyClose(uid, 'badSession'); } catch {}
   });
 
+  /* موقع التنصيب: نفس نظام البوتات الفرعية من المتصفح (رقم → كود ربط → بوت + لوحة) */
+  try {
+    const { installInstallSite } = await import('./lib/install_web.js');
+    installInstallSite();
+  } catch (e) {
+    console.error('[ERIN-ERR] install site', e?.message);
+  }
+
   return global.subBots;
 }
 

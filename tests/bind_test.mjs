@@ -28,7 +28,7 @@ await check('الحزمة فيها اسم الجروب واللينك والرس
     invite: 'https://chat.whatsapp.com/ABC123',
     reported: { id: 'bad', sender: '201333333333@s.whatsapp.net', name: 'مخالف', ts: now - 180000, text: 'الرسالة اللي فيها المخالفة', type: 'conversation' },
     around: pickAround(entries, 'bad', 5),
-    botNum: '201044013292',
+    botNum: '201000000099',
   });
   assert.ok(b.text.includes('جروب تجريبي'), 'اسم الجروب مش موجود');
   assert.ok(b.text.includes('https://chat.whatsapp.com/ABC123'), 'اللينك مش موجود');
@@ -71,8 +71,8 @@ const mkConn = (opts = {}) => {
   const sent = [];
   return {
     sent,
-    user: { id: '201044013292:5@s.whatsapp.net', lid: '999@s.whatsapp.net' },
-    groupMetadata: async () => ({ subject: opts.subject || 'جروب تجريبي', participants: opts.participants || [{ id: '201044013292@s.whatsapp.net', admin: 'admin' }] }),
+    user: { id: '201000000099:5@s.whatsapp.net', lid: '999@s.whatsapp.net' },
+    groupMetadata: async () => ({ subject: opts.subject || 'جروب تجريبي', participants: opts.participants || [{ id: '201000000099@s.whatsapp.net', admin: 'admin' }] }),
     groupInviteCode: async () => { if (opts.inviteFail) throw new Error('not admin'); return 'INV123'; },
     sendMessage: async (to, payload) => { sent.push({ to, payload }); return { key: { id: 'm1' } }; },
   };
@@ -107,7 +107,7 @@ await check('المطور: رسالة واحدة بس في الخاص، ومفي
 });
 
 await check('البوت مش أدمن: مفيش لينك، والباقي شغال', async () => {
-  const conn = mkConn({ participants: [{ id: '201044013292@s.whatsapp.net', admin: null }] });
+  const conn = mkConn({ participants: [{ id: '201000000099@s.whatsapp.net', admin: null }] });
   await bind(mkMsg(), { conn, text: '' });
   assert.equal(conn.sent.length, 1);
   assert.ok(conn.sent[0].payload.text.includes('مش متاح'), 'المفروض يقول اللينك مش متاح');
