@@ -123,5 +123,5 @@ const handler = async (m, { conn, text }) => {
 
 handler.usage = ['جيمناي'];
 handler.category = 'ai';
-handler.command = ['جيمناي', 'جيميناي', 'gemini'];
+handler.command = ['جيمناي', 'جيميناي', 'جيميني', 'gemini'];
 export default handler;

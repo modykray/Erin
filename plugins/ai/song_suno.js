@@ -127,6 +127,6 @@ const handler = async (m, { conn, text }) => {
 
 handler.usage = ['سونو'];
 handler.category = 'ai';
-handler.command = ['سونو'];
+handler.command = ['سونو', 'الحان', 'الحان_سونو'];
 handler.help = '*.سونو <وصف أو كلمات>* — أغنية من Suno (بيتبدّل بين الحسابات لما واحدة تخلص)';
 export default handler;
