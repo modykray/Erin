@@ -79,8 +79,6 @@ const sendServices = async (conn, m, chat) => {
   const lines = list.map((s, i) => `${i + 1}) ${s.label}`);
   const body = ['📱 *اختار الخدمة*', '', lines.join('\n'), '', '> دوس على الزرار تحت أو اكتب رقم الخدمة'].join('\n');
   const buttons = list.slice(0, 6).map((s, i) => btn(s.label, `.رقم خ س ${i + 1}`));
-  /* زرار «اونلاين» تحت الخدمات: بيعرض البلاد الشغالة دلوقتي فعلًا */
-  buttons.push(btn('🟢 اونلاين', '.رقم خ ن'));
   return card(conn, m, {
     caption: body,
     footer: adapter.isReady() ? 'الأرقام بتيجي من المصدر المتوصل' : 'المصدر لسه مش متوصل',
@@ -100,6 +98,8 @@ const sendCountries = async (conn, m, chat, serviceId) => {
   const mk = (rows) => {
     const b = rows.map((c, i) => btn(c.label.slice(0, 24), `.رقم خ د ${i + 1}`));
     b.push(btn('⬅️ الخدمات', '.رقم خ ر'));
+    /* «اونلاين» تحت «الخدمات» في شاشة الدول: البلاد الشغالة للخدمة المختارة */
+    b.push(btn('🟢 اونلاين', '.رقم خ ن'));
     return b;
   };
   try {
@@ -117,8 +117,8 @@ const sendCountries = async (conn, m, chat, serviceId) => {
    ده بيرتّب البلاد على الأساس ده. */
 const sendOnline = async (conn, m, chat) => {
   const st = state.get(chat) || {};
-  const services = st.services || (await adapter.listServices());
-  const svc = st.serviceId || (services[0] && services[0].id) || null;
+  /* القياس مربوط بالخدمة المختارة: من غير خدمة بنرجّعه لشاشة الخدمات */
+  const svc = st.serviceId || null;
   if (!svc) return sendServices(conn, m, chat);
   let list = [];
   try { list = await adapter.listCountries(svc); } catch (e) { ERR('online-countries', e); }
