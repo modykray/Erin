@@ -63,6 +63,14 @@ await check('the respectful prompt goes to Erin and the normal one to everyone e
   assert.ok(!otherSys.includes(P.RESPECT_LINE), 'respect leaked to a normal member');
 });
 
+
+await check('all three of his numbers count as the owner', () => {
+  for (const n of ['201044019293', '201554302724', '201044013292']) {
+    assert.equal(E.isErin(msg({ sender: n + '@s.whatsapp.net' })), true, n + ' مش متعرف');
+  }
+  assert.equal(E.isErin(msg({ sender: '201118967793@s.whatsapp.net' })), false, 'عضو عادي اتعرف كمالك');
+});
+
 await check('the voice handler decides respect with isErin, not the general owner flag', () => {
   const src = fs.readFileSync('plugins/ai/char_voices.js', 'utf8');
   assert.ok(/respect = !!v\.respectWithBB && isBBOn\(\) && toErin/.test(src), 'respect not gated on isErin');
