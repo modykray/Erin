@@ -22,7 +22,7 @@ const MEMBER = '201888888888@s.whatsapp.net';
 const mk = ({ sender = OWNER, args = [], admin = false } = {}) => {
   const calls = [];
   const conn = {
-    user: { id: '249125241332@s.whatsapp.net' },
+    user: { id: '201111111111@s.whatsapp.net' },
     sendButton: async (chat, payload) => { calls.push({ kind: 'button', chat, payload }); return { key: { id: 'C1' } }; },
     sendMessage: async (chat, payload) => { calls.push({ kind: 'msg', chat, payload }); return { key: { id: 'M1' } }; },
   };

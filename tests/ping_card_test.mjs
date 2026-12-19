@@ -5,6 +5,9 @@ import fs from 'node:fs';
 let pass = 0, fail = 0;
 const check = async (n, fn) => { try { await fn(); pass++; } catch (e) { fail++; console.log('FAIL', n, '-', e.message); } };
 
+/* رقم البوت الأساسي بييجي من env في الإنتاج — في الاختبار بنحطه صريح */
+process.env.ERIN_MAIN_NUMBER = process.env.ERIN_MAIN_NUMBER || '201012345678';
+
 const src = fs.readFileSync('plugins/info/ping.js', 'utf8');
 const mod = await import('../plugins/info/ping.js');
 const handler = mod.default;
@@ -34,7 +37,7 @@ await check('it sends one image card with two buttons', async () => {
 
 await check('the main bot shows Erin, a sub-bot shows its profile name', async () => {
   const { ownerName } = await import('../plugins/info/ping.js');
-  assert.equal(ownerName({ user: { id: '201554302724:12@s.whatsapp.net' } }, { pushName: 'احمد' }), 'Erin');
+  assert.equal(ownerName({ user: { id: '201012345678:12@s.whatsapp.net' } }, { pushName: 'احمد' }), 'Erin');
   assert.equal(ownerName({ user: { id: '201000000000:3@s.whatsapp.net', name: 'احمد' } }, { pushName: 'حاجة تانية' }), 'احمد');
   assert.equal(ownerName({ user: { id: '201000000000:3@s.whatsapp.net' } }, { pushName: 'يوسف' }), 'يوسف');
 });

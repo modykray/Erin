@@ -16,7 +16,7 @@ const check = async (n, fn) => { try { await fn(); pass++; } catch (e) { fail++;
 
 const P = await import('../lib/panel.js');
 
-const BOT = '201554302724:12@s.whatsapp.net';
+const BOT = '201012345678:12@s.whatsapp.net';
 const BOT_LID = '168659775398062:12@lid';
 const GROUP = '120363413125594895@g.us';
 
@@ -172,8 +172,8 @@ await check('التاج ظاهر: الأسماء + المنشنز، والبوت
   assert.equal(p.count, 3);
   assert.equal(p.mentions.length, 3);
   assert.ok(p.text.includes('@201001234567'));
-  assert.ok(!p.text.includes('201554302724'));
-  assert.ok(!p.mentions.some((m) => String(m).includes('201554302724')));
+  assert.ok(!p.text.includes('201012345678'));
+  assert.ok(!p.mentions.some((m) => String(m).includes('201012345678')));
 });
 
 await check('التاج المخفي: منشنز من غير أسماء', () => {
@@ -271,7 +271,7 @@ await check('الـ state بيرجع البوت والجروبات والأوا�
   const out = await hit('GET', '/panel/api/state', { headers: { cookie: 'erin_panel=' + encodeURIComponent(c) } });
   assert.equal(out.code, 200);
   const d = JSON.parse(out.body);
-  assert.equal(d.bot.number, '+201554302724');
+  assert.equal(d.bot.number, '+201012345678');
   assert.equal(d.counts.groups, 2);
   assert.equal(d.counts.admins, 1);
   assert.ok(d.counts.commands >= 2);

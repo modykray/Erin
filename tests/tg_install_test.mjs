@@ -54,17 +54,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /* ---------- ١) التحقق من الرقم ---------- */
 await check('validPhone: يقبل رقم دولي ويرفض القصير ورقم البوت نفسه', () => {
-  assert.equal(normalizePhone('+20 155-430-2724'), '201554302724');
-  assert.ok(validPhone('201554302724'));
+  assert.equal(normalizePhone('+20 101-234-5678'), '201012345678');
+  assert.ok(validPhone('201012345678'));
   assert.ok(!validPhone('12345'));
-  assert.ok(!validPhone('201554302724', '201554302724'));
+  assert.ok(!validPhone('201012345678', '201012345678'));
   assert.ok(!validPhone('abcdefgh'));
 });
 
 /* ---------- ٢) الكروت ---------- */
 await check('كارت الكود فيه الرقم والكود وزرار نسخ (copy_text) وخطوات 1..5', () => {
-  const t = cards.pairText({ phone: '201554302724', code: 'ABCD1234' });
-  assert.ok(t.includes('201554302724') && t.includes('ABCD1234'));
+  const t = cards.pairText({ phone: '201012345678', code: 'ABCD1234' });
+  assert.ok(t.includes('201012345678') && t.includes('ABCD1234'));
   assert.ok(t.includes('الأجهزة المرتبطة') && t.includes('ربط جهاز') && t.includes('1️⃣') && t.includes('5️⃣'));
   const kb = cards.pairKeyboard({ code: 'ABCD1234' });
   const flat = JSON.stringify(kb);
@@ -78,8 +78,8 @@ await check('مفيش أي براندنج تاني في الكروت (لا ZINKS
 });
 
 await check('كارت SESSION CLOSED فيه الرقم والزرارين', () => {
-  const t = cards.closedText({ phone: '201554302724' });
-  assert.ok(t.includes('SESSION CLOSED') && t.includes('201554302724') && t.includes('لم تتأثر'));
+  const t = cards.closedText({ phone: '201012345678' });
+  assert.ok(t.includes('SESSION CLOSED') && t.includes('201012345678') && t.includes('لم تتأثر'));
   const flat = JSON.stringify(cards.closedKeyboard());
   assert.ok(flat.includes('ربط حساب جديد') && flat.includes('حساباتي'));
 });
@@ -93,9 +93,9 @@ await check('التخزين: عدّاد اليوم، ملكية الرقم، ا�
   assert.equal(s.attemptsInLastHour(7, ts + 3700_000), 0);
   s.bumpDay(ts);
   assert.equal(s.dayCount(ts), 1);
-  s.addInstall(7, { phone: '201554302724', uid: 'uid-1', at: ts });
-  assert.equal(s.byPhone('201554302724').tgId, '7');
-  s.setState(7, '201554302724', 'connected');
+  s.addInstall(7, { phone: '201012345678', uid: 'uid-1', at: ts });
+  assert.equal(s.byPhone('201012345678').tgId, '7');
+  s.setState(7, '201012345678', 'connected');
   assert.equal(s.byUid('uid-1').install.state, 'connected');
   assert.equal(s.installs(7).length, 1);
   assert.ok(!s.byPhone('201000000000'));
@@ -108,18 +108,18 @@ await check('التدفق: رقم → كارت الكود → ready → رسال
   const store = freshStore();
   const ins = createInstaller({ api, subBots: sub, store, cfg: { cooldownSec: 0, pairWaitMs: 40, pairTimeoutMs: 500 } });
 
-  const p = ins.handleMessage(msg('201554302724'));
+  const p = ins.handleMessage(msg('201012345678'));
   await sleep(10);
   assert.equal(api.sent.length, 1, 'الكارت ما اتبعتش');
-  assert.ok(api.sent[0].text.includes('201554302724') && api.sent[0].text.includes('CODE2724'));
+  assert.ok(api.sent[0].text.includes('201012345678') && api.sent[0].text.includes('CODE5678'));
   assert.ok(JSON.stringify(api.sent[0].extra).includes('copy_text'));
 
-  sub.emit('ready', 'uid-201554302724');
+  sub.emit('ready', 'uid-201012345678');
   await p;
   await sleep(10);
   const last = api.sent[api.sent.length - 1];
   assert.ok(last.text.includes('تم الاتصال بنجاح') && last.text.includes('.منيو'));
-  assert.equal(store.byPhone('201554302724').install.state, 'connected');
+  assert.equal(store.byPhone('201012345678').install.state, 'connected');
 });
 
 await check('منع نفس الرقم مرتين: الرقم المتسطب بيرفض من غير ما يبعت كارت', async () => {
@@ -127,7 +127,7 @@ await check('منع نفس الرقم مرتين: الرقم المتسطب بي
   const sub = fakeSubs({ existing: { id: 'x', connected: true } });
   const store = freshStore();
   const ins = createInstaller({ api, subBots: sub, store, cfg: { cooldownSec: 0 } });
-  await ins.handleMessage(msg('201554302724'));
+  await ins.handleMessage(msg('201012345678'));
   assert.ok(api.sent.length === 1 && api.sent[0].text.includes('متسطب بالفعل'));
 });
 
@@ -136,23 +136,23 @@ await check('رقم متسطب بس الجلسة مقفولة: بيتشال وي
   const sub = fakeSubs({ existing: { id: 'x', connected: false } });
   const store = freshStore();
   const ins = createInstaller({ api, subBots: sub, store, cfg: { cooldownSec: 0, pairWaitMs: 40, pairTimeoutMs: 300 } });
-  const p = ins.handleMessage(msg('201554302724'));
+  const p = ins.handleMessage(msg('201012345678'));
   await sleep(10);
-  assert.deepEqual(sub.removed, ['201554302724'], 'القديم ما اتشالش');
-  assert.ok(api.sent[0].text.includes('CODE2724'), 'كارت الكود ما اتبعتش');
-  sub.emit('ready', 'uid-201554302724');
+  assert.deepEqual(sub.removed, ['201012345678'], 'القديم ما اتشالش');
+  assert.ok(api.sent[0].text.includes('CODE5678'), 'كارت الكود ما اتبعتش');
+  sub.emit('ready', 'uid-201012345678');
   await p;
-  assert.equal(store.byPhone('201554302724').install.state, 'connected');
+  assert.equal(store.byPhone('201012345678').install.state, 'connected');
 });
 
 await check('رقم مربوط بحساب تليجرام تاني بيرفض', async () => {
   const api = fakeApi();
   const sub = fakeSubs();
   const store = freshStore();
-  store.linkNumber('201554302724', '999');
-  store.addInstall('999', { phone: '201554302724', uid: 'uid-9', at: Date.now() });
+  store.linkNumber('201012345678', '999');
+  store.addInstall('999', { phone: '201012345678', uid: 'uid-9', at: Date.now() });
   const ins = createInstaller({ api, subBots: sub, store, cfg: { cooldownSec: 0 } });
-  await ins.handleMessage(msg('201554302724', 777));
+  await ins.handleMessage(msg('201012345678', 777));
   assert.ok(api.sent[0].text.includes('حساب تليجرام تاني'));
 });
 
@@ -178,7 +178,7 @@ await check('cooldown: محاولتين ورا بعض بسرعة التانية 
   const store = freshStore();
   const ins = createInstaller({ api, subBots: sub, store, cfg: { cooldownSec: 60, pairTimeoutMs: 50 } });
   store.addAttempt(777, Date.now());
-  await ins.handleMessage(msg('201554302724'));
+  await ins.handleMessage(msg('201012345678'));
   assert.ok(api.sent[0].text.includes('ثانية'));
 });
 
@@ -188,7 +188,7 @@ await check('سقف يومي: لما اليوم يوصل الحد مفيش تن�
   const store = freshStore();
   const ins = createInstaller({ api, subBots: sub, store, cfg: { cooldownSec: 0, dailyMax: 2 } });
   store.bumpDay(Date.now()); store.bumpDay(Date.now());
-  await ins.handleMessage(msg('201554302724'));
+  await ins.handleMessage(msg('201012345678'));
   assert.ok(api.sent[0].text.includes('النهاردة'));
 });
 
@@ -215,8 +215,8 @@ await check('إشعار القفل: بيتبعت مرة واحدة لصاحب ا
   const sub = fakeSubs();
   const store = freshStore();
   const ins = createInstaller({ api, subBots: sub, store, cfg: { cooldownSec: 0 } });
-  store.addInstall(777, { phone: '201554302724', uid: 'uid-1', at: Date.now() });
-  store.setState(777, '201554302724', 'connected');
+  store.addInstall(777, { phone: '201012345678', uid: 'uid-1', at: Date.now() });
+  store.setState(777, '201012345678', 'connected');
   assert.ok(await ins.notifyClose('uid-1'));
   assert.ok(api.sent[0].text.includes('SESSION CLOSED'));
   assert.ok(JSON.stringify(api.sent[0].extra).includes('حساباتي'));
@@ -238,11 +238,11 @@ await check('/start بيعرض الرئيسية، وحساباتي بتعرض ا
   const ins = createInstaller({ api, subBots: fakeSubs(), store, cfg: {} });
   await ins.handleMessage({ chat: { id: 9 }, from: { id: 777, first_name: 'م' }, text: '/start' });
   assert.ok(api.sent[0].text.includes('ابعت رقم واتسابك'));
-  store.addInstall(777, { phone: '201554302724', uid: 'u1', at: Date.now() });
-  store.setState(777, '201554302724', 'closed');
+  store.addInstall(777, { phone: '201012345678', uid: 'u1', at: Date.now() });
+  store.setState(777, '201012345678', 'closed');
   await ins.handleCallback({ id: 'q1', from: { id: 777 }, message: { chat: { id: 9 } }, data: 'accounts' });
   const last = api.sent[api.sent.length - 1];
-  assert.ok(last.text.includes('201554302724') && last.text.includes('مقفول'));
+  assert.ok(last.text.includes('201012345678') && last.text.includes('مقفول'));
 });
 
 /* ---------- ٩) الفصل عن مسار جروب التنصيب ---------- */
@@ -258,12 +258,12 @@ await check('الجلسة الأساسية مقفولة: بنحاول برضه (
   const sub = fakeSubs();
   const store = freshStore();
   const ins = createInstaller({ api, subBots: sub, store, cfg: { cooldownSec: 0, pairWaitMs: 60 }, isMainOnline: () => false });
-  const p = ins.handleMessage(msg('201554302724'));
+  const p = ins.handleMessage(msg('201012345678'));
   await sleep(10);
-  assert.ok(api.sent[0].text.includes('CODE2724'), 'مفيش محاولة اقتران');
-  sub.emit('ready', 'uid-201554302724');
+  assert.ok(api.sent[0].text.includes('CODE5678'), 'مفيش محاولة اقتران');
+  sub.emit('ready', 'uid-201012345678');
   await p;
-  assert.equal(store.byPhone('201554302724').install.state, 'connected');
+  assert.equal(store.byPhone('201012345678').install.state, 'connected');
 });
 
 /* ---------- ١١) مفيش كود من واتساب ---------- */
@@ -275,7 +275,7 @@ await check('مفيش كود من واتساب: مفيش كارت كود خال�
   sub.get = () => undefined;
   const store = freshStore();
   const ins = createInstaller({ api, subBots: sub, store, cfg: { cooldownSec: 0, pairWaitMs: 60, pairTimeoutMs: 400 } });
-  const p = ins.handleMessage(msg('201554302724'));
+  const p = ins.handleMessage(msg('201012345678'));
   await sleep(80);
   const txt = api.sent.map((x) => x.text).join('\n');
   assert.ok(!/copy_text/.test(JSON.stringify(api.sent.map((x) => x.extra))), 'اتبعت كارت كود من غير ما واتساب يطلّعه');

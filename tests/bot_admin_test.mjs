@@ -13,7 +13,7 @@ const check = (n, fn) => { try { fn(); pass++; } catch (e) { fail++; console.log
 
 const { botAdminInfo, withBotAdmin } = await import('../lib/bot_admin.js');
 
-const BOT = { id: '201554302724:4@s.whatsapp.net', lid: '218846233362479:4@lid' };
+const BOT = { id: '201012345678:4@s.whatsapp.net', lid: '218846233362479:4@lid' };
 const conn = (participants) => ({
   user: BOT,
   groupMetadata: async () => ({ participants }),
@@ -29,7 +29,7 @@ check('LID-only admin counts as admin', async () => {});
 }
 /* ٢) بالرقم الحقيقي */
 {
-  const info = await botAdminInfo(conn([{ id: '201554302724@s.whatsapp.net', admin: 'superadmin' }]), '2@g.us');
+  const info = await botAdminInfo(conn([{ id: '201012345678@s.whatsapp.net', admin: 'superadmin' }]), '2@g.us');
   check('phone superadmin', () => assert.equal(info.ok, true));
 }
 /* ٣) عضو عادي → مش أدمن */

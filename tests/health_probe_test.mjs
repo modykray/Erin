@@ -22,12 +22,12 @@ check('من غير probe: بيقول مش متصل (زي الأول)', () => {
 });
 
 check('probe متصل: ok=true و200 ورقم البوت ظاهر', () => {
-  setLiveProbe(() => ({ connected: true, number: '201554302724', source: 'client' }));
+  setLiveProbe(() => ({ connected: true, number: '201012345678', source: 'client' }));
   const { code, json } = call();
   assert.equal(json.ok, true, 'ok لازم true');
   assert.equal(json.state, 'online');
   assert.equal(code, 200);
-  assert.equal(json.botNumber, '201554302724');
+  assert.equal(json.botNumber, '201012345678');
   assert.equal(json.live.connected, true);
 });
 

@@ -35,7 +35,7 @@ const mk = ({ text = '', owner = true, isGroup = true, notOnWa = [], addStatus =
   const sent = [];
   const calls = { add: [] };
   const conn = {
-    user: { id: '249125241332@s.whatsapp.net' },
+    user: { id: '201111111111@s.whatsapp.net' },
     groupMetadata: async () => ({ participants: [{ id: OWNER, admin: 'admin' }] }),
     onWhatsApp: async (jid) => [{ jid, exists: !notOnWa.includes(jid.split('@')[0]) }],
     groupParticipantsUpdate: async (chatId, jids) => { calls.add.push(jids[0]); return jids.map((j) => ({ jid: j, status: addStatus })); },

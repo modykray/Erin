@@ -6,9 +6,9 @@ import { DEFAULT_TEXT, setDemoteText, getDemoteText, renderDemoteText } from '..
 let pass = 0, fail = 0;
 const check = (n, fn) => { try { fn(); pass++; } catch (e) { fail++; console.log('FAIL', n, '-', e.message); } };
 
-const BOT = '249125241332@s.whatsapp.net';
+const BOT = '201111111111@s.whatsapp.net';
 const OWNER = '201044019293@s.whatsapp.net';
-const TARGET = '201111111111@s.whatsapp.net';
+const TARGET = '201222222222@s.whatsapp.net';
 
 const mkConn = ({ botAdmin = true, targetAdmin = true } = {}) => {
   const calls = { demote: [], sent: [], replies: [] };
@@ -92,7 +92,7 @@ const run = async (conn, { sender = OWNER, text = '' } = {}) => {
 /* ٦) الجروب بيرجّع البوت بالـLID بس (زي اللي حصل حي): لازم يتعرف إنه أدمن وينفّذ */
 {
   const conn = mkConn();
-  conn.user = { id: '249125241332:3@s.whatsapp.net', lid: '94520066719890@lid' };
+  conn.user = { id: '201111111111:3@s.whatsapp.net', lid: '94520066719890@lid' };
   conn.groupMetadata = async () => ({ participants: [
     { id: '94520066719890:2@lid', lid: '94520066719890@lid', admin: 'admin' },   /* البوت بالـLID */
     { id: '201111111111@s.whatsapp.net', admin: 'admin' },

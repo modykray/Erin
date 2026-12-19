@@ -6,7 +6,7 @@ const check = (n, fn) => { try { fn(); pass++; } catch (e) { fail++; console.log
 
 const S = await import('../lib/selfchat.js');
 
-const MAIN = { user: { id: '249125241332:3@s.whatsapp.net', lid: '94520066719890:3@lid' } };
+const MAIN = { user: { id: '201111111111:3@s.whatsapp.net', lid: '94520066719890:3@lid' } };
 const SUBS = {
   list: () => [{ id: 'sub1', phone: '201000000001', connected: true }],
   get: () => ({ sock: { user: { id: '201000000001:2@s.whatsapp.net' } } }),
@@ -15,18 +15,18 @@ const SUBS = {
 /* ١) أرقام البوتات (الأم + الفرعي) */
 {
   const nums = S.selfNumbers({ mainSock: MAIN, subBots: SUBS });
-  check('main number known', () => assert.ok(nums.has('249125241332')));
+  check('main number known', () => assert.ok(nums.has('201111111111')));
   check('sub-bot number known', () => assert.ok(nums.has('201000000001')));
 }
 
 /* ٢) شات البوت مع نفسه بس */
 {
   const nums = S.selfNumbers({ mainSock: MAIN, subBots: SUBS });
-  const self = { key: { fromMe: true, remoteJid: '249125241332@s.whatsapp.net' }, chat: '249125241332@s.whatsapp.net' };
+  const self = { key: { fromMe: true, remoteJid: '201111111111@s.whatsapp.net' }, chat: '201111111111@s.whatsapp.net' };
   const subSelf = { key: { fromMe: true, remoteJid: '201000000001@s.whatsapp.net' }, chat: '201000000001@s.whatsapp.net' };
   const group = { key: { fromMe: true, remoteJid: '120363416034019756@g.us' }, chat: '120363416034019756@g.us' };
   const dmOther = { key: { fromMe: true, remoteJid: '201142987930@s.whatsapp.net' }, chat: '201142987930@s.whatsapp.net' };
-  const inbound = { key: { fromMe: false, remoteJid: '249125241332@s.whatsapp.net' }, chat: '249125241332@s.whatsapp.net' };
+  const inbound = { key: { fromMe: false, remoteJid: '201111111111@s.whatsapp.net' }, chat: '201111111111@s.whatsapp.net' };
   check('main self-chat recognized', () => assert.equal(S.isSelfChat(self, nums), true));
   check('sub-bot self-chat recognized', () => assert.equal(S.isSelfChat(subSelf, nums), true));
   check('group fromMe rejected', () => assert.equal(S.isSelfChat(group, nums), false));
@@ -44,7 +44,7 @@ const SUBS = {
 
   const logs = [];
   const log = (...a) => logs.push(a.join(' '));
-  const chat = '249125241332@s.whatsapp.net';
+  const chat = '201111111111@s.whatsapp.net';
   S.resetStreak(chat);
   let allowed = 0;
   for (let i = 0; i < 5; i++) if (S.allowReply(chat, { log })) allowed++;

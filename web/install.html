@@ -82,7 +82,7 @@
     <div class="card">
       <h2>إزاي تنصّب</h2>
       <ol class="steps">
-        <li>اكتب رقمك بالكود الدولي (مثال: 201012345678).</li>
+        <li>اكتب رقمك بالكود الدولي بنفسك (مثال للشكل: 201XXXXXXXXX).</li>
         <li>هات كود الربط من هنا.</li>
         <li>افتح واتساب على الرقم ده: <b>الأجهزة المرتبطة</b> ← <b>ربط جهاز برقم الهاتف</b>.</li>
         <li>اكتب الكود اللي ظهرلك هنا، واستنى ثواني.</li>
@@ -92,7 +92,7 @@
 
     <div class="card" id="formCard">
       <label class="field"><span>رقم الواتساب</span>
-        <input id="num" class="inp" type="tel" inputmode="numeric" placeholder="201012345678" autocomplete="off" maxlength="18">
+        <input id="num" class="inp" type="tel" inputmode="numeric" placeholder="201XXXXXXXXX" autocomplete="off" maxlength="18">
       </label>
       <button id="go" class="btn primary">هات كود الربط</button>
       <div id="err" class="err"></div>
@@ -113,7 +113,7 @@
       <h2>طلب حذف الربط</h2>
       <p class="muted" style="margin:0 0 10px">لو مش عايز البوت شغال على رقمك، ابعت طلب وهنمسح سيشن الرقم من السيرفر. وكمان تقدر تفصل نفسك فورًا من الأجهزة المرتبطة في واتساب.</p>
       <label class="field"><span>رقم الواتساب</span>
-        <input id="rmNum" class="inp" type="tel" inputmode="numeric" placeholder="201012345678" autocomplete="off" maxlength="18">
+        <input id="rmNum" class="inp" type="tel" inputmode="numeric" placeholder="201XXXXXXXXX" autocomplete="off" maxlength="18">
       </label>
       <button id="rmBtn" class="btn" style="background:rgba(255,93,108,.10);border-color:rgba(255,93,108,.32);color:#ffa8b1">ابعت طلب الحذف</button>
       <div id="rmMsg" class="err"></div>
@@ -141,7 +141,7 @@
   var MSG = {
     off:'التنصيب مقفول مؤقتًا',
     busy:'في تنصيب شغال دلوقتي، استنى دقيقة وجرب',
-    bad_number:'الرقم مش صح. اكتبه بالكود الدولي، مثال 201012345678',
+    bad_number:'الرقم مش صح. اكتبه بالكود الدولي، مثال للشكل 201XXXXXXXXX',
     ip_limit:'طلبات كتير من الشبكة دي. جرب بعد ساعة',
     num_wait:'الرقم ده طلب كود قريب. استنى شوية وجرب',
     no_sub:'نظام التنصيب مش متاح دلوقتي',

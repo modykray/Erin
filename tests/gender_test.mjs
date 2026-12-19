@@ -17,7 +17,7 @@ const [female, male] = handlers;
 
 const CHAT = '120363000000000009@g.us';
 const OWNER = '201044019293@s.whatsapp.net';
-const BOT = '249125241332@s.whatsapp.net';
+const BOT = '201111111111@s.whatsapp.net';
 
 const MEMBERS = [
   { id: '111111111111111@lid', phoneNumber: '201111111111@s.whatsapp.net' },

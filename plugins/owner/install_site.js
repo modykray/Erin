@@ -16,14 +16,14 @@ const handler = async (m, { args }) => {
   }
 
   if (a0 === 'حذف' || a0 === 'purge') {
-    if (!a1) return m.reply('*❌ اكتب الرقم:* .تنصيب_موقع حذف 201012345678');
+    if (!a1) return m.reply('*❌ اكتب الرقم:* .تنصيب_موقع حذف 201XXXXXXXXX');
     const r = await purgeSub(a1);
     if (!r.ok) return m.reply(`*❌ مقدرتش أحذفه (${r.why || 'unknown'})*`);
     return m.reply(`*🗑️ اتحذف بوت ${r.num}*\n> الجلسة اتقفلت: ${r.closed ? 'أيوه' : 'مش موجودة'}\n> مجلدات اتمسحت: ${r.dirs}`);
   }
 
   if (a0 === 'قفل' || a0 === 'close') {
-    if (!a1) return m.reply('*❌ اكتب رقم البوت الفرعي:* .تنصيب_موقع قفل 201012345678');
+    if (!a1) return m.reply('*❌ اكتب رقم البوت الفرعي:* .تنصيب_موقع قفل 201XXXXXXXXX');
     const r = await closeSub(a1);
     if (r.ok) return m.reply(`*🔒 اتقفل البوت الفرعي بتاع ${r.num}*`);
     return m.reply(`*❌ مقدرتش أقفله (${r.why || 'unknown'})* — اتأكد إن الرقم ده متنصّب عندنا.`);
