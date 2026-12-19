@@ -36,6 +36,9 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vb-test-'));
   check('returns the audio bytes', () => assert.equal(buf.length, 2000));
 }
 
+/* الفحوص دي بتفترض محاولة زيادة (٢) — بنثبتها هنا بدل ما نعتمد على بيئة التشغيل */
+process.env.FISH_TRIES = '2';
+
 /* ٢) الصوت هو المنتج: نفس صوت الشخصية، محاولة زيادة، ومفيش تبديل لصوت تاني */
 {
   const order = [];

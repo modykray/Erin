@@ -24,14 +24,13 @@ await check('Fish شغال: مفيش أي نداء للمزود التاني', a
   assert.equal(called, 0);
 });
 
-await check('Fish واقع: المزود التاني بيرجع صوت، والرد يفضل صوت مش نص', async () => {
+await check('Fish واقع: مفيش صوت بديل — بيرجع null عشان voiceReply يقول «الصوت مش متاح»', async () => {
   logs.length = 0;
   let called = 0;
   const r = await speakChain('جملة قصيرة للاختبار اتنين', 'v1', log, { tts: deadFish, fallbackTts: async () => { called++; return okFallback(); } });
-  assert.ok(r && r.buf.length === 900, 'مفيش صوت');
-  assert.equal(r.via, 'gt-voice');
-  assert.equal(called, 1, 'الاحتياطي اتنادى ' + called + ' مرة');
-  assert.ok(logs.some((l) => l.includes('fallback')), 'مفيش لوج للاحتياطي');
+  assert.equal(r, null, 'طلع صوت من مزود تاني');
+  assert.equal(called, 0, 'الاحتياطي اتنادى ' + called + ' مرة');
+  assert.ok(logs.some((l) => l.includes('voice-down')), 'مفيش لوج voice-down');
 });
 
 await check('الاتنين واقعين: بيرجع null (وبعدها النص)', async () => {
@@ -39,14 +38,16 @@ await check('الاتنين واقعين: بيرجع null (وبعدها النص
   assert.equal(r, null);
 });
 
-await check('TTS_FALLBACK=0 بيقفل المزود التاني', async () => {
-  process.env.TTS_FALLBACK = '0';
-  try {
-    let called = 0;
-    const r = await speakChain('جملة قصيرة للاختبار أربعة', 'v1', log, { tts: deadFish, fallbackTts: async () => { called++; return okFallback(); } });
-    assert.equal(r, null);
-    assert.equal(called, 0);
-  } finally { delete process.env.TTS_FALLBACK; }
+await check('مفيش أي مفتاح بيرجّع المزود التاني', async () => {
+  for (const v of ['0', '1', '']) {
+    process.env.TTS_FALLBACK = v;
+    try {
+      let called = 0;
+      const r = await speakChain('جملة قصيرة للاختبار أربعة', 'v1', log, { tts: deadFish, fallbackTts: async () => { called++; return okFallback(); } });
+      assert.equal(r, null);
+      assert.equal(called, 0);
+    } finally { delete process.env.TTS_FALLBACK; }
+  }
 });
 
 await check('نص طويل بيتقسم لمقاطع ≤180 حرف', () => {
