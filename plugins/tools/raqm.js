@@ -15,12 +15,14 @@ import fs from 'node:fs';
 import * as adapter from '../../lib/numbers/adapter.js';
 import * as state from '../../lib/numbers/state.js';
 import { setSender, deliverCode, deliverFromChannel, noteHandout } from '../../lib/numbers/relay.js';
+import * as live from '../../lib/numbers/live.js';
 
 const LOG = (tag, msg) => console.log('[ERIN-NUM]', tag, String(msg || '').slice(0, 200));
 const ERR = (tag, e) => console.error('[ERIN-ERR] raqm', tag, String(e?.message || e || '').slice(0, 200));
 
 const COOLDOWN_MS = 8 * 1000;
 const last = new Map();
+const lastProbe = new Map();
 
 const cool = (chat) => {
   const t = Date.now();
@@ -77,6 +79,8 @@ const sendServices = async (conn, m, chat) => {
   const lines = list.map((s, i) => `${i + 1}) ${s.label}`);
   const body = ['📱 *اختار الخدمة*', '', lines.join('\n'), '', '> دوس على الزرار تحت أو اكتب رقم الخدمة'].join('\n');
   const buttons = list.slice(0, 6).map((s, i) => btn(s.label, `.رقم خ س ${i + 1}`));
+  /* زرار «اونلاين» تحت الخدمات: بيعرض البلاد الشغالة دلوقتي فعلًا */
+  buttons.push(btn('🟢 اونلاين', '.رقم خ ن'));
   return card(conn, m, {
     caption: body,
     footer: adapter.isReady() ? 'الأرقام بتيجي من المصدر المتوصل' : 'المصدر لسه مش متوصل',
@@ -88,16 +92,87 @@ const sendServices = async (conn, m, chat) => {
 const sendCountries = async (conn, m, chat, serviceId) => {
   const list = await adapter.listCountries(serviceId);
   const st = state.get(chat) || {};
-  state.set(chat, { ...st, serviceId, countries: list, countryId: null, numbers: [] });
-  const lines = list.slice(0, 10).map((c, i) => `${i + 1}) ${c.label}`);
+  /* النص والزراير بنفس العدد بالظبط: ١٠ بالكتير، واللي بيتعرض في النص هو اللي ليه زرار */
+  const shown = list.slice(0, 10);
+  state.set(chat, { ...st, serviceId, countries: shown, countryId: null, numbers: [] });
+  const lines = shown.map((c, i) => `${i + 1}) ${c.label}`);
   const body = [`📱 *${svcLabel(serviceId, st)}*`, '', '🌍 *اختار الدولة*', '', lines.join('\n'), '', '> دوس على الزرار أو اكتب رقم الدولة'].join('\n');
-  const buttons = list.slice(0, 6).map((c, i) => btn(c.label.slice(0, 24), `.رقم خ د ${i + 1}`));
-  buttons.push(btn('⬅️ الخدمات', '.رقم خ ر'));
-  return card(conn, m, {
-    caption: body,
-    footer: 'الدول اللي مش في القايمة مش متاحة دلوقتي',
-    buttons,
-  });
+  const mk = (rows) => {
+    const b = rows.map((c, i) => btn(c.label.slice(0, 24), `.رقم خ د ${i + 1}`));
+    b.push(btn('⬅️ الخدمات', '.رقم خ ر'));
+    return b;
+  };
+  try {
+    return await card(conn, m, { caption: body, footer: 'الدول اللي مش في القايمة مش متاحة دلوقتي', buttons: mk(shown) });
+  } catch (e) {
+    ERR('countries-buttons', e);
+    /* لو واتساب رفض العدد، بننزل واحد ونكرر */
+    return card(conn, m, { caption: body, footer: 'الدول اللي مش في القايمة مش متاحة دلوقتي', buttons: mk(shown.slice(0, 9)) });
+  }
+};
+
+/* ===== البلاد الشغالة دلوقتي =====
+   المصدر مش بيقول «online» في لستة البلاد، فالمقياس الحقيقي هو معدل التسليم
+   (Live Traffic) اللي بيرجعه مع كل طلب أرقام. كل طلب حقيقي بيتسجل، والزرار
+   ده بيرتّب البلاد على الأساس ده. */
+const sendOnline = async (conn, m, chat) => {
+  const st = state.get(chat) || {};
+  const services = st.services || (await adapter.listServices());
+  const svc = st.serviceId || (services[0] && services[0].id) || null;
+  if (!svc) return sendServices(conn, m, chat);
+  let list = [];
+  try { list = await adapter.listCountries(svc); } catch (e) { ERR('online-countries', e); }
+  if (!list || !list.length) {
+    return m.reply('⚠️ المصدر مش راجع قايمة دول دلوقتي. جرّب تاني بعد لحظة.');
+  }
+  const { rows, by } = live.summary(svc, list);
+  const shown = rows.slice(0, 10);
+  state.set(chat, { ...st, serviceId: svc, countries: shown, countryId: null, numbers: [] });
+  const lines = shown.map((c, i) => `${i + 1}) ${c.label} — ${c.live.label}`);
+  const body = [
+    `🟢 *البلاد الشغالة دلوقتي* — ${svcLabel(svc, st)}`,
+    '',
+    lines.join('\n'),
+    '',
+    '> المقاس هو معدل التسليم الحقيقي (Live Traffic) اللي المصدر بيرجّعه مع كل طلب أرقام، مش عدد المخزون',
+    '> 🟢 شغال · 🟡 ضعيف · 🔴 واطي · ⚪ لسه ماتقاسش (اطلب منها مرة وهو بيتقاس)',
+  ].join('\n');
+  const foot = `شغال ${by.good + by.up} · ضعيف ${by.weak} · واطي ${by.bad} · واقف ${by.down} · غير مقاس ${by.unknown}`;
+  /* قياس محدود في الخلفية: ٣ بلاد مش مقاسة بالكتير، مرة كل ١٠ دقايق للشات،
+     وواحد بس في نفس الوقت على مستوى البوت (المصدر بيرد على طلب واحد). */
+  const unmeasured = rows.filter((c) => c.live.state === 'unknown').slice(0, 3);
+  const canProbe = unmeasured.length > 0 && Date.now() - (lastProbe.get(chat) || 0) > 10 * 60 * 1000 && !globalThis.__erinLiveProbe;
+  if (canProbe) {
+    lastProbe.set(chat, Date.now());
+    globalThis.__erinLiveProbe = true;
+    (async () => {
+      const fresh = [];
+      try {
+        for (const c of unmeasured) {
+          try {
+            const r = await adapter.fetchNumbers({ serviceId: svc, countryId: c.id, count: 1 });
+            const lv = live.get(svc, c.id);
+            if (r && r.numbers && r.numbers.length) fresh.push(`${c.label} — ${live.stateOf(svc, c.id).label}`);
+          } catch {}
+        }
+      } finally { globalThis.__erinLiveProbe = false; }
+      if (!fresh.length) return;
+      try {
+        await conn.sendMessage(chat, { text: ['🔍 *قياس جديد من المصدر*', '', fresh.join('\n'), '', '> دوس 🟢 اونلاين تاني تشوف الترتيب محدّث'].join('\n') }, { quoted: m });
+      } catch (e) { ERR('probe-report', e); }
+    })().catch((e) => { globalThis.__erinLiveProbe = false; ERR('probe', e); });
+  }
+  const mk = (list2) => {
+    const b = list2.map((c, i) => btn(c.label.slice(0, 20), `.رقم خ د ${i + 1}`));
+    b.push(btn('🔄 الخدمات', '.رقم خ ر'));
+    return b;
+  };
+  try {
+    return await card(conn, m, { caption: body, footer: foot, buttons: mk(shown) });
+  } catch (e) {
+    ERR('online-buttons', e);
+    return card(conn, m, { caption: body, footer: foot, buttons: mk(shown.slice(0, 9)) });
+  }
 };
 
 /* ===== عرض الأرقام ===== */
@@ -154,7 +229,9 @@ const sendNumbers = async (conn, m, chat) => {
   const sig = clean.map((n) => { const k = state._keys(n.number); return k ? `${k.prefix6}..${k.tail3}` : '?'; }).join(',');
   LOG('watch', `${chat} n=${clean.length} until=${w ? new Date(w.until).toISOString() : '-'}`);
   noteHandout('رقم', chat, clean);
-  const body = numbersText(state.get(chat) || st, clean) + (res.note ? '\n\n_' + res.note + '_' : '');
+  const lv = live.get(st.serviceId, st.countryId);
+  const lvLine = lv && lv.traffic != null ? `\n\n🟢 معدل التسليم في المصدر: ${lv.traffic}%` : '';
+  const body = numbersText(state.get(chat) || st, clean) + lvLine + (res.note ? '\n\n_' + res.note + '_' : '');
   return card(conn, m, {
     caption: body,
     footer: 'إيرن ييغر',
@@ -228,6 +305,8 @@ const choice = async (m, { conn, text }) => {
 
   try {
     if (action === 'ر') return sendServices(conn, m, chat);
+
+    if (action === 'ن') return sendOnline(conn, m, chat);
 
     if (action === 'س') {
       const list = st.services || (await adapter.listServices());

@@ -1,0 +1,45 @@
+/* زرار «اونلاين»: قراءة معدل التسليم وترتيب البلاد. من غير شبكة. */
+import assert from 'node:assert';
+import * as L from '../lib/numbers/live.js';
+
+let pass = 0; const fails = [];
+const check = (n, f) => { try { f(); pass++; } catch (e) { fails.push(n + ' — ' + e.message); } };
+
+check('معدل التسليم من نص المصدر', () => {
+  assert.equal(L.parseTraffic('Live Traffic\n33.5% · 5 min'), 33.5);
+  assert.equal(L.parseTraffic('Live Traffic 1.3% · 5 min'), 1.3);
+  assert.equal(L.parseTraffic('no traffic here'), null);
+});
+
+check('الحالة حسب المعدل', () => {
+  L.record('whatsapp', 'aa', { ok: true, traffic: 33.5 });
+  L.record('whatsapp', 'bb', { ok: true, traffic: 1.3 });
+  L.record('whatsapp', 'cc', { ok: true, traffic: 9 });
+  L.record('whatsapp', 'dd', { ok: false });
+  assert.equal(L.stateOf('whatsapp', 'aa').state, 'good');
+  assert.equal(L.stateOf('whatsapp', 'bb').state, 'bad');
+  assert.equal(L.stateOf('whatsapp', 'cc').state, 'weak');
+  assert.equal(L.stateOf('whatsapp', 'dd').state, 'down');
+  assert.equal(L.stateOf('whatsapp', 'zz').state, 'unknown');
+});
+
+check('الترتيب: الشغال الأول والواقف الآخر', () => {
+  const rows = L.rank('whatsapp', [
+    { id: 'zz', label: 'مجهول', count: 10 },
+    { id: 'dd', label: 'واقف', count: 9999 },
+    { id: 'bb', label: 'واطي', count: 5000 },
+    { id: 'aa', label: 'شغال', count: 8 },
+    { id: 'cc', label: 'ضعيف', count: 100 },
+  ]);
+  assert.deepEqual(rows.map((r) => r.id), ['aa', 'cc', 'bb', 'zz', 'dd']);
+});
+
+check('ملخص العدادات', () => {
+  const { by } = L.summary('whatsapp', [{ id: 'aa' }, { id: 'bb' }, { id: 'zz' }]);
+  assert.equal(by.good, 1);
+  assert.equal(by.bad, 1);
+  assert.equal(by.unknown, 1);
+});
+
+if (fails.length) { console.error('FAIL\n' + fails.join('\n')); process.exit(1); }
+console.log(pass + ' passed, 0 failed');
