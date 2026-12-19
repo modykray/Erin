@@ -62,12 +62,12 @@ async function sub(client) {
     if (r.restored.length || r.skipped.length) console.log('[ERIN-SUB] restore', JSON.stringify(r));
   } catch (e) { console.error('[ERIN-ERR] sub restore', e?.message); }
 
-  const loadedCount = await global.subBots.load();
-  console.log(`✅ Loaded ${loadedCount} saved bots`);
-
   /* آخر كود قطع لكل بوت — بنستخدمه عشان نعرف نسترجع ولا لأ */
   const lastCode = new Map();
 
+  /* المستمعين بيتسجلوا **قبل** load: البوتات المحفوظة بتتصل جوّه load، والحدث كان
+     بيضيع قبل ما المستمع يتسجل — فمفيش "Connected!" ولا نسخة احتياطية ولا متابعة
+     لكود القطع. ده كان سبب إن النسخة الاحتياطية عمرها ما اشتغلت لبوت محفوظ. */
   global.subBots.on('ready', async (uid, sock) => {
     console.log(`✅ [SubBot ${uid}] Connected!`);
     /* نسخة من المخزن بعد الاتصال مباشرة: دي اللي بترجّع الجلسة لو واتساب قفلها بكود 500 */
@@ -86,6 +86,17 @@ async function sub(client) {
   global.subBots.on('pair', (uid, code) => {
     console.log(`🔐 [SubBot ${uid}] Pairing code: ${code}`);
   });
+
+  const loadedCount = await global.subBots.load();
+  console.log(`✅ Loaded ${loadedCount} saved bots`);
+
+  /* شبكة أمان: لو بوت كان متصل فعلاً وقت ما المستمع اتسجل ومفيش ready جاي تاني،
+     بناخد نسخة احتياطية فورًا — عشان أول تشغيل بعد النشر يبقى عنده نسخة. */
+  try {
+    const live = (global.subBots.list?.() || []).filter((b) => b && b.connected === true);
+    if (live.length) console.log('[ERIN-SUB] snapshot-boot', JSON.stringify({ live: live.length, ...snapshotStore() }));
+    else console.log('[ERIN-SUB] snapshot-boot', JSON.stringify({ live: 0, skipped: true }));
+  } catch (e) { console.error('[ERIN-ERR] sub snapshot-boot', e?.message); }
 
   /* تأخير حلقة الأحداث: لو عدّى نص ثانية يبقى فيه شغل تقيل بيكدّس الحلقة —
      وده اللي بيسبق رسالة «100 pending update containers». بنقيس ونسجّل بس. */
