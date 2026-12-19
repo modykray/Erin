@@ -906,11 +906,21 @@ try {
      لو الاتصال جاي من مسار تاني. الرقم بيرجع في /health كمان. */
   try {
     setLiveProbe(() => {
-      const s = client?.sock || globalThis.erinSock || null;
-      const raw = String(s?.user?.id || s?.user?.lid || '');
-      const num = raw.split(':')[0].split('@')[0];
-      const open = !!s && (s.ws?.isOpen === true || s.ws?.readyState === 1 || !!s?.user);
-      return { connected: !!num && open, number: num || null, source: s ? (globalThis.erinSock && globalThis.erinSock === s ? 'global' : 'client') : 'none' };
+      /* الاتصال ممكن يكون على السوكت الأساسي أو على بوت فرعي — بنسأل الاتنين.
+         الرقم بيرجع مع الحالة عشان محدش يتلخبط في رقم البوت. */
+      const numOfSock = (s) => String(s?.user?.id || s?.user?.lid || '').split(':')[0].split('@')[0];
+      const main = client?.sock || globalThis.erinSock || null;
+      const mainNum = numOfSock(main);
+      let subs = [];
+      try { subs = global.subBots?.list?.() || []; } catch {}
+      if (mainNum && main) return { connected: true, number: mainNum, source: 'main', subs: subs.length };
+      for (const b of subs) {
+        let s = null;
+        try { s = global.subBots.get?.(b.id)?.sock || null; } catch {}
+        const n = numOfSock(s) || String(b?.id || '').replace(/\D/g, '');
+        if (s && n) return { connected: true, number: n, source: 'sub', subs: subs.length };
+      }
+      return { connected: false, number: null, source: 'none', subs: subs.length };
     });
   } catch (e) { console.error('[ERIN-ERR] live probe', e?.message); }
   installSessionImportRoute({ getClient: () => client });
