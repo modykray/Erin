@@ -38,6 +38,19 @@ check('probe واقف: ok=false و503', () => {
   assert.equal(code, 503);
 });
 
+check('الاتصال جاي من بوت فرعي: ok=true و200 ورقم البوت الفرعي ظاهر', () => {
+  setLiveProbe(() => ({ connected: true, number: '201554302724', source: 'sub', subs: 1, subBots: [{ id: '7ba3975c', phone: '201554302724', lib: true, ws: 1 }] }));
+  const { code, json } = call();
+  assert.equal(json.ok, true, 'ok لازم true');
+  assert.equal(json.state, 'online');
+  assert.equal(code, 200);
+  assert.equal(json.botNumber, '201554302724');
+  assert.equal(json.live.source, 'sub');
+  assert.equal(json.subs, 1);
+  assert.equal(json.subBots[0].lib, true);
+  setLiveProbe(null);
+});
+
 check('probe بيرمي: مبيوقعش الراوت', () => {
   setLiveProbe(() => { throw new Error('boom'); });
   assert.equal(probeLive(), null);

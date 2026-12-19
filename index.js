@@ -938,15 +938,20 @@ try {
       const mainNum = numOfSock(main);
       let subs = [];
       try { subs = global.subBots?.list?.() || []; } catch {}
-      if (main && mainNum && wsOpen(main)) return { connected: true, number: mainNum, source: 'main', subs: subs.length };
-      for (const b of subs) {
-        if (!b || b.connected !== true) continue;
+      /* تفاصيل كل بوت فرعي بتظهر في /health: عدّاد المكتبة + حالة السوكت.
+         قبل كده كنا بنشترط wsState=OPEN وبس، فـ/health كان يقول "واقف" والبوت شغال. */
+      const subInfo = (b) => {
         let s = null;
-        try { s = global.subBots.get?.(b.id)?.sock || null; } catch {}
-        const n = numOfSock(s) || String(b?.phone || '').replace(/\D/g, '');
-        if (s && n && wsOpen(s)) return { connected: true, number: n, source: 'sub', subs: subs.length };
-      }
-      return { connected: false, number: null, source: 'none', subs: subs.length };
+        try { s = global.subBots?.get?.(b.id)?.sock || null; } catch {}
+        const wsState = (() => { try { return s?.ws?.readyState ?? null; } catch { return null; } })();
+        const num = numOfSock(s) || String(b?.phone || '').replace(/\D/g, '') || null;
+        return { id: String(b?.id || '').slice(0, 8), phone: num, lib: b?.connected === true, ws: wsState };
+      };
+      const info = subs.map(subInfo);
+      const liveSub = info.find((x) => x.lib || x.ws === 1) || null;
+      if (main && mainNum && wsOpen(main)) return { connected: true, number: mainNum, source: 'main', subs: info.length, subBots: info };
+      if (liveSub && liveSub.phone) return { connected: true, number: liveSub.phone, source: 'sub', subs: info.length, subBots: info };
+      return { connected: false, number: null, source: 'none', subs: info.length, subBots: info };
     });
   } catch (e) { console.error('[ERIN-ERR] live probe', e?.message); }
   installSessionImportRoute({ getClient: () => client });
