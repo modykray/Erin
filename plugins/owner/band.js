@@ -1,4 +1,4 @@
-/* .بند — للمالك/المطور بس: قائمة الجروبات اللي البوت فيها، تختار جروب، تأكيد نعم/لا،
+/* .بند_جروب — للمالك/المطور بس: قائمة الجروبات اللي البوت فيها، تختار جروب، تأكيد نعم/لا،
    ونعم = خروج فوري + الجروب يتسجّل في قائمة البند. */
 import { isBanned, ban, bannedList, count } from '../../lib/band.js';
 import { normArg } from '../../lib/toggle_card.js';
@@ -76,8 +76,8 @@ const handler = async (m, { conn, args }) => {
       bodyText: `*🚫 هل تريد تبنيد هذا الجروب؟*\n\n> *${g.subject}*\n> 👥 ${g.size}\n> ${jid}`,
       footerText: 'إيرن ييغر',
       buttons: [
-        { name: 'quick_reply', params: { display_text: '✅ نعم', id: `.بند نعم ${jid}` } },
-        { name: 'quick_reply', params: { display_text: '❌ لا', id: '.بند لا' } },
+        { name: 'quick_reply', params: { display_text: '✅ نعم', id: `.بند_جروب نعم ${jid}` } },
+        { name: 'quick_reply', params: { display_text: '❌ لا', id: '.بند_جروب لا' } },
       ],
     });
   }
@@ -99,8 +99,8 @@ const handler = async (m, { conn, args }) => {
   });
 };
 
-handler.usage = ['بند', 'بند نعم <jid>', 'بند لا', 'بند فك <jid>', 'بند قائمة'];
+handler.usage = ['بند_جروب', 'بند_جروب نعم <jid>', 'بند_جروب لا', 'بند_جروب فك <jid>', 'بند_جروب قائمة'];
 handler.category = 'owner';
-handler.command = ['بند'];
+handler.command = ['بند_جروب'];
 handler.owner = true;
 export default handler;

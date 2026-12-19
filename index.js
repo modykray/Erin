@@ -1829,7 +1829,7 @@ const wrapTimer = setInterval(() => {
       const arr = (h && h.messages) || [];
       noteHistory(arr.length);
       /* بنملأ ذاكرة آخر الرسايل من الهيستوري لو إتاح لنا، عشان .مسح يلاقي أقدم من لحظة التشغيل */
-      for (const wm of arr) { try { recentPush(wm.key, wm.message, wm.messageTimestamp); } catch (e) {} }
+      for (const wm of arr) { try { recentPush(wm.key, wm.message, wm.messageTimestamp, wm.pushName); } catch (e) {} }
     });
   } catch {}
   try {
@@ -1846,7 +1846,7 @@ const wrapTimer = setInterval(() => {
           const f0 = txt ? txt[0] : '';
           const oddHex = (f0 && !/[./!A-Za-z0-9ء-ي]/.test(f0)) ? [...txt.slice(0, 4)].map((c) => c.codePointAt(0).toString(16)).join(' ') : undefined;
           noteInbound({ chat: k.remoteJid, fromMe: !!k.fromMe });
-          try { recentPush(k, m.message, m.messageTimestamp); } catch (e) { console.error('[ERIN-ERR] recent push', e?.message); }
+          try { recentPush(k, m.message, m.messageTimestamp, m.pushName); } catch (e) { console.error('[ERIN-ERR] recent push', e?.message); }
           /* كاش «المرة الواحدة» من ستريم السوكيت نفسه: الرسالة اللي من غير بادئة أمر مش بتوصل لهوكس الأوامر،
              فلو استنينا beforeHandlers الميديا كانت بتضيع. هنا بنلتقط لكل سوكيت (الرئيسي وكل بوت فرعي). */
           try { captureViewOnce({ key: k, message: m.message, mtype: m.mtype, isViewOnce: m.isViewOnce, msg: m.msg }).catch((e) => console.error('[ERIN-VO] stream', e?.message)); } catch (e) { console.error('[ERIN-VO] stream outer', e?.message); }

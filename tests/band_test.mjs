@@ -1,4 +1,4 @@
-/* .بند: للمطور بس، ليستة مرقّمة بالجروبات، تأكيد نعم/لا، خروج + قائمة بند محفوظة. */
+/* .بند_جروب: للمطور بس، ليستة مرقّمة بالجروبات، تأكيد نعم/لا، خروج + قائمة بند محفوظة. */
 import assert from 'node:assert';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -70,14 +70,14 @@ await check('a normal group is untouched', async () => {
 
 await check('the command is owner-only with a numbered single-select list and a confirm step', () => {
   const src = fs.readFileSync('plugins/owner/band.js', 'utf8');
-  assert.ok(/handler\.command = \['بند'\]/.test(src));
+  assert.ok(/handler\.command = \['بند_جروب'\]/.test(src));
   assert.ok(/الأمر ده للمطور بس/.test(src), 'no owner gate');
   assert.ok(/single_select/.test(src), 'no single-select list');
   assert.ok(/button_title: 'تحديد'/.test(src), 'no select button');
   assert.ok(/\$\{i \+ 1\}\. /.test(src), 'rows are not numbered');
   assert.ok(/👥 \$\{g\.size\}/.test(src), 'member count missing');
   assert.ok(/هل تريد تبنيد هذا الجروب/.test(src), 'no confirmation text');
-  assert.ok(/\.بند نعم/.test(src) && /\.بند لا/.test(src), 'no yes/no buttons');
+  assert.ok(/\.بند_جروب نعم/.test(src) && /\.بند_جروب لا/.test(src), 'no yes/no buttons');
   assert.ok(/groupLeave/.test(src), 'never leaves the group');
   assert.ok(/\[ERIN-BAND\]/.test(src), 'no band log');
 });
