@@ -111,10 +111,10 @@ const sendCountries = async (conn, m, chat, serviceId) => {
   }
 };
 
-/* ===== البلاد الشغالة دلوقتي =====
+/* ===== الدولة الشغالة دلوقتي =====
    المصدر مش بيقول «online» في لستة البلاد، فالمقياس الحقيقي هو معدل التسليم
-   (Live Traffic) اللي بيرجعه مع كل طلب أرقام. كل طلب حقيقي بيتسجل، والزرار
-   ده بيرتّب البلاد على الأساس ده. */
+   (Live Traffic) اللي بيرجعه مع كل طلب أرقام. الزرار ده بيقول اسم دولة واحدة:
+   الأعلى تسليمًا للخدمة المختارة — من غير نسب ولا قوايم. */
 const sendOnline = async (conn, m, chat) => {
   const st = state.get(chat) || {};
   /* القياس مربوط بالخدمة المختارة: من غير خدمة بنرجّعه لشاشة الخدمات */
@@ -125,54 +125,45 @@ const sendOnline = async (conn, m, chat) => {
   if (!list || !list.length) {
     return m.reply('⚠️ المصدر مش راجع قايمة دول دلوقتي. جرّب تاني بعد لحظة.');
   }
-  const { rows, by } = live.summary(svc, list);
-  const shown = rows.slice(0, 10);
-  state.set(chat, { ...st, serviceId: svc, countries: shown, countryId: null, numbers: [] });
-  const lines = shown.map((c, i) => `${i + 1}) ${c.label} — ${c.live.label}`);
-  const body = [
-    `🟢 *البلاد الشغالة دلوقتي* — ${svcLabel(svc, st)}`,
-    '',
-    lines.join('\n'),
-    '',
-    '> المقاس هو معدل التسليم الحقيقي (Live Traffic) اللي المصدر بيرجّعه مع كل طلب أرقام، مش عدد المخزون',
-    '> 🟢 شغال · 🟡 ضعيف · 🔴 واطي · ⚪ لسه ماتقاسش (اطلب منها مرة وهو بيتقاس)',
-  ].join('\n');
-  const foot = `شغال ${by.good + by.up} · ضعيف ${by.weak} · واطي ${by.bad} · واقف ${by.down} · غير مقاس ${by.unknown}`;
+  const best = live.bestOf(svc, list);
+  const { rows } = live.summary(svc, list);
+  state.set(chat, { ...st, serviceId: svc, countries: best ? [best] : [], countryId: null, numbers: [] });
+
   /* قياس محدود في الخلفية: ٣ بلاد مش مقاسة بالكتير، مرة كل ١٠ دقايق للشات،
-     وواحد بس في نفس الوقت على مستوى البوت (المصدر بيرد على طلب واحد). */
+     وواحد بس في نفس الوقت على مستوى البوت (المصدر بيرد على طلب واحد).
+     القياس بيسكت خالص — اللي بيشوفه المستخدم هو الاسم في الضغطة الجاية. */
   const unmeasured = rows.filter((c) => c.live.state === 'unknown').slice(0, 3);
   const canProbe = unmeasured.length > 0 && Date.now() - (lastProbe.get(chat) || 0) > 10 * 60 * 1000 && !globalThis.__erinLiveProbe;
   if (canProbe) {
     lastProbe.set(chat, Date.now());
     globalThis.__erinLiveProbe = true;
     (async () => {
-      const fresh = [];
       try {
         for (const c of unmeasured) {
-          try {
-            const r = await adapter.fetchNumbers({ serviceId: svc, countryId: c.id, count: 1 });
-            const lv = live.get(svc, c.id);
-            if (r && r.numbers && r.numbers.length) fresh.push(`${c.label} — ${live.stateOf(svc, c.id).label}`);
-          } catch {}
+          try { await adapter.fetchNumbers({ serviceId: svc, countryId: c.id, count: 1 }); } catch {}
         }
       } finally { globalThis.__erinLiveProbe = false; }
-      if (!fresh.length) return;
-      try {
-        await conn.sendMessage(chat, { text: ['🔍 *قياس جديد من المصدر*', '', fresh.join('\n'), '', '> دوس 🟢 اونلاين تاني تشوف الترتيب محدّث'].join('\n') }, { quoted: m });
-      } catch (e) { ERR('probe-report', e); }
     })().catch((e) => { globalThis.__erinLiveProbe = false; ERR('probe', e); });
   }
-  const mk = (list2) => {
-    const b = list2.map((c, i) => btn(c.label.slice(0, 20), `.رقم خ د ${i + 1}`));
-    b.push(btn('🔄 الخدمات', '.رقم خ ر'));
-    return b;
-  };
-  try {
-    return await card(conn, m, { caption: body, footer: foot, buttons: mk(shown) });
-  } catch (e) {
-    ERR('online-buttons', e);
-    return card(conn, m, { caption: body, footer: foot, buttons: mk(shown.slice(0, 9)) });
+
+  if (!best) {
+    return card(conn, m, {
+      caption: [`📱 *${svcLabel(svc, st)}*`, '', 'مفيش دولة شغالة دلوقتي.'].join('\n'),
+      footer: 'جرّب تاني بعد شوية',
+      buttons: [btn('🔄 تحديث', '.رقم خ ن'), btn('⬅️ الخدمات', '.رقم خ ر')],
+    });
   }
+
+  const name = String(best.label || best.id || '').trim();
+  return card(conn, m, {
+    caption: [`📱 *${svcLabel(svc, st)}*`, '', `${name} هي اللي شغالة دلوقتي.`].join('\n'),
+    footer: 'اطلب رقم من الدولة دي على طول',
+    buttons: [
+      btn(`اطلب رقم من ${name}`.slice(0, 24), '.رقم خ د 1'),
+      btn('🔄 تحديث', '.رقم خ ن'),
+      btn('⬅️ الخدمات', '.رقم خ ر'),
+    ],
+  });
 };
 
 /* ===== عرض الأرقام ===== */
@@ -229,9 +220,7 @@ const sendNumbers = async (conn, m, chat) => {
   const sig = clean.map((n) => { const k = state._keys(n.number); return k ? `${k.prefix6}..${k.tail3}` : '?'; }).join(',');
   LOG('watch', `${chat} n=${clean.length} until=${w ? new Date(w.until).toISOString() : '-'}`);
   noteHandout('رقم', chat, clean);
-  const lv = live.get(st.serviceId, st.countryId);
-  const lvLine = lv && lv.traffic != null ? `\n\n🟢 معدل التسليم في المصدر: ${lv.traffic}%` : '';
-  const body = numbersText(state.get(chat) || st, clean) + lvLine + (res.note ? '\n\n_' + res.note + '_' : '');
+  const body = numbersText(state.get(chat) || st, clean) + (res.note ? '\n\n_' + res.note + '_' : '');
   return card(conn, m, {
     caption: body,
     footer: 'إيرن ييغر',

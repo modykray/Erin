@@ -41,5 +41,28 @@ check('ملخص العدادات', () => {
   assert.equal(by.unknown, 1);
 });
 
+
+check('دولة واحدة شغالة: الأعلى تسليمًا', () => {
+  L.record('wa2', 'il', { ok: true, traffic: 1.3 });
+  L.record('wa2', 'rs', { ok: true, traffic: 33.5 });
+  L.record('wa2', 'am', { ok: true, traffic: 9 });
+  const b = L.bestOf('wa2', [{ id: 'il', label: 'إسرائيل' }, { id: 'rs', label: 'صربيا' }, { id: 'am', label: 'أرمينيا' }, { id: 'zz', label: 'مجهول' }]);
+  assert.equal(b.id, 'rs');
+  assert.equal(b.label, 'صربيا');
+});
+
+check('مفيش دولة شغالة: مفيش نتيجة', () => {
+  L.record('wa3', 'il', { ok: true, traffic: 1.3 });
+  L.record('wa3', 'dd', { ok: false });
+  assert.equal(L.bestOf('wa3', [{ id: 'il', label: 'إسرائيل' }, { id: 'dd', label: 'واقف' }, { id: 'zz', label: 'مجهول' }]), null);
+  assert.equal(L.bestOf('wa4', [{ id: 'zz', label: 'مجهول' }]), null);
+});
+
+check('الضعيف بيتقبل لو مفيش أحسن', () => {
+  L.record('wa5', 'am', { ok: true, traffic: 9 });
+  const b = L.bestOf('wa5', [{ id: 'am', label: 'أرمينيا' }]);
+  assert.equal(b.id, 'am');
+});
+
 if (fails.length) { console.error('FAIL\n' + fails.join('\n')); process.exit(1); }
 console.log(pass + ' passed, 0 failed');
