@@ -4,9 +4,13 @@ import { snapshotStore, armRestore, applyPendingRestore, storeDir } from "./lib/
 import { healStore } from "./lib/store_doctor.js";
 import { SessionRetry, installNukeGuard, shouldRetry } from "./lib/session_retry.js";
 import { captureViewOnce } from "./lib/vo_hook.js";
+import { startSubWatch } from "./lib/sub_watch.js";
+import { makeStoreLock } from "./lib/store_lock.js";
 import { PAIR_CODE } from "./lib/paircode.js";
 
 async function sub(client) {
+  /* الحارس بيتعمل بعد load — بنعلنه هنا عشان مستمعي ready يستخدموه من غير ترتيب */
+  let subWatch = null;
 
   /* جلسات البوتات الفرعية بتتخزن على مسار نسبي جوّه الحاوية، فبتتمسح مع كل نشر.
      بنحولها للفوليوم قبل أي load عشان الجلسات تفضل. */
@@ -19,6 +23,23 @@ async function sub(client) {
     const h = await healStore({ store: storeDir() });
     if (h.healed.length || h.checked) console.log('[ERIN-SUB] store-doctor', JSON.stringify(h));
   } catch (e) { console.error('[ERIN-ERR] sub store-doctor', e?.message); }
+
+  /* قفل نسخة واحدة على المخزن: كونتينرين على نفس الجلسة = واتساب يقفل الجهاز
+     (500 badSession / 401 loggedOut) ويمكن الجلسة كلها تطير. القفل heartbeat على
+     الفوليوم؛ اللي بيلاقيه حديث بيستنى، ولما يقدم بياخده. */
+  let storeLock = null;
+  try {
+    storeLock = makeStoreLock({ dir: storeDir(), log: (t, o) => console.log('[ERIN-LOCK] ' + t, JSON.stringify(o || {})) });
+    const got = await storeLock.acquire({ waitMs: Math.max(60000, Number(process.env.SUB_LOCK_WAIT_MS || 240000)) });
+    console.log('[ERIN-LOCK] acquired', JSON.stringify({
+      ok: got.ok,
+      tookOver: !!got.tookOver,
+      holder: got.holder ? { host: got.holder.host, ageSec: Math.round((Date.now() - Number(got.holder.at || 0)) / 1000) } : null,
+    }));
+    const rel = () => { try { storeLock.release(); } catch {} };
+    process.on('exit', rel);
+    for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { rel(); process.exit(0); });
+  } catch (e) { console.error('[ERIN-ERR] store lock', e?.message); }
 
   global.subBots = new SubBots(client.commandSystem)
   
@@ -103,6 +124,7 @@ async function sub(client) {
         sock.sendMessage = async (...args) => {
           try {
             const r = await origSend(...args);
+            try { subWatch?.touch(uid, 'out'); } catch {}
             console.log('[ERIN-OUT] ok', JSON.stringify({ via: 'sendMessage', chat: tag(args[0]), id: r?.key?.id || '' }));
             return r;
           } catch (e) {
@@ -117,6 +139,7 @@ async function sub(client) {
         sock.relayMessage = async (...args) => {
           try {
             const r = await origRelay(...args);
+            try { subWatch?.touch(uid, 'out'); } catch {}
             console.log('[ERIN-OUT] ok', JSON.stringify({ via: 'relay', chat: tag(args[0]), id: r?.key?.id || '' }));
             return r;
           } catch (e) {
@@ -135,6 +158,8 @@ async function sub(client) {
     setTimeout(() => {
       try { console.log('[ERIN-SUB] snapshot+15s', JSON.stringify(snapshotStore())); } catch (e) { console.error('[ERIN-ERR] sub snapshot+15s', e?.message); }
     }, 15000);
+    /* دليل حياة: أي رسالة داخلة بتسجل وقتها للحارس */
+    try { sock?.ev?.on('messages.upsert', () => subWatch?.touch(uid, 'in')); } catch {}
     /* سبب أي قطع بكوده، عشان مايبقاش "انقطع" من غير سبب */
     try {
       sock?.ev?.on('connection.update', (u) => {
@@ -156,6 +181,16 @@ async function sub(client) {
 
   const loadedCount = await global.subBots.load();
   console.log(`✅ Loaded ${loadedCount} saved bots`);
+
+  /* حارس الحياة: «متصل» مش دليل حياة. كل بوت فرعي بيتفحص بـround trip للسيرفر،
+     والسوكت الميت (حتى اللي شكله مفتوح) بيرجع بنفس الجلسة — من غير لمس الكريدنشالز. */
+  try {
+    subWatch = startSubWatch({
+      list: () => (global.subBots?.list?.() || []).map((b) => b.id),
+      getBot: (uid) => { try { return global.subBots?.get?.(uid) || null; } catch { return null; } },
+    });
+    globalThis.erinSubWatch = subWatch;
+  } catch (e) { console.error('[ERIN-ERR] sub watch', e?.message); }
 
   /* شبكة أمان: لو بوت كان متصل فعلاً وقت ما المستمع اتسجل ومفيش ready جاي تاني،
      بناخد نسخة احتياطية فورًا — عشان أول تشغيل بعد النشر يبقى عنده نسخة. */
