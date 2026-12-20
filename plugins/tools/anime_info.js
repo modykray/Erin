@@ -76,6 +76,6 @@ const handler = async (m, { conn, text }) => {
 };
 
 handler.usage = ['انمي'];
-handler.category = 'fun';
+handler.category = 'tools';
 handler.command = ['انمي'];
 export default handler;

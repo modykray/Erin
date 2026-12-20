@@ -60,7 +60,7 @@ const handler = async (m, { conn, args }) => {
 };
 
 handler.command = ['عام'];
-handler.category = 'admins';
+handler.category = 'admin';
 handler.description = 'تشغيل/إيقاف ردود البوت في الجروب (للمالك والمطور)';
 handler.usage = ['عام', 'عام تشغيل', 'عام ايقاف', 'عام الكل تشغيل', 'عام افتراضي'];
 

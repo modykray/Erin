@@ -20,7 +20,8 @@ const CATEGORIES = [
     [17, 'تـغـيـر الاصـوات', 'voices', '📢'],
     [18, 'أدوات مفيدة', 'other', '🌹'],
     [19, 'ببجي', 'pubg', '🔫'],
-    [20, 'الميديا', 'media', '🎬']
+    [20, 'الميديا', 'media', '🎬'],
+    [21, 'الـمـغـامـرة', 'rpg', '🎲']
 ];
 
 const getCat = n => CATEGORIES.find(c => c[0] === n);
@@ -131,4 +132,6 @@ ${cmdsList}
 };
 
 menu.command = ['الاوامر', 'القائمة', 'menu', 'مساعدة', 'مساعده'];
+menu.usage = ['الاوامر'];
+menu.category = 'info';
 export default menu;

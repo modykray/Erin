@@ -129,5 +129,6 @@ handler.before = async (m, { conn }) => {
 };
 
 handler.command = ['عين', 'eye'];
+handler.usage = ['عين'];
 handler.category = "games";
 export default handler;

@@ -45,7 +45,7 @@ const run = async (m, { conn, bot }) => {
 
 run.command = ["البوتات", "bots"];
 run.noSub = true;
-run.usage =  ["تنصيب"];
-run.category = "البوتات";
+run.usage =  ["البوتات"];
+run.category = "sub";
 run.owner = true;
 export default run;

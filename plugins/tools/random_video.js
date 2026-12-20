@@ -54,6 +54,6 @@ const handler = async (m, { conn }) => {
 };
 
 handler.usage = ['فيديو_عشوائي'];
-handler.category = 'fun';
+handler.category = 'media';
 handler.command = ['فيديو_عشوائي', 'فيد_عشوائي'];
 export default handler;

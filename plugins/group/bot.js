@@ -3,6 +3,8 @@ let handler = async (m, { conn }) => {
 }
 
 handler.command = ["بوم"];
+handler.usage = ["بوم"];
+handler.category = 'group';
 handler.usePrefix = false;
 
 export default handler;

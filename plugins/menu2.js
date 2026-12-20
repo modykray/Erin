@@ -20,7 +20,8 @@ const CATEGORIES = [
     [17, 'تـغـيـر الاصـوات', 'voices', '📢'],
     [18, 'أدوات مفيدة', 'other', '🌹'],
     [19, 'ببجي', 'pubg', '🔫'],
-    [20, 'الميديا', 'media', '🎬']
+    [20, 'الميديا', 'media', '🎬'],
+    [21, 'الـمـغـامـرة', 'rpg', '🎲']
 ];
 
 const getCat = n => CATEGORIES.find(c => c[0] === n);
@@ -133,4 +134,6 @@ const uptimeFormatted = `${String(hours).padStart(2, '0')}:${String(minutes).pad
 }
 
 handler.command = ['اوامر'];
+handler.usage = ['اوامر'];
+handler.category = 'info';
 export default handler;

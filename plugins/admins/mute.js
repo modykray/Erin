@@ -46,6 +46,8 @@ handler.before = async (m, { conn, bot }) => {
 };
 
 handler.command = ["كتم", "فك_كتم"];
+handler.usage = ["كتم", "فك_كتم"];
+handler.category = 'admin';
 handler.admin = true;
 
 export default handler;

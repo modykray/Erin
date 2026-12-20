@@ -27,4 +27,6 @@ let user = async (m, { args, command, text, conn }) => {
 };
 
 user.command = ['لمطور','id'];
+user.usage = ['لمطور'];
+user.category = 'info';
 export default user;
