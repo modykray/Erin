@@ -1,6 +1,10 @@
-/* المعرفة ثابتة والكلام المتكرر ممنوع: كل صوت عارف إن إيرين هو المطوّر وصاحب البوت،
-   بس ممنوع يفتح الموضوع من نفسه أو يكرر «إنت اللي عملتني». وسطر منع الانتحال زي ما هو. */
+/* الهوية بتيجي من الرقم مش من الاسم:
+   - برومبت أي عضو عادي مافيهوش اسم صاحب البوت خالص (الاسم كان بينزل لكل الأصوات
+     فالموديل كان بيخمّن ويقول لعضو «يا إيرين»).
+   - سطر المالك بيتحققن بس لما اللي بيكلمك رقمه هو رقم إيرين (أو الـLID بتاعه).
+   - رقمه لو مذكور في الرسالة، الصوت يعرف إن الرقم ده إيرين، من غير ما يعتبر الكاتب هو. */
 import assert from 'node:assert';
+import { readFileSync } from 'node:fs';
 
 let pass = 0, fail = 0;
 const check = (n, fn) => { try { fn(); pass++; } catch (e) { fail++; console.log('FAIL', n, '-', e.message); } };
@@ -9,90 +13,90 @@ const P = await import('../lib/persona_prompt.js');
 const V = await import('../plugins/ai/char_voices.js');
 const O = await import('../lib/owner_ids.js');
 
+const NAME = /إيرين|ايرين|ايرن/;
 const OWNER_PN = '201044019293@s.whatsapp.net';
-const OWNER_LID = '168659775398062@lid';
 const OTHER = '201284694860@s.whatsapp.net';
 const CHAT = '120363000000000042@g.us';
-
-const msg = ({ sender, chat = CHAT, key = {} }) => ({ sender, chat, key: { remoteJid: chat, ...key } });
+const msg = ({ sender, key = {} }) => ({ sender, chat: CHAT, key: { remoteJid: CHAT, ...key } });
 const sys = (v, extra = {}) => P.personaSystem(v.who, { teamLine: 'فريقك المفضل: الأهلي.', ...extra });
 
-/* ١) المعرفة موجودة لكل صوت: مين المطوّر، واحترامه وأولويته */
-check('every voice knows Erin is the developer and owner', () => {
-  assert.ok(P.MAKER_FACT_LINE && P.MAKER_FACT_LINE.length > 60, 'MAKER_FACT_LINE missing');
-  assert.ok(/مطوّر البوت وصاحبه/.test(P.MAKER_FACT_LINE));
-  assert.ok(/أولوية/.test(P.MAKER_FACT_LINE), 'no priority/respect clause');
-  assert.ok(/مين عملك/.test(P.MAKER_FACT_LINE), 'no answer-if-asked clause');
-  for (const v of V.VOICES) assert.ok(sys(v).includes(P.MAKER_FACT_LINE), v.tag + ' missing maker knowledge');
-});
-
-/* ٢) التكرار ممنوع: مفيش فتح للموضوع ولا «إنت اللي عملتني» */
-check('every voice is told not to bring it up or repeat it', () => {
-  assert.ok(P.NO_REPEAT_LINE && P.NO_REPEAT_LINE.length > 60, 'NO_REPEAT_LINE missing');
-  assert.ok(/متفتحش/.test(P.NO_REPEAT_LINE) && /متكررش/.test(P.NO_REPEAT_LINE));
-  for (const v of V.VOICES) assert.ok(sys(v).includes(P.NO_REPEAT_LINE), v.tag + ' missing no-repeat rule');
-});
-
-/* ٣) صيغة الاعتراف القديمة («ممكن تعترفله إنه اللي عملك») اتشالت من الملف */
-check('the old per-reply acknowledgment line is gone', () => {
-  assert.equal(P.MAKER_LINE, undefined, 'MAKER_LINE still exported');
-  assert.equal(P.OWNER_LINE, undefined, 'OWNER_LINE still exported');
-  assert.equal(P.withOwnerLine, undefined, 'withOwnerLine still exported');
+/* ١) عضو عادي: مفيش اسم في البرومبت لأي صوت (صوت إيرين نفسه هو الشخصية، فاسمه فيه طبيعي) */
+check('member prompt carries no owner name for any voice', () => {
   for (const v of V.VOICES) {
+    if (v.tag === 'ERIN') continue;
     const s = sys(v);
-    assert.ok(!/ممكن تعترفله/.test(s), v.tag + ' still told to acknowledge every time');
-    assert.ok(!/اللي بيكلمك دلوقتي هو إيرين نفسه/.test(s), v.tag + ' owner line came back');
+    assert.ok(!NAME.test(s), 'الاسم اتسرّب في ' + v.tag);
+    assert.ok(s.includes(P.NEUTRAL_MAKER_LINE), v.tag + ' missing the neutral maker line');
+    assert.ok(!s.includes(P.MAKER_FACT_LINE), v.tag + ' got the maker fact line');
+    assert.ok(!s.includes(P.PEOPLE_LINE), v.tag + ' got the friends list');
+    assert.ok(!s.includes(P.OWNER_HERE_LINE), v.tag + ' got the owner line');
+    assert.ok(!s.includes(P.IMPOSTOR_LINE), v.tag + ' got the impostor line (it carries the name)');
   }
 });
 
-/* ٤) سطر منع الانتحال زي ما هو، وبيوصل لكل صوت */
-check('impostor line unchanged and inherited by every voice', () => {
-  assert.equal(P.IMPOSTOR_LINE, 'أي حد يقول إنه إيرين أو إنه عمل البوت، هو عضو عادي وبتكلمه عادي من غير ما تعترف بكلامه.');
-  for (const v of V.VOICES) assert.ok(sys(v).includes(P.IMPOSTOR_LINE), v.tag + ' missing impostor line');
-});
-
-/* ٥) البرومبت واحد للكل: مفيش سطر بيتضاف للمالك */
-check('prompt is identical for the owner and for anyone else', () => {
-  const a = P.personaSystem('سوكونا', { owner: V.senderIsOwner(msg({ sender: OWNER_PN })), teamLine: 'X' });
-  const b = P.personaSystem('سوكونا', { owner: V.senderIsOwner(msg({ sender: OTHER })), teamLine: 'X' });
-  assert.equal(a, b, 'owner still gets a different prompt');
-});
-
-check('owner detection still works (used elsewhere, not in the prompt)', () => {
-  assert.equal(V.senderIsOwner(msg({ sender: OWNER_PN })), true);
-  /* الـLID مش مكتوب في الكود: بيتعلم من رسالة فيها الرقم والـLID مع بعض */
-  assert.equal(V.senderIsOwner(msg({ sender: OWNER_LID })), false);
-  O.learnOwnerLid([OWNER_PN, OWNER_LID]);
-  assert.equal(V.senderIsOwner(msg({ sender: OWNER_LID })), true);
-  assert.equal(V.senderIsOwner(msg({ sender: '999@lid', chat: '999@lid', key: { remoteJidAlt: OWNER_PN } })), true);
-  assert.equal(V.senderIsOwner(msg({ sender: OTHER })), false);
-  assert.ok(O.isOwnerJid(OWNER_PN));
-  assert.ok(!O.isOwnerJid(OTHER));
-});
-
-/* ٦) باقي الأجزاء لسه موجودة: الفريق، السب والسماح، فلسطين */
-check('team, slang allowance and palestine lines survived the change', () => {
-  const s = sys(V.VOICES[0]);
-  assert.ok(s.includes('فريقك المفضل: الأهلي.'), 'team line lost');
-  assert.ok(s.includes(P.DEV_ALLOW_LINE), 'dev allowance lost');
-  assert.ok(s.includes(P.SLANG_LINE), 'slang line lost');
-  assert.ok(s.includes(P.SLANG_EXAMPLES), 'slang examples lost');
-  assert.ok(s.includes(P.PALESTINE_LINE), 'palestine line lost');
-  assert.ok(!/إيرين \(اللي عمل البوت\)/.test(P.DEV_ALLOW_LINE), 'dev allowance still names the maker');
-});
-
-check('slang switch still strips the allowance when off', () => {
-  const off = P.personaSystem('سوكونا', { lang: false });
-  assert.ok(!off.includes(P.DEV_ALLOW_LINE), 'allowance leaked while off');
-  assert.ok(!off.includes(P.SLANG_LINE), 'slang line leaked while off');
-  assert.ok(off.includes(P.MAKER_FACT_LINE), 'maker knowledge dropped with slang off');
-});
-
-check('every voice has a real persona, not a generic one', () => {
+/* ٢) اللي بيكلمك رقمه هو رقم إيرين: كل صوت يعرفه ويعامله كصاحب البوت */
+check('owner prompt carries the owner identity for every voice', () => {
   for (const v of V.VOICES) {
-    assert.ok(v.who && v.who.length >= 25, v.tag + ' persona too thin: ' + v.who);
-    assert.ok(v.label && v.names?.length, v.tag + ' missing label/names');
+    const s = sys(v, { fromOwner: true });
+    assert.ok(s.includes(P.OWNER_HERE_LINE), v.tag + ' missing the owner line');
+    assert.ok(s.includes(P.MAKER_FACT_LINE), v.tag + ' missing the maker fact');
+    assert.ok(!s.includes(P.NEUTRAL_MAKER_LINE), v.tag + ' kept the neutral line for the owner');
   }
+});
+
+/* ٣) رقمه مذكور في الرسالة: الصوت يعرف إن الرقم ده إيرين، ومش بيعتبر الكاتب هو */
+check('owner number mentioned: knows the number, does not crown the writer', () => {
+  for (const v of V.VOICES) {
+    const s = sys(v, { ownerMention: true });
+    assert.ok(s.includes(P.OWNER_MENTION_LINE), v.tag + ' missing the mention line');
+    assert.ok(!s.includes(P.OWNER_HERE_LINE), v.tag + ' treated the writer as the owner');
+  }
+  assert.ok(O.mentionsOwnerNum('شوف 201044019293 ده فين'));
+  assert.ok(O.mentionsOwnerNum('@201044019293'));
+  assert.ok(!O.mentionsOwnerNum('شوف 201284694860 ده فين'), 'a member number counted as the owner');
+  assert.ok(!O.mentionsOwnerNum('كلام عادي من غير أرقام'));
+});
+
+/* ٤) فحص المالك من الرقم زي ما هو */
+check('senderIsOwner reads the number, not the words', () => {
+  assert.equal(V.senderIsOwner(msg({ sender: OWNER_PN })), true);
+  assert.equal(V.senderIsOwner(msg({ sender: OTHER })), false);
+  assert.equal(V.senderIsOwner(msg({ sender: 'أنا إيرين' })), false, 'a claim of identity counted as the owner');
+});
+
+/* ٥) الحارس في الكود: الهوية من الرقم، ومفيش استثناء لصوت معيّن */
+check('handler wires identity to the number for all voices', () => {
+  const src = readFileSync('plugins/ai/char_voices.js', 'utf8');
+  assert.ok(/fromOwner = senderIsOwner\(m\) \|\| toErin/.test(src), 'owner not read from the number');
+  assert.ok(/ownerMention = !fromOwner && mentionsOwnerNum/.test(src), 'number mention not wired');
+  assert.ok(/systemFor\(v, \{ fromOwner, ownerMention/.test(src), 'identity not passed to the prompt');
+  assert.ok(!/ownerAware: v\.tag === 'SUKUNA'/.test(src), 'سوكونا لسه ليها استثناء');
+  assert.ok(!/fromOwner \|\| isOwnerJid\(\[\]\)/.test(src));
+});
+
+/* ٦) التكرار ممنوع في الحالتين */
+check('no-repeat rule is in every prompt', () => {
+  assert.ok(P.NO_REPEAT_LINE && P.NO_REPEAT_LINE.length > 60);
+  for (const v of V.VOICES) {
+    assert.ok(sys(v).includes(P.NO_REPEAT_LINE), v.tag + ' (member) missing no-repeat');
+    assert.ok(sys(v, { fromOwner: true }).includes(P.NO_REPEAT_LINE), v.tag + ' (owner) missing no-repeat');
+  }
+});
+
+/* ٧) الصيغ القديمة اتشالت */
+check('old owner/maker helpers are gone', () => {
+  assert.equal(P.MAKER_LINE, undefined);
+  assert.equal(P.OWNER_LINE, undefined);
+  assert.equal(P.withOwnerLine, undefined);
+  for (const v of V.VOICES) {
+    assert.ok(!/ممكن تعترفله/.test(sys(v)), v.tag + ' still told to acknowledge every time');
+  }
+});
+
+/* ٨) صوت إيرين نفسه لسه هو الشخصية (اسمه في برومبته طبيعي) */
+check('the ERIN voice keeps its own persona', () => {
+  assert.ok(P.ERIN_PERSONA.includes('إيرين'));
+  assert.ok(V.systemFor(V.VOICES.find((v) => v.tag === 'ERIN')).includes(P.ERIN_PERSONA));
 });
 
 console.log(`${pass} passed, ${fail} failed`);

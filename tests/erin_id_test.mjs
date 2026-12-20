@@ -57,7 +57,7 @@ await check('respect applies to Erin only when .bb is on', () => {
 });
 
 await check('the respectful prompt goes to Erin and the normal one to everyone else', () => {
-  const erinSys = P.personaSystem('سوكونا', { respect: true, lang: true });
+  const erinSys = P.personaSystem('سوكونا', { respect: true, lang: true, fromOwner: true });
   const otherSys = P.personaSystem('سوكونا', { respect: false, lang: true });
   assert.ok(erinSys.includes(P.RESPECT_LINE));
   assert.ok(!otherSys.includes(P.RESPECT_LINE), 'respect leaked to a normal member');

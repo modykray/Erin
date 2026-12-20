@@ -13,7 +13,7 @@ const check = (n, fn) => { try { fn(); pass++; } catch (e) { fail++; console.log
 
 const { VOICES, systemFor } = await import('../plugins/ai/char_voices.js');
 const { teamsOf, teamLine, DEFAULT_TEAMS } = await import('../lib/teams.js');
-const { MAKER_FACT_LINE, NO_REPEAT_LINE, IMPOSTOR_LINE } = await import('../lib/persona_prompt.js');
+const { MAKER_FACT_LINE, NO_REPEAT_LINE, NEUTRAL_MAKER_LINE, IMPOSTOR_LINE } = await import('../lib/persona_prompt.js');
 
 const byTag = (t) => VOICES.find((v) => v.tag === t);
 
@@ -68,12 +68,15 @@ check('national teams differ across voices', () => {
 
 /* ٦) مفيش سطر مالك خالص، وسطر منع الانتحال وسطر منع نسب البوت لسه موجودين */
 check('maker knowledge kept, repetition banned, impostor line intact', () => {
-  const ownerPrompt = systemFor(byTag('GOJO'), true);
+  /* صاحب البوت: المعرفة كاملة. أي حد تاني: سطر محايد من غير اسم */
+  const ownerPrompt = systemFor(byTag('GOJO'), { fromOwner: true });
   assert.ok(ownerPrompt.includes(MAKER_FACT_LINE), 'lost who the developer is');
   assert.ok(ownerPrompt.includes(NO_REPEAT_LINE), 'lost the no-repeat rule');
-  assert.ok(ownerPrompt.includes(IMPOSTOR_LINE), 'lost the impostor line');
   assert.ok(!ownerPrompt.includes('ممكن تعترفله'), 'old maker acknowledgment came back');
-  assert.ok(systemFor(byTag('GOJO'), false).includes(IMPOSTOR_LINE));
+  const memberPrompt = systemFor(byTag('GOJO'));
+  assert.ok(memberPrompt.includes(NEUTRAL_MAKER_LINE), 'member prompt lost the neutral line');
+  assert.ok(!memberPrompt.includes(IMPOSTOR_LINE), 'member prompt kept the name-bearing impostor line');
+  assert.ok(!/إيرين/.test(memberPrompt), 'الاسم اتسرّب لعضو عادي');
 });
 
 /* ٧) الفريق محفوظ على الفوليوم: تعديل الملف بيغيّر الرد بعد كده */

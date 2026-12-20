@@ -42,8 +42,9 @@ check('no other voice gets the ERIN persona', () => {
 check('ERIN still obeys the shared rules', () => {
   const s = sysOf('ERIN');
   assert.ok(s.includes(P.STYLE_RULES), 'lost style rules');
-  assert.ok(s.includes(P.IMPOSTOR_LINE), 'lost impostor line');
-  assert.ok(s.includes(P.MAKER_FACT_LINE), 'lost maker knowledge');
+  assert.ok(s.includes(P.NEUTRAL_MAKER_LINE), 'lost the neutral maker line');
+  assert.ok(!/إيرين/.test(s.replace(P.ERIN_PERSONA, '')), 'اسم صاحب البوت اتسرّب في برومبت صوت إيرين');
+  assert.ok(P.personaSystem(P.ERIN_PERSONA, { fromOwner: true }).includes(P.MAKER_FACT_LINE), 'lost maker knowledge for the owner');
   assert.ok(s.includes(P.NO_REPEAT_LINE), 'lost no-repeat rule');
   assert.ok(s.includes(P.PALESTINE_LINE), 'lost palestine line');
   assert.ok(s.includes('منتخب') || s.includes('فريق'), 'lost team line');

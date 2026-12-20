@@ -4,7 +4,7 @@
 import { make } from '../../lib/funlib.js';
 import { personaSystem, ERIN_PERSONA } from '../../lib/persona_prompt.js';
 import { teamLine } from '../../lib/teams.js';
-import { isOwnerJid } from '../../lib/owner_ids.js';
+import { isOwnerJid, mentionsOwnerNum } from '../../lib/owner_ids.js';
 import { isBBOn } from '../../lib/bb_mode.js';
 import { isErin } from '../../lib/erin_id.js';
 import { runVoiceCommand, ERIN_VOICE, SUKUNA_VOICE, GUMBALL_VOICE, FINN_VOICE, MARINETTE_VOICE, BASIT_VOICE, JAKE_VOICE, CLARENCE_VOICE, JEFF_VOICE, SUMO_VOICE, RIGBY_VOICE, MORDECAI_VOICE, SKIPS_VOICE, BOPS_VOICE, BENSON_VOICE, MUSCLE_VOICE, FIVES_VOICE, AMIRA_VOICE, ICEKING_VOICE, BIMO_VOICE, LEMON_VOICE, GOJO_VOICE, MOZAN_VOICE, BUGZ_VOICE, DAFFY_VOICE } from '../../lib/voicebot.js';
@@ -61,13 +61,18 @@ const build = (v) => {
        respect = مفتاح .bb شغال + اللي بيكلمني هو المالك نفسه (مش أي حد تاني). */
     let respect = false;
     let fromOwner = false;
+    let ownerMention = false;
     try {
       const toErin = isErin(m);
       fromOwner = senderIsOwner(m) || toErin;
+      /* رقمه مذكور في الرسالة: الصوت يعرف إن الرقم ده إيرين، من غير ما يعتبر الكاتب هو */
+      ownerMention = !fromOwner && mentionsOwnerNum(`${m?.text || ''} ${m?.body || ''} ${text || ''}`);
       respect = !!v.respectWithBB && isBBOn() && toErin;
       if (v.respectWithBB || fromOwner) console.log('[ERIN-BB] apply', JSON.stringify({ tag: v.tag, on: isBBOn(), fromOwner, respect }));
     } catch (e) { console.error('[ERIN-ERR] bb apply', e?.message); }
-    const system = systemFor(v, { fromOwner, ...(respect ? { respect: true } : {}) });
+    /* الهوية من الرقم مش من الاسم: صاحب البوت بس هو اللي بياخد سطر المالك؛ أي حد تاني
+       بياخد سطر محايد من غير اسم — عشان ما يناديش عضو غريب «يا إيرين» تاني. */
+    const system = systemFor(v, { fromOwner, ownerMention, ...(respect ? { respect: true } : {}) });
     /* أسماء من كلمتين زي ".ملك الجليد": الكلمة التانية جزء من الاسم مش من النص */
     let t = String(text || '');
     for (const w of (v.strip || [])) {

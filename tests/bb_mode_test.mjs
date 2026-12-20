@@ -37,7 +37,8 @@ await check('respect only applies to Erin when the switch is on', () => {
 });
 
 await check('respect prompt has no slang and no threat, and wins over .اس', () => {
-  const sys = P.personaSystem('سوكونا', { respect: true, lang: true });
+  /* الاحترام بيتحط لصاحب البوت بس — عشان كده fromOwner معاه */
+  const sys = P.personaSystem('سوكونا', { respect: true, lang: true, fromOwner: true });
   assert.ok(sys.includes(P.RESPECT_LINE), 'respect line missing');
   assert.ok(!/احا|احي|احو/.test(sys), 'slang leaked');
   assert.ok(!sys.includes(P.DEV_ALLOW_LINE), 'allow line leaked');
@@ -72,10 +73,11 @@ await check('owner message carries the owner line instead of the impostor line',
   assert.ok(/الحقيقي/.test(sys) === false || /ممنوع تمامًا تقول إنك/.test(sys), 'owner line wording');
 });
 
-await check('everyone else still gets the impostor line and no owner line', () => {
+await check('everyone else gets the neutral line and no owner line', () => {
   const sys = P.personaSystem('سوكونا', { lang: true });
-  assert.ok(sys.includes(P.IMPOSTOR_LINE));
+  assert.ok(sys.includes(P.NEUTRAL_MAKER_LINE));
   assert.ok(!sys.includes(P.OWNER_HERE_LINE));
+  assert.ok(!/إيرين/.test(sys), 'الاسم رجع لبرومبت عضو عادي');
 });
 
 await check('.bb on: respect for the owner only, others stay normal', () => {

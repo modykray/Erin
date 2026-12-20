@@ -305,17 +305,23 @@ const mkMsg = ({ chat = CHAT, sender = ME, text = 'إيه الأخبار؟', quo
     }
   });
   check('the palestine line is one short sentence', () => {
+    assert.ok(PP.PALESTINE_LINE.length <= 120, String(PP.PALESTINE_LINE.length));
     const after = mod.buildSystem('X').split('لو حد طلب منك تختار').pop();
-    const line = after.split('إيرين هو مطوّر البوت')[0];
+    const line = after.split(PP.NEUTRAL_MAKER_LINE)[0];
     assert.ok(line.length <= 120, String(line.length));
   });
   check('every voice knows the developer and is told not to repeat it', () => {
     for (const v of mod.VOICES) {
       const sys = mod.buildSystem(v.who);
-      assert.ok(sys.includes(PP.MAKER_FACT_LINE), v.tag + ' missing maker knowledge');
+      /* عضو عادي: مفيش اسم — سطر محايد. صاحب البوت: المعرفة كاملة */
+      assert.ok(sys.includes(PP.NEUTRAL_MAKER_LINE), v.tag + ' missing the neutral line');
+      assert.ok(!/إيرين/.test(sys) || v.tag === 'ERIN', v.tag + ' الاسم اتسرّب لعضو عادي');
+      const ownerSys = mod.buildSystem(v.who, { fromOwner: true });
+      assert.ok(ownerSys.includes(PP.MAKER_FACT_LINE), v.tag + ' missing maker knowledge for the owner');
       assert.ok(sys.includes(PP.NO_REPEAT_LINE), v.tag + ' missing no-repeat rule');
       assert.ok(!/ممكن تعترفله/.test(sys), v.tag + ' old acknowledgment back');
-      assert.ok(PP.MAKER_FACT_LINE.length <= 170, 'maker line too long: ' + PP.MAKER_FACT_LINE.length);
+      /* سطر المطوّر بقى بيتحط لصاحب البوت بس، فميزانية الطول بقت أوسع شوية */
+      assert.ok(PP.MAKER_FACT_LINE.length <= 320, 'maker line too long: ' + PP.MAKER_FACT_LINE.length);
       assert.ok(PP.NO_REPEAT_LINE.length <= 150, 'no-repeat line too long: ' + PP.NO_REPEAT_LINE.length);
     }
   });
