@@ -173,9 +173,12 @@ await check('number fetch failure gives a clear error body, not a hang', async (
   const orig = fakeNumbers.fetchNumbers;
   fakeNumbers.fetchNumbers = async () => { throw new Error('telegram down'); };
   const r = await call('POST', '/api/lost/number', { body: Buffer.from(JSON.stringify({ service: 'whatsapp', country: 'eg' })), headers: { 'x-lost-token': 'test-token', 'content-type': 'application/json', 'x-ext-caller': 'failer' } });
-  assert.equal(r.status, 502, JSON.stringify(r.body));
+  assert.equal(r.status, 200, 'must never answer 5xx: the edge turns it into a bare 502');
   assert.equal(r.body.ok, false);
   assert.equal(r.body.error, 'fetch-failed');
+  const res = await call('GET', `/api/lost/number/result?id=${r.body.id}`, { headers: { 'x-lost-token': 'test-token' } });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.error, 'fetch-failed', 'result route must repeat the stored error as 200');
   fakeNumbers.fetchNumbers = orig;
 });
 
@@ -184,7 +187,7 @@ await check('empty number list is reported as no-numbers', async () => {
   const orig = fakeNumbers.fetchNumbers;
   fakeNumbers.fetchNumbers = async () => ({ numbers: [] });
   const r = await call('POST', '/api/lost/number', { body: Buffer.from(JSON.stringify({ service: 'whatsapp', country: 'eg' })), headers: { 'x-lost-token': 'test-token', 'content-type': 'application/json', 'x-ext-caller': 'empty' } });
-  assert.equal(r.status, 502, JSON.stringify(r.body));
+  assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.error, 'no-numbers');
   fakeNumbers.fetchNumbers = orig;
 });
@@ -201,6 +204,18 @@ await check('NOT_READY from the source is split into no-numbers vs numbers-not-r
   const b = await call('POST', '/api/lost/number', { body: Buffer.from(JSON.stringify({ service: 'whatsapp', country: 'eg' })), headers: { 'x-lost-token': 'test-token', 'content-type': 'application/json', 'x-ext-caller': 'nr2' } });
   assert.equal(b.body.error, 'numbers-not-ready', JSON.stringify(b.body));
   fakeNumbers.fetchNumbers = orig;
+});
+
+
+await check('result route: unknown id is 200 with a clear error, admin token also authenticates', async () => {
+  process.env.ERIN_ADMIN_TOKEN = 'admin-test';
+  const a = await call('GET', '/api/lost/number/result?id=nope', { headers: { 'x-lost-token': 'test-token' } });
+  assert.equal(a.status, 200);
+  assert.equal(a.body.error, 'unknown-id');
+  const b = await call('GET', '/api/lost/services', { headers: { 'x-erin-token': 'admin-test' } });
+  assert.equal(b.status, 200, JSON.stringify(b.body));
+  const c = await call('GET', '/api/lost/services', { headers: { 'x-erin-token': 'wrong' } });
+  assert.equal(c.status, 403);
 });
 
 console.log(`${pass} passed, ${fail} failed`);
