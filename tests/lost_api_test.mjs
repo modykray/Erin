@@ -189,5 +189,19 @@ await check('empty number list is reported as no-numbers', async () => {
   fakeNumbers.fetchNumbers = orig;
 });
 
+
+await check('NOT_READY from the source is split into no-numbers vs numbers-not-ready', async () => {
+  process.env.LOST_FAST_MS = '60';
+  const orig = fakeNumbers.fetchNumbers;
+  const mk = (detail) => { const e = new Error('NOT_READY'); e.detail = detail; return e; };
+  fakeNumbers.fetchNumbers = async () => { throw mk('smslybot:empty'); };
+  const a = await call('POST', '/api/lost/number', { body: Buffer.from(JSON.stringify({ service: 'whatsapp', country: 'eg' })), headers: { 'x-lost-token': 'test-token', 'content-type': 'application/json', 'x-ext-caller': 'nr1' } });
+  assert.equal(a.body.error, 'no-numbers', JSON.stringify(a.body));
+  fakeNumbers.fetchNumbers = async () => { throw mk('smslybot:timeout'); };
+  const b = await call('POST', '/api/lost/number', { body: Buffer.from(JSON.stringify({ service: 'whatsapp', country: 'eg' })), headers: { 'x-lost-token': 'test-token', 'content-type': 'application/json', 'x-ext-caller': 'nr2' } });
+  assert.equal(b.body.error, 'numbers-not-ready', JSON.stringify(b.body));
+  fakeNumbers.fetchNumbers = orig;
+});
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
