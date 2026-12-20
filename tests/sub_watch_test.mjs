@@ -130,5 +130,38 @@ await check('sub.js wires the watch and the lock', () => {
   assert.ok(iLock > 0 && iLock < iBots, 'lock must be taken before the store is opened');
 });
 
+
+/* ٩) سوكت بيرد على ping بس مبيوصلهوش أي رسالة، وأخوه شغال → يتعاد توصيله
+   (ده بالظبط اللي حصل 20/12: bf3f289b رد على ping وعمره ما استقبل حاجة) */
+await check('silent socket that only pongs is reconnected while a sibling flows', async () => {
+  let restarts = 0;
+  const bots = {
+    a: { sock: okSock(), restart: async () => {} },
+    b: { sock: okSock(), restart: async () => { restarts++; bots.b.sock = okSock(); } },
+  };
+  const w = W.startSubWatch({
+    list: () => ['a', 'b'], getBot: (u) => bots[u], intervalMs: 1e9,
+    probe: async () => ({ ok: true }), verifyMs: 2000, recoverGapMs: 0,
+    silentMs: 1, silentRounds: 2, flowOkMs: 60000,
+  });
+  w.touch('a', 'in');
+  await w.tick();                 // b: أول مرة ساكت
+  const r2 = await w.tick();      // b: تاني مرة → إعادة توصيل
+  w.stop();
+  assert.equal(restarts, 1, 'silent socket was never reconnected');
+  assert.equal(r2.find((x) => x.uid === 'b').action, 'recovered');
+  assert.equal(r2.find((x) => x.uid === 'a').action, 'flowing');
+});
+
+/* ١٠) سوكت لوحده ساكت (مفيش أخ شغال) → مانلمسوش، ده هدوء طبيعي */
+await check('lone silent socket is left alone', async () => {
+  let restarts = 0;
+  const bot = { sock: okSock(), restart: async () => { restarts++; } };
+  const w = W.startSubWatch({ list: () => ['solo'], getBot: () => bot, intervalMs: 1e9, probe: async () => ({ ok: true }), silentMs: 1, silentRounds: 1, verifyMs: 500, recoverGapMs: 0 });
+  await w.tick(); await w.tick();
+  w.stop();
+  assert.equal(restarts, 0, 'reconnected an idle socket with no active sibling');
+});
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
