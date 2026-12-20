@@ -147,5 +147,47 @@ await check('the hourly cap answers 429', async () => {
   assert.ok(last.body.resetSec > 0);
 });
 
+
+/* --- مسار الأرقام غير المتزامن: الطلب ميتعلّقش، وبيرجع pending + استعلام --- */
+const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+
+await check('slow number fetch returns pending + id, then the result endpoint delivers', async () => {
+  process.env.LOST_FAST_MS = '60';
+  const orig = fakeNumbers.fetchNumbers;
+  fakeNumbers.fetchNumbers = async () => { await sleepMs(300); return { numbers: [{ number: '201000000009', label: 'مصر' }] }; };
+  const r = await call('POST', '/api/lost/number', { body: Buffer.from(JSON.stringify({ service: 'whatsapp', country: 'eg' })), headers: { 'x-lost-token': 'test-token', 'content-type': 'application/json', 'x-ext-caller': 'slow' } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.ok(r.body.ok && r.body.id, 'no id returned');
+  assert.equal(r.body.pending, true, 'should be pending, not blocking');
+  const early = await call('GET', `/api/lost/number/result?id=${r.body.id}`, { headers: { 'x-lost-token': 'test-token' } });
+  assert.ok(early.body.pending, 'expected pending right after');
+  await sleepMs(400);
+  const done = await call('GET', `/api/lost/number/result?id=${r.body.id}`, { headers: { 'x-lost-token': 'test-token' } });
+  assert.equal(done.status, 200, JSON.stringify(done.body));
+  assert.equal(done.body.numbers[0].number, '+201000000009', JSON.stringify(done.body));
+  fakeNumbers.fetchNumbers = orig;
+});
+
+await check('number fetch failure gives a clear error body, not a hang', async () => {
+  process.env.LOST_FAST_MS = '60';
+  const orig = fakeNumbers.fetchNumbers;
+  fakeNumbers.fetchNumbers = async () => { throw new Error('telegram down'); };
+  const r = await call('POST', '/api/lost/number', { body: Buffer.from(JSON.stringify({ service: 'whatsapp', country: 'eg' })), headers: { 'x-lost-token': 'test-token', 'content-type': 'application/json', 'x-ext-caller': 'failer' } });
+  assert.equal(r.status, 502, JSON.stringify(r.body));
+  assert.equal(r.body.ok, false);
+  assert.equal(r.body.error, 'fetch-failed');
+  fakeNumbers.fetchNumbers = orig;
+});
+
+await check('empty number list is reported as no-numbers', async () => {
+  process.env.LOST_FAST_MS = '60';
+  const orig = fakeNumbers.fetchNumbers;
+  fakeNumbers.fetchNumbers = async () => ({ numbers: [] });
+  const r = await call('POST', '/api/lost/number', { body: Buffer.from(JSON.stringify({ service: 'whatsapp', country: 'eg' })), headers: { 'x-lost-token': 'test-token', 'content-type': 'application/json', 'x-ext-caller': 'empty' } });
+  assert.equal(r.status, 502, JSON.stringify(r.body));
+  assert.equal(r.body.error, 'no-numbers');
+  fakeNumbers.fetchNumbers = orig;
+});
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
