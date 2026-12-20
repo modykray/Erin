@@ -62,6 +62,8 @@ check('senderIsOwner reads the number, not the words', () => {
   assert.equal(V.senderIsOwner(msg({ sender: OWNER_PN })), true);
   assert.equal(V.senderIsOwner(msg({ sender: OTHER })), false);
   assert.equal(V.senderIsOwner(msg({ sender: 'أنا إيرين' })), false, 'a claim of identity counted as the owner');
+  /* قايمة المطوّرين (m.isOwner) مش هوية: صاحب من أصحابه مايتعاملش كإنه إيرين */
+  assert.equal(V.senderIsOwner({ ...msg({ sender: OTHER }), isOwner: true }), false, 'dev flag counted as the owner');
 });
 
 /* ٥) الحارس في الكود: الهوية من الرقم، ومفيش استثناء لصوت معيّن */

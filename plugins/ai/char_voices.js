@@ -42,9 +42,10 @@ export const VOICES = [
 ];
 /* ================================== */
 
-/* تشخيص بس: مين اللي بيكلم الشخصية (مش بيأثر على البرومبت بعد ما اتشال سطر المالك) */
+/* مين اللي بيكلم الشخصية: الرقم/الـLID بتاع إيرين بس.
+   m.isOwner مش دليل هوية — ده علم قايمة المطوّرين (أصحابه مضافين عندهم)، فلو اتاخد
+   هنا كانوا هيتعاملوا كإنهم إيرين نفسه ويتقالهم «يا إيرين» — نفس الغلط اللي بنصلحه. */
 export const senderIsOwner = (m) => {
-  if (m?.isOwner) return true;
   const k = m?.key || {};
   return isOwnerJid([m?.sender, k.participant, k.participantAlt, k.participantPn, k.remoteJid, k.remoteJidAlt]);
 };
