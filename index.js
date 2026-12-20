@@ -532,12 +532,16 @@ const lockTimer = setInterval(async () => {
     }
   } catch {}
 }, 15000);
-const swearDelete = async (chat, m, cat, via, conf) => {
-  await client.sock.sendMessage(chat, { delete: m.key });
+const swearDelete = async (chat, m, cat, via, conf, sock = null) => {
+  /* السوكت اللي جاية منه الرسالة — مش client.sock: البوت الفرعي ملهوش سوكت أساسي،
+     فكان كل حذف بيتقفل بخطأ null والمودريشن مبيشتغلش على البوتات الفرعية. */
+  const s = sock || sockFor(m, null) || client.sock;
+  if (!s || typeof s.sendMessage !== 'function') { console.log('[ERIN-SWEAR] skip no-sock', chat); return; }
+  await s.sendMessage(chat, { delete: m.key });
   console.log('[ERIN-SWEAR] deleted', cat, via, conf != null ? 'conf=' + conf : '', 'msg=' + (m.key?.id || '-'), 'chat=' + chat);
   try { await swearStrike(chat, m.sender || m.key?.participant || ''); } catch (e) { console.error('[ERIN-ERR] swearStrike', e?.message); }
 };
-const swearHook = async (m) => {
+const swearHook = async (m, a) => {
   try {
     if (globalThis.erinOff) return false;
     const chat = m.chat || (m.key && m.key.remoteJid) || '';
@@ -547,7 +551,7 @@ const swearHook = async (m) => {
     const cat = swearCat(t);
     if (cat) {
       if (isOwnerMsg(m) || await isGroupAdminMsg(m)) return false;
-      await swearDelete(chat, m, cat, 'list');
+      await swearDelete(chat, m, cat, 'list', undefined, sockFor(m, a));
       return true;
     }
     if (!detectGroups[chat]) return false;
@@ -556,11 +560,11 @@ const swearHook = async (m) => {
     const loc = det.localMerged(t, { normAr, hasSwear, phrases: () => [...EXTRA_WORDS] });
     if (!det.worthChecking(t, normAr) && !loc) return false;
     if (isOwnerMsg(m) || await isGroupAdminMsg(m)) return false;
-    if (loc) { await swearDelete(chat, m, swearCat(loc) || 'SWEAR', 'local-merged'); return true; }
+    if (loc) { await swearDelete(chat, m, swearCat(loc) || 'SWEAR', 'local-merged', undefined, sockFor(m, a)); return true; }
     /* باقي الرسايل: الـAI يحكم في الخلفية (طابور + دفعات)، الرسالة نفسها بتكمّل عادي */
     det.judge(t, ({ cat: c, conf, via }) => {
       if (!c) return;
-      swearDelete(chat, m, c, via, conf).catch((e) => console.error('[ERIN-ERR] swearAiDelete', e?.message));
+      swearDelete(chat, m, c, via, conf, sockFor(m, a)).catch((e) => console.error('[ERIN-ERR] swearAiDelete', e?.message));
     });
     return false;
   } catch (e) { console.error('[ERIN-ERR] swearHook', e?.message); return false; }

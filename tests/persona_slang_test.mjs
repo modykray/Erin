@@ -71,7 +71,7 @@ check('few-shot examples, dev allowance and prefill are wired', () => {
 /* ٥) .سب مالوش علاقة: بيشتغل على رسايل الأعضاء بس وفي الجروبات اللي مفعّلة عنده */
 check('.سب moderation untouched and separate', () => {
   const idx = readFileSync('index.js', 'utf8');
-  assert.ok(/const swearHook = async \(m\) => \{/.test(idx), 'swearHook gone');
+  assert.ok(/const swearHook = async \(m(, a)?\) => \{/.test(idx), 'swearHook gone');
   assert.ok(/swearGroups\[chat\] \|\| m\.key\?\.fromMe/.test(idx), 'swear gate changed');
   const pp = readFileSync('lib/persona_prompt.js', 'utf8');
   assert.ok(!/swearGroups|swearHook/.test(pp), 'persona prompt touches swear moderation');
