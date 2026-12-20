@@ -46,6 +46,21 @@ check('شارد تالف بيتنقل لجانب والشارد السليم م�
   await db.close();
 });
 
+check('المخزن ورا سيملينك: النقل بيتم على المسار الحقيقي (مفيش EXDEV)', async () => {
+  const real = path.join(tmp, 'realstore');
+  await mkShard(path.join(real, 'shard-0'), 'a::creds', 'v');
+  const bad = path.join(real, 'shard-2');
+  fs.mkdirSync(bad, { recursive: true });
+  fs.writeFileSync(path.join(bad, 'CURRENT'), 'MANIFEST-000555\n');
+  fs.writeFileSync(path.join(bad, 'MANIFEST-000555'), 'garbage');
+  const link = path.join(tmp, 'linkstore');
+  try { fs.symlinkSync(real, link); } catch { return; } /* مش مسموح في البيئة دي */
+  const r = await healStore({ store: link, log: () => {} });
+  assert.deepEqual(r.healed.map((h) => h.shard), ['shard-2'], 'مفيش شارد اتعالج: ' + JSON.stringify(r));
+  assert.ok(fs.existsSync(path.join(tmp, 'sub_broken')), 'النسخة الجانبية مش جنب المخزن الحقيقي');
+  assert.equal(fs.readdirSync(bad).length, 0, 'الشارد التالف لسه فيه ملفات');
+});
+
 check('مخزن فاضي: مفيش أي تغيير', async () => {
   const store = path.join(tmp, 's2');
   fs.mkdirSync(store, { recursive: true });
