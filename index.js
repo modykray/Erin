@@ -54,7 +54,7 @@ import { makeVoiceThreadHook } from './lib/voice_thread.js';
 import { selfNumbers, isSelfChat, noteSent, isSentByUs, isBotId, allowReply } from './lib/selfchat.js';
 import { isLost } from './lib/lost.js';
 import { isGeneralOn } from './lib/general_mode.js';
-import { isDev } from './lib/devlist.js';
+import { isDev, devs } from './lib/devlist.js';
 import { downloadContentFromMessage } from '@whiskeysockets/baileys';
 import { installDecoder, webpReport, SOUND_INFO, logChunks, webpCompact, digestB64 } from './lib/soundsticker.js';
 import { makeJarbou3Hook } from './lib/jarbou3_hook.js';
@@ -952,10 +952,18 @@ try {
         return { id: String(b?.id || '').slice(0, 8), phone: num, lib: b?.connected === true, ws: wsState };
       };
       const info = subs.map(subInfo);
+      /* حارس أوامر المطورين متوصّل على كل مسار تنفيذ؟ (البوت الأساسي + كل بوت فرعي) */
+      const hasGuard = (c) => typeof c?.userAccessHandler === 'function';
+      const guard = { main: hasGuard(client), subs: info.map((x, i) => { let b = null; try { b = global.subBots?.get?.(subs[i]?.id) || null; } catch {} return { id: x.id, ok: hasGuard(b) }; }) };
+      /* مين المطورين فعليًا دلوقتي (أرقام مقنّعة): بيبان منه لو حد ضاف نفسه في الفترة
+         اللي كان فيها الحارس مكسور. مش بيرجّع أي أسرار — عدد + اسم + آخر 4 أرقام. */
+      let devInfo = null;
+      try { const d = devs(); devInfo = { count: d.length, list: d.map((x) => ({ name: x.name || null, tail: String(x.pn || '').slice(-4) })) }; } catch {}
+
       const liveSub = info.find((x) => x.lib || x.ws === 1) || null;
-      if (main && mainNum && wsOpen(main)) return { connected: true, number: mainNum, source: 'main', subs: info.length, subBots: info };
-      if (liveSub && liveSub.phone) return { connected: true, number: liveSub.phone, source: 'sub', subs: info.length, subBots: info };
-      return { connected: false, number: null, source: 'none', subs: info.length, subBots: info };
+      if (main && mainNum && wsOpen(main)) return { connected: true, number: mainNum, source: 'main', subs: info.length, subBots: info, guard, devs: devInfo };
+      if (liveSub && liveSub.phone) return { connected: true, number: liveSub.phone, source: 'sub', subs: info.length, subBots: info, guard, devs: devInfo };
+      return { connected: false, number: null, source: 'none', subs: info.length, subBots: info, guard, devs: devInfo };
     });
   } catch (e) { console.error('[ERIN-ERR] live probe', e?.message); }
   installSessionImportRoute({ getClient: () => client });
