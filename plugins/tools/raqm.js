@@ -146,17 +146,34 @@ const sendOnline = async (conn, m, chat) => {
     })().catch((e) => { globalThis.__erinLiveProbe = false; ERR('probe', e); });
   }
 
+  /* المصدر (بوت تلجرام) بيقول عدد أرقام متاحة لكل بلد — «متاح ١٥١١٤» يعني مخزون،
+     ومش دليل إن رقم منهم يتسجل في الخدمة. الدليل الحقيقي حاجة واحدة: كود وصل لرقم
+     من البلد دي (أو معدل تسليم بيقوله المصدر نفسه). من غير دليل بنقول كده بصراحة
+     بدل ما نسمّي بلد «شغالة» وهي مش شغالة. */
   if (!best) {
+    const top = live.topStock(svc, list, 3);
+    const lines = [
+      `📱 *${svcLabel(svc, st)}*`,
+      '',
+      'مفيش بلد متأكد إنها شغالة.',
+      'المصدر بيقول عدد الأرقام المتاحة بس، وده مش معناه إن الرقم يتسجل.',
+      '',
+      top.length ? '📦 *أكتر بلاد عندها أرقام متاحة:*' : '',
+      ...top.map((c, i) => `${i + 1}) ${String(c.label || c.id).replace(/ · متاح \d+$/, '')} — متاح ${Number(c.count || 0)}`),
+    ].filter((x) => x !== '');
     return card(conn, m, {
-      caption: [`📱 *${svcLabel(svc, st)}*`, '', 'مفيش دولة شغالة دلوقتي.'].join('\n'),
-      footer: 'جرّب تاني بعد شوية',
+      caption: lines.join('\n'),
+      footer: 'أول ما كود يوصل من بلد، هتبقى هي اللي تظهر هنا',
       buttons: [btn('🔄 تحديث', '.رقم خ ن'), btn('⬅️ الخدمات', '.رقم خ ر')],
     });
   }
 
-  const name = String(best.label || best.id || '').trim();
+  const name = String(best.label || best.id || '').replace(/ · متاح \d+$/, '').trim();
+  const proof = best.live.state === 'verified'
+    ? 'الكود وصل منها فعلًا.'
+    : `المصدر بيقول تسليم ${best.live.traffic}% (مش دليل إن الرقم اتسجل).`;
   return card(conn, m, {
-    caption: [`📱 *${svcLabel(svc, st)}*`, '', `${name} هي اللي شغالة دلوقتي.`].join('\n'),
+    caption: [`📱 *${svcLabel(svc, st)}*`, '', `${name} هي اللي شغالة دلوقتي.`, proof].join('\n'),
     footer: 'اطلب رقم من الدولة دي على طول',
     buttons: [
       btn(`اطلب رقم من ${name}`.slice(0, 24), '.رقم خ د 1'),
@@ -215,6 +232,8 @@ const sendNumbers = async (conn, m, chat) => {
   }
   const clean = dedupe(res.numbers);
   state.setNumbers(chat, clean);
+  /* بنربط الأرقام بالبلد، عشان أول كود يوصل نعرف إن البلد دي شغالة بجد */
+  try { live.noteIssued(clean, st.serviceId, st.countryId); } catch (e) { ERR('live-issued', e); }
   /* المراقبة بتبدأ من لحظة التسليم نفسها: ٢٠ دقيقة، ومفيش كود غير لأرقام الشات ده */
   const w = state.watchNumbers(chat, clean);
   const sig = clean.map((n) => { const k = state._keys(n.number); return k ? `${k.prefix6}..${k.tail3}` : '?'; }).join(',');
@@ -364,7 +383,11 @@ choice.category = 'tools';
 choice.command = ['رقم_خ'];
 
 /* اشتراك الأكواد جاهز من أول تحميل — لما يبقى فيه محوّل متسجل هيشتغل لوحده */
-const onAdapterCode = (p) => (p && p.tail3 ? deliverFromChannel(p) : deliverCode(p));
+const onAdapterCode = (p) => {
+  /* الكود وصل = دليل إن البلد اللي جابت الرقم ده بتشتغل فعلًا */
+  try { if (p?.number) live.recordCode(p.number, p.serviceId || null); } catch (e) { ERR('live-code', e); }
+  return (p && p.tail3 ? deliverFromChannel(p) : deliverCode(p));
+};
 try { adapter.onCode(onAdapterCode); } catch (e) { ERR('subscribe', e); }
 
 export { choice };

@@ -58,10 +58,12 @@ check('مفيش دولة شغالة: مفيش نتيجة', () => {
   assert.equal(L.bestOf('wa4', [{ id: 'zz', label: 'مجهول' }]), null);
 });
 
-check('الضعيف بيتقبل لو مفيش أحسن', () => {
+/* اتغيّر 20/12: «ضعيف ٩٪» مايتقالش عليه «شغالة» — المصدر نفسه بيقول تسليم واطي.
+   البلاد الضعيفة بتظهر في القايمة بحالتها، بس زرار «اونلاين» ماينفعش يسمّيها شغالة. */
+check('الضعيف مابيتقالش عليه شغال', () => {
   L.record('wa5', 'am', { ok: true, traffic: 9 });
-  const b = L.bestOf('wa5', [{ id: 'am', label: 'أرمينيا' }]);
-  assert.equal(b.id, 'am');
+  assert.equal(L.bestOf('wa5', [{ id: 'am', label: 'أرمينيا' }]), null);
+  assert.equal(L.stateOf('wa5', 'am').state, 'weak');
 });
 
 if (fails.length) { console.error('FAIL\n' + fails.join('\n')); process.exit(1); }
