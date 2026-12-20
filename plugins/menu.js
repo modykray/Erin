@@ -60,11 +60,9 @@ const context = () => ({
 const menu = async (m, { conn, bot }) => {
     clean();
     
-    const all = await bot.getAllCommands();
-    /* أوامر المالك مش بتظهر لحد غير المالك (زي القسم نفسه) */
-    let iAmOwner = false;
-    try { iAmOwner = typeof globalThis.erinIsOwnerMsg === 'function' ? !!globalThis.erinIsOwnerMsg(m) : !!m.isOwner; } catch {}
-    const cmds = all.filter(c => !c.ownerOnly || iAmOwner);
+    /* أوامر المالك بتظهر للكل في القائمة (قرار إيرن) — والتنفيذ نفسه محروس بـowner
+       في المكتبة، فالعضو اللي بيجرّبها بياخد رسالة واضحة إنها للمطورين. */
+    const cmds = await bot.getAllCommands();
     const cats = {};
     
     cmds.forEach(c => {

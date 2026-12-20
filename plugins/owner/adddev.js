@@ -74,6 +74,6 @@ const handler = async (m, { conn }) => {
 
 handler.command = ['اضافه_مطور', 'ضيف_مطور', 'اضافة_مطور', 'اضافه_المطور', 'اضف_مطور', 'adddev'];
 handler.category = 'owner';
-handler.ownerOnly = true;
+handler.owner = true; /* مفتاح المكتبة الصحيح: ownerOnly مفيش حاجة بتقراه، فالأمر كان شغال لأي عضو */
 handler.usage = ['اضافه_مطور @عضو'];
 export default handler;

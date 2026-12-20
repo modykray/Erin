@@ -101,8 +101,9 @@ check('الرقم ظاهر في نص القايمة في المنيوين', () =
   /* مفيش رسم لكل الأقسام: لازم يعدي على visibleSections */
   assert.ok(m1.includes('visibleSections(CATEGORIES, counts)'), 'menu.js لسه بيرسم كل الأقسام');
   assert.ok(m2.includes('visibleSections(CATEGORIES'), 'menu2.js لسه بيرسم كل الأقسام');
-  /* الفلتر بيتطبق على أوامر المالك في menu.js */
-  assert.ok(/all\.filter\(c => !c\.ownerOnly \|\| iAmOwner\)/.test(m1), 'menu.js مابيفلترش أوامر المالك');
+  /* قرار إيرن: أوامر المالك ظاهرة للكل في القائمة — مفيش فلتر في المنيوين */
+  assert.ok(!/ownerOnly/.test(m1) && !/filter\(c => !c\.ownerOnly/.test(m1), 'menu.js لسه بيفلتر أوامر المالك');
+  assert.ok(!/filter\(c => !c\.ownerOnly/.test(m2), 'menu2.js لسه بيفلتر أوامر المالك');
 });
 
 console.log(`${pass} passed, ${fail} failed`);

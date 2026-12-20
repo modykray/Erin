@@ -62,10 +62,8 @@ const uptimeFormatted = `${String(hours).padStart(2, '0')}:${String(minutes).pad
     /* الأوامر بتتجاب مرة واحدة هنا فوق، عشان قايمة الأقسام والقسم نفسه يعدّوا من نفس اللقطة
        (ولو الأرقام اتعدّت من نداء تاني، ممكن تختلف لو الأوامر اتغيرت في النص). */
     const cmds = await bot.getAllCommands();
-    /* أوامر المالك (ownerOnly) مش بتظهر في القائمة لحد غير المالك */
-    let iAmOwner = false;
-    try { iAmOwner = typeof globalThis.erinIsOwnerMsg === 'function' ? !!globalThis.erinIsOwnerMsg(m) : !!m.isOwner; } catch {}
-    const countOf = (key) => sectionCount(cmds, key, { fallbackNames: true, isOwner: iAmOwner });
+    /* أوامر المالك بتظهر للكل في القائمة (قرار إيرن) — الحماية وقت التنفيذ في المكتبة */
+    const countOf = (key) => sectionCount(cmds, key, { fallbackNames: true, isOwner: true });
     /* الأقسام الفاضية مش بتظهر خالص، والترقيم على اللي ظاهر بس — والاختيار بيرجع لنفس
        الليستة المفلترة، فالرقم مايفتحش قسم تاني. */
     const shownSections = visibleSections(CATEGORIES, Object.fromEntries(CATEGORIES.map(c => [c[2], countOf(c[2])])));
@@ -120,7 +118,7 @@ const uptimeFormatted = `${String(hours).padStart(2, '0')}:${String(minutes).pad
         return;
     }
 
-    const categoryCmds = cmds.filter(c => c.category === cat[2]).filter(c => !c.ownerOnly || iAmOwner);
+    const categoryCmds = cmds.filter(c => c.category === cat[2]);
     
     if (!categoryCmds.length) {
         await conn.sendMessage(m.chat, { text: '*❌ القسم فاضي*' }, { quoted: global.reply_status || m, keepLid: true });

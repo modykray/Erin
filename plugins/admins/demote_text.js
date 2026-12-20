@@ -20,5 +20,5 @@ const run = async (m, { text }) => {
 run.command = ['نص_خفض'];
 run.usage = ['نص_خفض تم خفض @منشن من الأدمن 😄'];
 run.category = 'admin';
-run.ownerOnly = true;
+run.owner = true; /* مفتاح المكتبة الصحيح (ownerOnly كان ميت والأمر كان شغال لأي عضو) */
 export default run;

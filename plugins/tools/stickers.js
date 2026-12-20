@@ -96,7 +96,7 @@ const run = async (m, { conn, text }) => {
 };
 
 run.usage = ['ملصقات'];
-run.ownerOnly = true; /* مبيظهرش في القائمة لحد غير المالك */
+run.owner = true; /* مفتاح المكتبة الصحيح (ownerOnly كان ميت والأمر كان شغال لأي عضو) */
 run.category = 'tools';
 run.command = ['ملصقات', 'ستيكرات', 'stickers'];
 export default run;

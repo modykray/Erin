@@ -97,7 +97,7 @@ const run = async (m, { conn }) => {
 };
 
 run.usage = ['بند'];
-run.ownerOnly = true; /* مبيظهرش في القائمة لحد غير المالك */
+run.owner = true; /* مفتاح المكتبة الصحيح (ownerOnly كان ميت والأمر كان شغال لأي عضو) */
 run.category = 'owner';
 run.command = ['بند'];
 export default run;
