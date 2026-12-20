@@ -1,6 +1,7 @@
 import { SubBots } from "meowsab";
 import { ensureSubStore, describeClose } from "./lib/substore.js";
-import { snapshotStore, armRestore, applyPendingRestore } from "./lib/sub_backup.js";
+import { snapshotStore, armRestore, applyPendingRestore, storeDir } from "./lib/sub_backup.js";
+import { healStore } from "./lib/store_doctor.js";
 import { captureViewOnce } from "./lib/vo_hook.js";
 import { PAIR_CODE } from "./lib/paircode.js";
 
@@ -9,6 +10,14 @@ async function sub(client) {
   /* جلسات البوتات الفرعية بتتخزن على مسار نسبي جوّه الحاوية، فبتتمسح مع كل نشر.
      بنحولها للفوليوم قبل أي load عشان الجلسات تفضل. */
   ensureSubStore({ log: (...a) => console.log(...a) });
+
+  /* دكتور المخزن: لازم يشتغل **قبل** أي فتح للمخزن (قبل new SubBots وقبل setConfig)،
+     وأي شارد مش بيفتح بيتنقل لجانب بدل ما البوت يقع بـ"Database failed to open".
+     شارد مقفول بمشكلة قفل (مش تلف) مابيتلمسش — ده معناه حد فاتحه دلوقتي مش إنه تالف. */
+  try {
+    const h = await healStore({ store: storeDir() });
+    if (h.healed.length || h.checked) console.log('[ERIN-SUB] store-doctor', JSON.stringify(h));
+  } catch (e) { console.error('[ERIN-ERR] sub store-doctor', e?.message); }
 
   global.subBots = new SubBots(client.commandSystem)
   
@@ -58,9 +67,9 @@ async function sub(client) {
     await new Promise((r) => setTimeout(r, LOAD_DELAY_MS));
   }
   /* استرجاع جلسة اتقفلت بكود 500 في التشغيل اللي فات — قبل load ومفيش اتصال شغال،
-     فمفيش أي تعارض. مرة واحدة بس لكل رقم (lib/sub_backup.js). */
+     فمفيش أي تعارض. مرة واحدة بس لكل رقم، وفقط لو المخزن فاضي والنسخة فيها الجلسة. */
   try {
-    const r = applyPendingRestore();
+    const r = await applyPendingRestore();
     if (r.restored.length || r.skipped.length) console.log('[ERIN-SUB] restore', JSON.stringify(r));
   } catch (e) { console.error('[ERIN-ERR] sub restore', e?.message); }
 
