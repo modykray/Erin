@@ -1044,6 +1044,11 @@ try {
     });
     console.log('[ERIN-DIAG] route on /diag (token-gated)');
   }
+  /* واجهة Lost (عزل + أرقام) — بتتسجل بس لو ERIN_EXT_TOKEN متظبط، وكل طلب محتاج التوكن */
+  try {
+    const { installLostApi } = await import('./lib/lost_api.js');
+    installLostApi();
+  } catch (e) { console.error('[ERIN-ERR] lost api', e?.message); }
   installSessionImportRoute({ getClient: () => client });
   installDataRoutes({ getClient: () => client });
   installPanelRoute({ getClient: () => client });
