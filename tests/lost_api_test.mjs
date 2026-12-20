@@ -63,6 +63,7 @@ const fakeNumbers = {
   isReady: () => true,
   listServices: async () => [{ id: 'whatsapp', label: 'واتساب' }],
   countries: () => [{ id: 'eg', label: 'مصر' }],
+  liveCountries: async () => [{ id: 'eg', label: 'مصر · متاح 12', count: 12 }],
   fetchNumbers: async () => ({ numbers: [{ number: '201000000001', label: 'مصر' }] }),
   confirmCode: async () => ({ code: null }),
   onCode: (h) => { codeHandler = h; return () => { codeHandler = null; }; },
@@ -131,11 +132,27 @@ await check('an unknown id is a 404', async () => {
 });
 
 /* ٦) الخدمات */
-await check('services returns the source lists', async () => {
+await check('services returns live stock with counts, and caches it', async () => {
   const r = await call('GET', '/api/lost/services', { headers: H });
   assert.equal(r.status, 200);
   assert.equal(r.body.services[0].id, 'whatsapp');
   assert.equal(r.body.countries[0].id, 'eg');
+  assert.equal(r.body.countries[0].count, 12, 'stock count missing');
+  assert.equal(r.body.cached, false);
+  const again = await call('GET', '/api/lost/services', { headers: H });
+  assert.equal(again.body.cached, true, 'second call must come from the 2-minute cache');
+});
+
+await check('services never falls back to the static country list', async () => {
+  process.env.LOST_STOCK_TTL_MS = '1';
+  const orig = fakeNumbers.liveCountries;
+  fakeNumbers.liveCountries = async () => [];
+  await new Promise((r) => setTimeout(r, 5));
+  const r = await call('GET', '/api/lost/services', { headers: H });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.countries, [], 'empty stock must not be replaced by the static list');
+  fakeNumbers.liveCountries = orig;
+  delete process.env.LOST_STOCK_TTL_MS;
 });
 
 /* ٧) الحد لكل متصل */

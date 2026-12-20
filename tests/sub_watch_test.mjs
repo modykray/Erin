@@ -145,12 +145,27 @@ await check('silent socket that only pongs is reconnected while a sibling flows'
     silentMs: 1, silentRounds: 2, flowOkMs: 60000,
   });
   w.touch('a', 'in');
+  await new Promise((r) => setTimeout(r, 10));  // b: عدّى وقت على بدء المراقبة
   await w.tick();                 // b: أول مرة ساكت
-  const r2 = await w.tick();      // b: تاني مرة → إعادة توصيل
+  await new Promise((r) => setTimeout(r, 10));
+  await w.tick();                 // b: تاني مرة
+  await new Promise((r) => setTimeout(r, 10));
+  const r2 = await w.tick();      // b: تالت مرة → إعادة توصيل
   w.stop();
   assert.equal(restarts, 1, 'silent socket was never reconnected');
   assert.equal(r2.find((x) => x.uid === 'b').action, 'recovered');
   assert.equal(r2.find((x) => x.uid === 'a').action, 'flowing');
+});
+
+/* ٩ب) سوكت اتصل حالًا ومسمعش حاجة → مش «ساكت»، مانلمسوش */
+await check('a freshly connected socket is not treated as silent', async () => {
+  let restarts = 0;
+  const bots = { a: { sock: okSock(), restart: async () => {} }, b: { sock: okSock(), restart: async () => { restarts++; } } };
+  const w = W.startSubWatch({ list: () => ['a', 'b'], getBot: (u) => bots[u], intervalMs: 1e9, probe: async () => ({ ok: true }), silentMs: 60000, silentRounds: 1, verifyMs: 300, recoverGapMs: 0 });
+  w.touch('a', 'in');
+  await w.tick(); await w.tick();
+  w.stop();
+  assert.equal(restarts, 0, 'reconnected a socket that had only just connected');
 });
 
 /* ١٠) سوكت لوحده ساكت (مفيش أخ شغال) → مانلمسوش، ده هدوء طبيعي */
