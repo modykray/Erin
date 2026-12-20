@@ -41,7 +41,16 @@ const sendAudio = async (conn, m, buffer, filename, caption) => {
   }
 };
 
-const azl = async (m, { conn }) => {
+/* مفتاح إيقاف: الأمر متوقف افتراضيًا لحد ما نتأكد في الإنتاج إن كل طلب بيرجّع
+   ملفاته هو بس (كان بيرجّع ناتج الطلب اللي قبله، والطلب اللي قبله ممكن يكون من
+   شات/شخص تاني). بيتفتح بـERIN_AZL_ON=1. */
+const AZL_ON = () => String(process.env.ERIN_AZL_ON || '') === '1';
+
+const azl = async (m, ctx) => {
+  if (!AZL_ON()) return m.reply('🛠 .عزل متوقف مؤقتًا لحد ما نتأكد إن كل طلب بيرجع ملفاته هو بس. جرب بعدين.');
+  const conn = ctx?.conn || null;
+  /* مقبض للاختبار: بنقدر نحقن فصل وهمي من غير ما نلمس تلجرام ولا واتساب */
+  const sep = typeof ctx?.tgSeparate === 'function' ? ctx.tgSeparate : tgSeparate;
   const chat = m.chat;
   const q = m.quoted || m;
   const hasMedia = !!(q && (q.download || q.mimetype || q.mediaMessage || q.msg));
@@ -69,11 +78,11 @@ const azl = async (m, { conn }) => {
   }
 
   LOG('start', `${'…' + String(chat).slice(-6)} ${Math.round(buffer.length / 1024)}KB ${mime} ${seconds}s`);
-  await m.reply('🎛 بفصل الصوت… خد دقيقة أو دقيقتين، وهبعتلك الغنا والموسيقى لوحدهم.');
+  await m.reply('🎛 بفصل الصوت… خد دقيقة أو دقيقتين، وهبعتلك الغنا والموسيقى لوحدهم.\n> الفصل بيتم عبر خدمة خارجية.');
 
   let r = null;
   try {
-    r = await tgSeparate({ buffer, filename: nameFor(mime, 'input'), mime, timeoutMs: 240000 });
+    r = await sep({ buffer, filename: nameFor(mime, 'input'), mime, timeoutMs: 240000 });
   } catch (e) {
     ERR('separate', e);
     const msg = /not ready|tg not ready/i.test(String(e?.message || '')) ? '⚠️ خدمة العزل مش متاحة دلوقتي (الاتصال بتلجرام مش جاهز). جرّب بعد شوية.' : '❌ حصلت مشكلة عند البوت. جرّب تاني.';
