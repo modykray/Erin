@@ -996,6 +996,11 @@ try {
         const action = String(q.get('do') || 'state');
         const watch = (() => { try { return globalThis.erinSubWatch?.info?.() || null; } catch { return null; } })();
         if (action === 'state') return diagJson(res, 200, { uid, hasBot: !!bot, hasSock: !!sock, user: !!sock?.user, ws: wsState, libConnected: bot?.connected === true, watch, wsType: (() => { try { return typeof sock?.ws?.terminate + '/' + typeof sock?.ws?.close; } catch { return null; } })() });
+        if (action === 'tick') {
+          /* دورة حارس واحدة دلوقتي — عشان الاختبار يبقى حتمي مش مستني المؤقت */
+          const r = await (globalThis.erinSubWatch?.tick ? globalThis.erinSubWatch.tick() : Promise.resolve(null));
+          return diagJson(res, 200, { action: 'tick', result: r, watch });
+        }
         if (action === 'probe') {
           const r = await (globalThis.erinSubWatch?.probe ? globalThis.erinSubWatch.probe(sock) : Promise.resolve({ ok: false, why: 'no-watch' }));
           console.log('[ERIN-DIAG] probe', JSON.stringify({ uid: uid.slice(0, 8), ok: r.ok, why: r.why }));
