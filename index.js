@@ -995,13 +995,28 @@ try {
         const wsState = (() => { try { return sock?.ws?.readyState ?? null; } catch { return null; } })();
         const action = String(q.get('do') || 'state');
         const watch = (() => { try { return globalThis.erinSubWatch?.info?.() || null; } catch { return null; } })();
-        if (action === 'state') return diagJson(res, 200, { uid, hasBot: !!bot, hasSock: !!sock, user: !!sock?.user, ws: wsState, libConnected: bot?.connected === true, watch });
+        if (action === 'state') return diagJson(res, 200, { uid, hasBot: !!bot, hasSock: !!sock, user: !!sock?.user, ws: wsState, libConnected: bot?.connected === true, watch, wsType: (() => { try { return typeof sock?.ws?.terminate + '/' + typeof sock?.ws?.close; } catch { return null; } })() });
+        if (action === 'probe') {
+          const r = await (globalThis.erinSubWatch?.probe ? globalThis.erinSubWatch.probe(sock) : Promise.resolve({ ok: false, why: 'no-watch' }));
+          console.log('[ERIN-DIAG] probe', JSON.stringify({ uid: uid.slice(0, 8), ok: r.ok, why: r.why }));
+          return diagJson(res, 200, { uid, action: 'probe', ...r });
+        }
         if (action === 'kill') {
-          let ok = false, err = null;
-          try { if (typeof sock?.end === 'function') { sock.end(undefined); ok = true; } } catch (e) { err = String(e?.message || e).slice(0, 80); }
-          if (!ok) { try { sock?.ws?.close?.(); ok = true; } catch (e) { err = String(e?.message || e).slice(0, 80); } }
-          console.log('[ERIN-DIAG] kill', JSON.stringify({ uid: uid.slice(0, 8), ok, err }));
-          return diagJson(res, 200, { uid, action: 'kill', ok, err });
+          /* قطع حقيقي زي سقوط الشبكة: terminate بيقفل الوصلة من غير handshake.
+             end() لوحده مش بيقفل الوصلة في النسخة دي (اتجرب 16:02 ومفيش أي close). */
+          let how = null, err = null;
+          const tries = [
+            ['ws.terminate', () => sock?.ws?.terminate?.()],
+            ['ws.close', () => sock?.ws?.close?.()],
+            ['ws._socket.destroy', () => sock?.ws?._socket?.destroy?.()],
+            ['end', () => sock?.end?.(new Error('diag-kill'))],
+          ];
+          for (const [name, fn] of tries) {
+            try { const r = fn(); if (r !== undefined || name.startsWith('ws') || name === 'end') { how = name; break; } }
+            catch (e) { err = name + ': ' + String(e?.message || e).slice(0, 60); }
+          }
+          console.log('[ERIN-DIAG] kill', JSON.stringify({ uid: uid.slice(0, 8), how, err }));
+          return diagJson(res, 200, { uid, action: 'kill', how, err });
         }
         if (action === 'mute') {
           /* half-open: الوصلة مفتوحة والـuser موجود، بس مفيش رد — بالظبط شكل السوكت الميت اللي مش بيقفل */
