@@ -2,6 +2,7 @@ import { SubBots } from "meowsab";
 import { ensureSubStore, describeClose } from "./lib/substore.js";
 import { snapshotStore, armRestore, applyPendingRestore, storeDir } from "./lib/sub_backup.js";
 import { healStore } from "./lib/store_doctor.js";
+import { SessionRetry, installNukeGuard, shouldRetry } from "./lib/session_retry.js";
 import { captureViewOnce } from "./lib/vo_hook.js";
 import { PAIR_CODE } from "./lib/paircode.js";
 
@@ -75,12 +76,23 @@ async function sub(client) {
 
   /* آخر كود قطع لكل بوت — بنستخدمه عشان نعرف نسترجع ولا لأ */
   const lastCode = new Map();
+  /* آخر سبب خام لكل بوت — بيفرّق بين «شبكة قطعت» و«الجهاز اتشال من الموبايل» */
+  const lastRaw = new Map();
+  /* إعادة المحاولة على القطع العابر (500 / Stream Errored): الجلسة بتفضل، والبوت
+     بيرجع لوحده بدل ما يحتاج ربط جديد. الخروج الحقيقي (401) بيتعامل معاه كموت فوري. */
+  const sessionRetry = new SessionRetry({ log: (t, o) => console.log('[ERIN-RETRY] ' + t, JSON.stringify(o || {})) });
 
   /* المستمعين بيتسجلوا **قبل** load: البوتات المحفوظة بتتصل جوّه load، والحدث كان
      بيضيع قبل ما المستمع يتسجل — فمفيش "Connected!" ولا نسخة احتياطية ولا متابعة
      لكود القطع. ده كان سبب إن النسخة الاحتياطية عمرها ما اشتغلت لبوت محفوظ. */
   global.subBots.on('ready', async (uid, sock) => {
     console.log(`✅ [SubBot ${uid}] Connected!`);
+    /* اتصال ناجح = نافذة محاولات جديدة، وحارس على nuke عشان القطع العابر مايمسحش الجلسة */
+    try {
+      sessionRetry.reset(uid);
+      const bot = global.subBots?.get?.(uid);
+      installNukeGuard({ uid, bot, codeOf: (u) => lastCode.get(u), rawOf: (u) => lastRaw.get(u), retry: sessionRetry, log: (t, o) => console.log('[ERIN-RETRY] ' + t, JSON.stringify(o || {})) });
+    } catch (e) { console.log('[ERIN-RETRY] guard-fail', String(e?.message || e).slice(0, 80)); }
     /* تشخيص الإرسال: بنلف sendMessage/relayMessage عشان نعرف كل رسالة خارجة نجحت ولا فشلت.
        من غير ده أي فشل في الإرسال بيعدي صامت (الأمر بيتنفذ والرد مبيوصلش). */
     try {
@@ -132,6 +144,7 @@ async function sub(client) {
         /* بنسجّل سبب واتساب الخام كمان: badSession مش بتقول أكتر من كده، وأي رسالة
            زيادة من السيرفر بتفرّق بين «اتشال من الموبايل» و«مفاتيح باظت». */
         const rawWhy = String(u?.lastDisconnect?.error?.message || u?.lastDisconnect?.error?.output?.payload?.message || '').slice(0, 120);
+        lastRaw.set(uid, rawWhy);
         console.log('[ERIN-SUB] close', JSON.stringify({ uid: String(uid).slice(0, 8), code: d.code, why: d.why, raw: rawWhy || null }));
       });
     } catch (e) { console.log('[ERIN-SUB] listener-fail', String(e?.message || e).slice(0, 60)); }
@@ -211,6 +224,12 @@ async function sub(client) {
 
   global.subBots.on('badSession', (uid) => {
     const code = Number(lastCode.get(uid) || 0);
+    const raw = String(lastRaw.get(uid) || '');
+    /* قطع عابر ومحاولات لسه باقية: الحارس بيعيد المحاولة والجلسة موجودة — مش «ميت» */
+    if (shouldRetry(code, raw) && !globalThis.erinDeletingUid) {
+      console.log('[ERIN-SUB] transient-close', JSON.stringify({ uid: String(uid).slice(0, 8), code, raw: raw.slice(0, 60), attempt: sessionRetry.attempts(uid) }));
+      return;
+    }
     console.log(`⚠️ [SubBot ${uid}] Bad session, removed`);
     /* 500 = واتساب قفل الجهاز؛ المكتبة مسحت الجلسة. بنسلّح استرجاع مرة واحدة عند الريستارت
        الجاي بدل ما الربط يضيع. 401 خروج حقيقي ومش بنسترجع. */
