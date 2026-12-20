@@ -41,13 +41,13 @@ const sendAudio = async (conn, m, buffer, filename, caption) => {
   }
 };
 
-/* مفتاح إيقاف: الأمر متوقف افتراضيًا لحد ما نتأكد في الإنتاج إن كل طلب بيرجّع
-   ملفاته هو بس (كان بيرجّع ناتج الطلب اللي قبله، والطلب اللي قبله ممكن يكون من
-   شات/شخص تاني). بيتفتح بـERIN_AZL_ON=1. */
-const AZL_ON = () => String(process.env.ERIN_AZL_ON || '') === '1';
+/* الأمر شغّال افتراضيًا. اتوقف فترة بعد ما طلب استلم ناتج طلب تاني؛ المطابقة بقت
+   بالتوكن (ملف باسم فيه توكن الطلب + أحدث من وقت الرفع)، ومفيش أي قبول لملفات من
+   غير التوكن. الإيقاف الاضطراري لسه موجود: ERIN_AZL_ON=0. */
+const AZL_ON = () => String(process.env.ERIN_AZL_ON ?? '1') !== '0';
 
 const azl = async (m, ctx) => {
-  if (!AZL_ON()) return m.reply('🛠 .عزل متوقف مؤقتًا لحد ما نتأكد إن كل طلب بيرجع ملفاته هو بس. جرب بعدين.');
+  if (!AZL_ON()) return m.reply('🛠 .عزل متوقف مؤقتًا. جرب بعدين.');
   const conn = ctx?.conn || null;
   /* مقبض للاختبار: بنقدر نحقن فصل وهمي من غير ما نلمس تلجرام ولا واتساب */
   const sep = typeof ctx?.tgSeparate === 'function' ? ctx.tgSeparate : tgSeparate;
@@ -87,6 +87,12 @@ const azl = async (m, ctx) => {
     ERR('separate', e);
     const msg = /not ready|tg not ready/i.test(String(e?.message || '')) ? '⚠️ خدمة العزل مش متاحة دلوقتي (الاتصال بتلجرام مش جاهز). جرّب بعد شوية.' : '❌ حصلت مشكلة عند البوت. جرّب تاني.';
     return m.reply(msg);
+  }
+
+  /* طلب متزامن ومطابقة غامضة: مفيش ملفات خالص، ورسالة واضحة بدل ما نبعت حاجة غلط */
+  if (r?.reason === 'ambiguous') {
+    LOG('ambiguous', `${'…' + String(chat).slice(-6)}`);
+    return m.reply('⚠️ في طلب تاني شغّال في نفس الوقت، ومش قادر أتأكد إن الملفات دي بتاعتك.\nجرّب تاني لوحدك بعد شوية — مش هبعتلك ملفات مش بتاعتك.');
   }
 
   const { vocals, music } = pickParts(r?.files || []);
