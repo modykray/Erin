@@ -1,5 +1,6 @@
 import fs from 'fs';
 import { sendCircle } from '../lib/circle.js';
+import { commandLines, sectionCount } from '../lib/menu_count.js';
 const CATEGORIES = [
     [1, 'التـحـمـيـل', 'downloads', '📂'],
     [2, 'الـمـجـمـوعـات', 'group', '🐞'],
@@ -58,11 +59,19 @@ const uptimeFormatted = `${String(hours).padStart(2, '0')}:${String(minutes).pad
     const date = now.toLocaleDateString('ar-EG', { year: 'numeric', month: 'long', day: 'numeric' });
     const time = now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     
+    /* الأوامر بتتجاب مرة واحدة هنا فوق، عشان قايمة الأقسام والقسم نفسه يعدّوا من نفس اللقطة
+       (ولو الأرقام اتعدّت من نداء تاني، ممكن تختلف لو الأوامر اتغيرت في النص). */
+    const cmds = await bot.getAllCommands();
+    /* أوامر المالك (ownerOnly) مش بتظهر في القائمة لحد غير المالك */
+    let iAmOwner = false;
+    try { iAmOwner = typeof globalThis.erinIsOwnerMsg === 'function' ? !!globalThis.erinIsOwnerMsg(m) : !!m.isOwner; } catch {}
+    const countOf = (key) => sectionCount(cmds, key, { fallbackNames: true, isOwner: iAmOwner });
+
     if (!selected && !args[0]) {
         const sections = [{
             title: "🌳 ~ الاقـسـام ~ 🪾",
             rows: CATEGORIES.map(c => ({
-                title: `${c[0]} ~ ${c[1]} ${c[3]}`,
+                title: `${c[0]} ~ ${c[1]} ${c[3]} (${countOf(c[2])})`,
                 description: `اضغط لعرض أوامر قسم ${c[1]}`,
                 id: `.${command} ${c[0]}`
             }))
@@ -107,10 +116,6 @@ const uptimeFormatted = `${String(hours).padStart(2, '0')}:${String(minutes).pad
         return;
     }
 
-    const cmds = await bot.getAllCommands();
-    /* أوامر المالك (ownerOnly) مش بتظهر في القائمة لحد غير المالك */
-    let iAmOwner = false;
-    try { iAmOwner = typeof globalThis.erinIsOwnerMsg === 'function' ? !!globalThis.erinIsOwnerMsg(m) : !!m.isOwner; } catch {}
     const categoryCmds = cmds.filter(c => c.category === cat[2]).filter(c => !c.ownerOnly || iAmOwner);
     
     if (!categoryCmds.length) {
@@ -119,11 +124,7 @@ const uptimeFormatted = `${String(hours).padStart(2, '0')}:${String(minutes).pad
     }
 
     /* لو أمر مالوش usage بنعرض أسماءه الحقيقية — مفيش /undefined في القايمة */
-    const namesOf = (c) => {
-      const u = Array.isArray(c.usage) ? c.usage.filter((x) => typeof x === 'string' && x.trim()) : [];
-      if (u.length) return u;
-      return (Array.isArray(c.command) ? c.command : []).filter((x) => typeof x === 'string' && x.trim());
-    };
+    const namesOf = (c) => commandLines(c);
     const cmdsList = categoryCmds
       .map(namesOf)
       .filter((arr) => arr.length)

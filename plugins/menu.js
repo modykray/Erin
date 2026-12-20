@@ -1,3 +1,5 @@
+import { usageLines, allCounts } from '../lib/menu_count.js';
+
 const MENU_TIMEOUT = 120000;
 
 const CATEGORIES = [
@@ -62,17 +64,19 @@ const menu = async (m, { conn, bot }) => {
     const cats = {};
     
     cmds.forEach(c => {
-        if (!c.usage?.length) return;
+        if (!usageLines(c).length) return;
         const cat = c.category || 'other';
         if (!cats[cat]) cats[cat] = [];
         cats[cat].push(c);
     });
+    /* عدد أوامر كل قسم: من نفس اللقطة اللي القسم بيتفتح بيها، فمستحيل يخالف القايمة */
+    const counts = allCounts(cmds, CATEGORIES);
 
     const txt = `
 رَبَّنَا اغْفِرْ لَنَا وَلِإِخْوَانِنَا الَّذِينَ سَبَقُونَا بِالْإِيمَانِ
 وَلَا تَجْعَلْ فِي قُلُوبِنَا غِلًّا لِّلَّذِينَ آمَنُوا رَبَّنَا إِنَّكَ رَءُوفٌ رَّحِيمٌ
 ╭─┈─┈─┈─⟞🎪⟝─┈─┈─┈─╮
-${CATEGORIES.map(c => `┃ ⌯︙${c[0]} ~ *قـسـم ${c[1]} ${c[3]}*`).join('\n')}
+${CATEGORIES.map(c => `┃ ⌯︙${c[0]} ~ *قـسـم ${c[1]} ${c[3]}* (${counts[c[2]] || 0})`).join('\n')}
 ╰─┈─┈─┈─⟞🎪⟝─┈─┈─┈─╯
 > *رد عـلـي الـرسـالـه بـ رقـم الـقـسـم فـقـط بـدون نـقـطـه*> القناة: https://whatsapp.com/channel/0029Vb9ugYq5fM5UhAa4oS2a
 `;
