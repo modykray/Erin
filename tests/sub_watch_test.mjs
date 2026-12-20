@@ -142,15 +142,11 @@ await check('silent socket that only pongs is reconnected while a sibling flows'
   const w = W.startSubWatch({
     list: () => ['a', 'b'], getBot: (u) => bots[u], intervalMs: 1e9,
     probe: async () => ({ ok: true }), verifyMs: 2000, recoverGapMs: 0,
-    silentMs: 1, silentRounds: 2, flowOkMs: 60000,
+    silentMs: 0, silentRounds: 2, flowOkMs: 60000,
   });
   w.touch('a', 'in');
-  await new Promise((r) => setTimeout(r, 10));  // b: عدّى وقت على بدء المراقبة
   await w.tick();                 // b: أول مرة ساكت
-  await new Promise((r) => setTimeout(r, 10));
-  await w.tick();                 // b: تاني مرة
-  await new Promise((r) => setTimeout(r, 10));
-  const r2 = await w.tick();      // b: تالت مرة → إعادة توصيل
+  const r2 = await w.tick();      // b: تاني مرة → إعادة توصيل
   w.stop();
   assert.equal(restarts, 1, 'silent socket was never reconnected');
   assert.equal(r2.find((x) => x.uid === 'b').action, 'recovered');
