@@ -2,6 +2,7 @@ import { SubBots } from "meowsab";
 import { ensureSubStore, describeClose } from "./lib/substore.js";
 import { snapshotStore, armRestore, applyPendingRestore } from "./lib/sub_backup.js";
 import { captureViewOnce } from "./lib/vo_hook.js";
+import { PAIR_CODE } from "./lib/paircode.js";
 
 async function sub(client) {
 
@@ -11,9 +12,10 @@ async function sub(client) {
 
   global.subBots = new SubBots(client.commandSystem)
   
-  /* مفيش كود اقتران ثابت: المكتبة بتستخدم globalPairCode في requestPairingCode،
-     فأي قيمة ثابتة (كانت ABCD1234، والافتراضي في المكتبة VENI1234) معناها إن أي حد
-     يعرف الكود يقدر يربط. بنولّد كود عشوائي جديد لكل عملية تنصيب. */
+  /* كود الاقتران: المكتبة بتستخدم globalPairCode في requestPairingCode. الكود بقى
+     ثابت (ERINBOTS) عشان صاحب البوت يفتكره — الثبات مش بيوسّع الصلاحية: الكود بيموت
+     مع الجلسة بعد ~2:40 زي ما كان، وأي حد يعرف الكود يقدر يربط رقمه هو بس (مش رقم
+     حد تاني)، والربط لرقم شغّال بالفعل مرفوض من قبل. SUB_PAIR_CODE=off يرجع العشوائي. */
   const randomPairCode = () => {
     const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     let out = '';
@@ -21,7 +23,7 @@ async function sub(client) {
     return out;
   };
   globalThis.erinNewPairCode = () => {
-    const code = randomPairCode();
+    const code = PAIR_CODE || randomPairCode();
     try { SubBots.pariCode(code); } catch {}
     return code;
   };
