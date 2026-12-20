@@ -979,8 +979,18 @@ try {
       handler: async (req, res) => {
         if (String(req.headers['x-erin-token'] || '') !== String(diagToken)) return diagJson(res, 403, { error: 'forbidden' });
         const q = new URL(req.url, 'http://x').searchParams;
-        const uid = String(q.get('uid') || '');
-        const bot = (() => { try { return uid ? global.subBots?.get?.(uid) : null; } catch { return null; } })();
+        let uid = String(q.get('uid') || '');
+        /* الـuid في /health واللوج مقطوع لـ8 حروف — بنطابق بالبادئة كمان */
+        const bot = (() => {
+          try {
+            if (!uid) return null;
+            const direct = global.subBots?.get?.(uid);
+            if (direct) return direct;
+            const hit = (global.subBots?.list?.() || []).find((b) => String(b.id).startsWith(uid));
+            if (hit) { uid = String(hit.id); return global.subBots.get(uid); }
+            return null;
+          } catch { return null; }
+        })();
         const sock = bot?.sock || null;
         const wsState = (() => { try { return sock?.ws?.readyState ?? null; } catch { return null; } })();
         const action = String(q.get('do') || 'state');
