@@ -106,13 +106,22 @@ async function sub(client) {
     } catch (e) { console.log('[ERIN-OUT] wrap-fail', String(e?.message || e).slice(0, 80)); }
     /* نسخة من المخزن بعد الاتصال مباشرة: دي اللي بترجّع الجلسة لو واتساب قفلها بكود 500 */
     try { console.log('[ERIN-SUB] snapshot', JSON.stringify(snapshotStore())); } catch (e) { console.error('[ERIN-ERR] sub snapshot', e?.message); }
+    /* ونسخة تانية بعد ١٥ ثانية: المكتبة بتكتب سجل البوت في المخزن بعد الاتصال بشوية،
+       فالنسخة اللحظية كانت بتطلع من غير السجل — والاسترجاع منها بيفتح مخزن فاضي
+       (حصل فعلًا 01:06:54: restored copied=8 وبعدها Loaded 0 saved bots). */
+    setTimeout(() => {
+      try { console.log('[ERIN-SUB] snapshot+15s', JSON.stringify(snapshotStore())); } catch (e) { console.error('[ERIN-ERR] sub snapshot+15s', e?.message); }
+    }, 15000);
     /* سبب أي قطع بكوده، عشان مايبقاش "انقطع" من غير سبب */
     try {
       sock?.ev?.on('connection.update', (u) => {
         if (u?.connection !== 'close') return;
         const d = describeClose(u);
         lastCode.set(uid, d.code);
-        console.log('[ERIN-SUB] close', JSON.stringify({ uid: String(uid).slice(0, 8), code: d.code, why: d.why }));
+        /* بنسجّل سبب واتساب الخام كمان: badSession مش بتقول أكتر من كده، وأي رسالة
+           زيادة من السيرفر بتفرّق بين «اتشال من الموبايل» و«مفاتيح باظت». */
+        const rawWhy = String(u?.lastDisconnect?.error?.message || u?.lastDisconnect?.error?.output?.payload?.message || '').slice(0, 120);
+        console.log('[ERIN-SUB] close', JSON.stringify({ uid: String(uid).slice(0, 8), code: d.code, why: d.why, raw: rawWhy || null }));
       });
     } catch (e) { console.log('[ERIN-SUB] listener-fail', String(e?.message || e).slice(0, 60)); }
   });

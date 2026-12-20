@@ -268,6 +268,18 @@ await check('كود بيوصل بعد الرد: status بيرجّعه بدل م�
   assert.equal(st.state, 'code');
 });
 
+await check('رقم مربوط وشغّال: مفيش كود جديد (حماية من جهاز تاني على نفس الرقم)', async () => {
+  const bus = new EventEmitter();
+  const added = [];
+  bus.add = async (num) => { const uid = 'Z' + num; added.push(num); return uid; };
+  bus.list = () => [{ uid: 'Zlive', phone: '201012345678', connected: true }];
+  bus.get = () => ({ sock: null });
+  global.subBots = bus;
+  const r = await I.startInstall({ number: '201012345678', ip: '9.9.9.9' });
+  assert.equal(r.error, 'already_live', JSON.stringify(r));
+  assert.deepEqual(added, [], 'فتح pairing لرقم شغّال');
+});
+
 await check('sub.js بيركّب الموقع وأمر المالك موجود', async () => {
   const { readFileSync, existsSync } = await import('node:fs');
   const sub = readFileSync(new URL('../sub.js', import.meta.url), 'utf8');
