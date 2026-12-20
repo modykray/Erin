@@ -966,6 +966,51 @@ try {
       return { connected: false, number: null, source: 'none', subs: info.length, subBots: info, guard, devs: devInfo };
     });
   } catch (e) { console.error('[ERIN-ERR] live probe', e?.message); }
+  /* ===== تشخيص مؤقت لاختبار التعافي (بيتقفل بذاته) =====
+     بيتسجل بس لو ERIN_DIAG_TOKEN متظبط، وكل طلب لازم يبعت نفس التوكن في x-erin-token.
+     الغرض الوحيد: نثبت إن الحارس بيرجّع السوكت الميت بنفس الجلسة.
+     kill = قفل السوكت زي قطع الشبكة. mute = نسيب السوكت شكله سليم ومش بيرد (half-open).
+     مفيش أي مساس بالكريدنشالز، ومفيش أمر بيتبعت لأي شات. */
+  const diagToken = process.env.ERIN_DIAG_TOKEN;
+  if (diagToken) {
+    const diagJson = (res, code, body) => { try { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(body)); } catch {} };
+    global.webRoutes.push({
+      prefix: '/diag',
+      handler: async (req, res) => {
+        if (String(req.headers['x-erin-token'] || '') !== String(diagToken)) return diagJson(res, 403, { error: 'forbidden' });
+        const q = new URL(req.url, 'http://x').searchParams;
+        const uid = String(q.get('uid') || '');
+        const bot = (() => { try { return uid ? global.subBots?.get?.(uid) : null; } catch { return null; } })();
+        const sock = bot?.sock || null;
+        const wsState = (() => { try { return sock?.ws?.readyState ?? null; } catch { return null; } })();
+        const action = String(q.get('do') || 'state');
+        const watch = (() => { try { return globalThis.erinSubWatch?.info?.() || null; } catch { return null; } })();
+        if (action === 'state') return diagJson(res, 200, { uid, hasBot: !!bot, hasSock: !!sock, user: !!sock?.user, ws: wsState, libConnected: bot?.connected === true, watch });
+        if (action === 'kill') {
+          let ok = false, err = null;
+          try { if (typeof sock?.end === 'function') { sock.end(undefined); ok = true; } } catch (e) { err = String(e?.message || e).slice(0, 80); }
+          if (!ok) { try { sock?.ws?.close?.(); ok = true; } catch (e) { err = String(e?.message || e).slice(0, 80); } }
+          console.log('[ERIN-DIAG] kill', JSON.stringify({ uid: uid.slice(0, 8), ok, err }));
+          return diagJson(res, 200, { uid, action: 'kill', ok, err });
+        }
+        if (action === 'mute') {
+          /* half-open: الوصلة مفتوحة والـuser موجود، بس مفيش رد — بالظبط شكل السوكت الميت اللي مش بيقفل */
+          const ms = Math.max(1000, Math.min(600000, Number(q.get('ms') || 300000)));
+          let ok = false, err = null;
+          try {
+            const orig = sock.query.bind(sock);
+            sock.query = () => new Promise(() => {});
+            setTimeout(() => { try { sock.query = orig; } catch {} }, ms).unref?.();
+            ok = true;
+          } catch (e) { err = String(e?.message || e).slice(0, 80); }
+          console.log('[ERIN-DIAG] mute', JSON.stringify({ uid: uid.slice(0, 8), ms, ok, err }));
+          return diagJson(res, 200, { uid, action: 'mute', ms, ok, err });
+        }
+        return diagJson(res, 400, { error: 'unknown-action' });
+      },
+    });
+    console.log('[ERIN-DIAG] route on /diag (token-gated)');
+  }
   installSessionImportRoute({ getClient: () => client });
   installDataRoutes({ getClient: () => client });
   installPanelRoute({ getClient: () => client });
