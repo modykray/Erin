@@ -1,4 +1,4 @@
-import { usageLines, allCounts } from '../lib/menu_count.js';
+import { usageLines, allCounts, visibleSections } from '../lib/menu_count.js';
 
 const MENU_TIMEOUT = 120000;
 
@@ -60,7 +60,11 @@ const context = () => ({
 const menu = async (m, { conn, bot }) => {
     clean();
     
-    const cmds = await bot.getAllCommands();
+    const all = await bot.getAllCommands();
+    /* أوامر المالك مش بتظهر لحد غير المالك (زي القسم نفسه) */
+    let iAmOwner = false;
+    try { iAmOwner = typeof globalThis.erinIsOwnerMsg === 'function' ? !!globalThis.erinIsOwnerMsg(m) : !!m.isOwner; } catch {}
+    const cmds = all.filter(c => !c.ownerOnly || iAmOwner);
     const cats = {};
     
     cmds.forEach(c => {
@@ -71,12 +75,16 @@ const menu = async (m, { conn, bot }) => {
     });
     /* عدد أوامر كل قسم: من نفس اللقطة اللي القسم بيتفتح بيها، فمستحيل يخالف القايمة */
     const counts = allCounts(cmds, CATEGORIES);
+    /* الأقسام الفاضية مش بتظهر خالص (تلقائي: أي قسم جديد من غير أوامر بيختفي لوحده)،
+       والترقيم بيتعمل على اللي ظاهر بس — والربط بين الرقم والقسم بيتخزن مع الرسالة
+       نفسها، فمستحيل رقم يفتح قسم تاني. */
+    const shown = visibleSections(CATEGORIES, counts);
 
     const txt = `
 رَبَّنَا اغْفِرْ لَنَا وَلِإِخْوَانِنَا الَّذِينَ سَبَقُونَا بِالْإِيمَانِ
 وَلَا تَجْعَلْ فِي قُلُوبِنَا غِلًّا لِّلَّذِينَ آمَنُوا رَبَّنَا إِنَّكَ رَءُوفٌ رَّحِيمٌ
 ╭─┈─┈─┈─⟞🎪⟝─┈─┈─┈─╮
-${CATEGORIES.map(c => `┃ ⌯︙${c[0]} ~ *قـسـم ${c[1]} ${c[3]}* (${counts[c[2]] || 0})`).join('\n')}
+${shown.map(s => `┃ ⌯︙${s.n} ~ *قـسـم ${s.cat[1]} ${s.cat[3]}* (${s.count})`).join('\n')}
 ╰─┈─┈─┈─⟞🎪⟝─┈─┈─┈─╯
 > *رد عـلـي الـرسـالـه بـ رقـم الـقـسـم فـقـط بـدون نـقـطـه*> القناة: https://whatsapp.com/channel/0029Vb9ugYq5fM5UhAa4oS2a
 `;
@@ -84,7 +92,7 @@ ${CATEGORIES.map(c => `┃ ⌯︙${c[0]} ~ *قـسـم ${c[1]} ${c[3]}* (${count
     const msg = await sendBoth(conn, m.chat, txt, 'menu');
     console.log('[ERIN-MENU] sent', msg?.key?.id);
   
-    global.menus[msg.key.id] = { cats, chatId: m.chat, time: Date.now() };
+    global.menus[msg.key.id] = { cats, list: shown.map(s => s.cat), chatId: m.chat, time: Date.now() };
 };
 
 const sendBoth = async (conn, chat, text, tag) => {
@@ -106,7 +114,9 @@ menu.before = async (m, { conn, bot }) => {
     const target = menuData.chatId || m.chat;
     console.log('[ERIN-SEC] pick', JSON.stringify({ textLen: String(m.text || '').length, mChat: m.chat, mSender: m.sender, menuChat: menuData.chatId, quoted: m.quoted?.id, target }));
     
-    const cat = getCat(parseInt(m.text));
+    /* الرقم اللي المستخدم شافه هو ترتيب اللي ظاهر في القايمة اللي اتبعتت مع الرسالة دي */
+    const n = parseInt(m.text);
+    const cat = (menuData.list && menuData.list[n - 1]) || getCat(n);
     if (!cat) {
         await sendBoth(conn, target, '*❌≥ اختار رقم من القائمة بس*', 'badnum');
         return true;

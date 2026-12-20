@@ -1,7 +1,7 @@
 /* عدّ الأوامر جنب كل قسم: الرقم لازم يطابق عدد السطور اللي بتظهر فعلًا لما القسم يتفتح. */
 import assert from 'node:assert';
 import fs from 'node:fs';
-import { usageLines, commandLines, sectionCount, allCounts } from '../lib/menu_count.js';
+import { usageLines, commandLines, sectionCount, allCounts, visibleSections } from '../lib/menu_count.js';
 
 let pass = 0, fail = 0;
 const check = (n, fn) => { try { fn(); pass++; } catch (e) { fail++; console.log('FAIL', n, '-', e.message); } };
@@ -68,9 +68,41 @@ check('كل أقسام القايمة ليها رقم (مفيش NaN ولا قس�
   assert.equal(total, rendered, 'المجموع مش مطابق');
 });
 
+check('الأقسام الفاضية بتتشال تلقائيًا والترقيم متصل', () => {
+  const cats = [[1, 'a', 'a', ''], [2, 'empty', 'empty', ''], [3, 'c', 'c', ''], [4, 'zero2', 'zero2', '']];
+  const counts = { a: 3, empty: 0, c: 1, zero2: 0 };
+  const shown = visibleSections(cats, counts);
+  assert.deepEqual(shown.map((s) => s.cat[2]), ['a', 'c'], 'الظاهر: ' + shown.map((s) => s.cat[2]).join(','));
+  assert.deepEqual(shown.map((s) => s.n), [1, 2], 'الترقيم مش متصل');
+  assert.deepEqual(shown.map((s) => s.count), [3, 1]);
+});
+
+check('الرقم اللي المستخدم بيبعته بيفتح نفس القسم اللي شافه', () => {
+  const cats = [[1, 'a', 'a', ''], [2, 'empty', 'empty', ''], [3, 'c', 'c', '']];
+  const shown = visibleSections(cats, { a: 2, empty: 0, c: 5 });
+  for (const s of shown) {
+    /* menu.js بيخزن list = shown.map(cat) وبياخد list[n-1] */
+    assert.equal(shown[s.n - 1].cat[2], s.cat[2], 'الرقم ' + s.n);
+    /* menu2.js بياخد shownCats[selected-1] */
+    assert.equal(shown[s.n - 1].cat[2], s.cat[2], 'menu2 الرقم ' + s.n);
+  }
+});
+
+check('قسم مش موجود في العد مش بيظهر (صفر)', () => {
+  const shown = visibleSections([[1, 'x', 'x', '']], {});
+  assert.equal(shown.length, 0);
+});
+
 check('الرقم ظاهر في نص القايمة في المنيوين', () => {
-  assert.ok(/\(\$\{counts\[c\[2\]\] \|\| 0\}\)/.test(fs.readFileSync('plugins/menu.js', 'utf8')), 'menu.js');
-  assert.ok(/\(\$\{countOf\(c\[2\]\)\}\)/.test(fs.readFileSync('plugins/menu2.js', 'utf8')), 'menu2.js');
+  const m1 = fs.readFileSync('plugins/menu.js', 'utf8');
+  const m2 = fs.readFileSync('plugins/menu2.js', 'utf8');
+  assert.ok(m1.includes('(${s.count})') && m1.includes('${s.n} ~ *قـسـم'), 'menu.js مابيعرضش العدد');
+  assert.ok(m2.includes('(${s.count})') && m2.includes('${s.n} ~ ${s.cat[1]}'), 'menu2.js مابيعرضش العدد');
+  /* مفيش رسم لكل الأقسام: لازم يعدي على visibleSections */
+  assert.ok(m1.includes('visibleSections(CATEGORIES, counts)'), 'menu.js لسه بيرسم كل الأقسام');
+  assert.ok(m2.includes('visibleSections(CATEGORIES'), 'menu2.js لسه بيرسم كل الأقسام');
+  /* الفلتر بيتطبق على أوامر المالك في menu.js */
+  assert.ok(/all\.filter\(c => !c\.ownerOnly \|\| iAmOwner\)/.test(m1), 'menu.js مابيفلترش أوامر المالك');
 });
 
 console.log(`${pass} passed, ${fail} failed`);

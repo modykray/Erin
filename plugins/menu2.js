@@ -1,6 +1,6 @@
 import fs from 'fs';
 import { sendCircle } from '../lib/circle.js';
-import { commandLines, sectionCount } from '../lib/menu_count.js';
+import { commandLines, sectionCount, visibleSections } from '../lib/menu_count.js';
 const CATEGORIES = [
     [1, 'التـحـمـيـل', 'downloads', '📂'],
     [2, 'الـمـجـمـوعـات', 'group', '🐞'],
@@ -66,14 +66,18 @@ const uptimeFormatted = `${String(hours).padStart(2, '0')}:${String(minutes).pad
     let iAmOwner = false;
     try { iAmOwner = typeof globalThis.erinIsOwnerMsg === 'function' ? !!globalThis.erinIsOwnerMsg(m) : !!m.isOwner; } catch {}
     const countOf = (key) => sectionCount(cmds, key, { fallbackNames: true, isOwner: iAmOwner });
+    /* الأقسام الفاضية مش بتظهر خالص، والترقيم على اللي ظاهر بس — والاختيار بيرجع لنفس
+       الليستة المفلترة، فالرقم مايفتحش قسم تاني. */
+    const shownSections = visibleSections(CATEGORIES, Object.fromEntries(CATEGORIES.map(c => [c[2], countOf(c[2])])));
+    const shownCats = shownSections.map(s => s.cat);
 
     if (!selected && !args[0]) {
         const sections = [{
             title: "🌳 ~ الاقـسـام ~ 🪾",
-            rows: CATEGORIES.map(c => ({
-                title: `${c[0]} ~ ${c[1]} ${c[3]} (${countOf(c[2])})`,
-                description: `اضغط لعرض أوامر قسم ${c[1]}`,
-                id: `.${command} ${c[0]}`
+            rows: shownSections.map(s => ({
+                title: `${s.n} ~ ${s.cat[1]} ${s.cat[3]} (${s.count})`,
+                description: `اضغط لعرض أوامر قسم ${s.cat[1]}`,
+                id: `.${command} ${s.n}`
             }))
         }];
 
@@ -110,9 +114,9 @@ const uptimeFormatted = `${String(hours).padStart(2, '0')}:${String(minutes).pad
         return;
     }
 
-    const cat = getCat(selected);
+    const cat = shownCats[selected - 1] || getCat(selected);
     if (!cat) {
-        await conn.sendMessage(m.chat, { text: '*❌ اختار رقم صحيح من 1 لـ 15*' }, { quoted: global.reply_status || m, keepLid: true });
+        await conn.sendMessage(m.chat, { text: `*❌ اختار رقم صحيح من 1 لـ ${shownCats.length}*` }, { quoted: global.reply_status || m, keepLid: true });
         return;
     }
 
