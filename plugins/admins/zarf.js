@@ -15,13 +15,28 @@ const selfIds = (conn) => {
   return new Set([u.id, u.lid].filter(Boolean).map(bare));
 };
 
+/* مشرف حقيقي في الجروب ده بالتحديد، من ميتاداتا واتساب — مش من علم المالك/المطور.
+   البوت في ٨٩ جروب؛ من غير الشرط ده أي مطوّر يقدر يفضي جروب مالهوش فيه. */
+const isGroupAdminOf = (meta, sender) => {
+  const want = bare(sender);
+  if (!want) return false;
+  const p = (meta?.participants || []).find((x) => bare(x?.id) === want
+    || (x?.phoneNumber && bare(x.phoneNumber) === want)
+    || (x?.lid && bare(x.lid) === want));
+  return !!p && (p.admin === 'admin' || p.admin === 'superadmin');
+};
+
 const handler = async (m, { conn, command }) => {
   if (!m.isGroup) return m.reply('الأمر ده في الجروبات بس.');
-  const allowed = m.isOwner === true || m.isAdmin === true;
-  if (!allowed) return m.reply('*🔒 الأمر ده للمشرفين وصاحب البوت بس*');
 
   const chat = m.chat;
   const who = bare(m.sender);
+
+  /* الصلاحية من ميتاداتا الجروب: لازم يكون مشرف هنا. كونه مالك البوت أو مطوّر
+     مايديلوش سلطة على جروب هو مشرفش فيه. */
+  let meta0 = null;
+  try { meta0 = await conn.groupMetadata(chat); } catch {}
+  if (!isGroupAdminOf(meta0, m.sender)) return m.reply('*🔒 لازم تكون مشرف في الجروب ده بالتحديد*');
 
   /* لازم البوت نفسه يبقى مشرف، وإلا كل الإزالات هترجع مرفوضة */
   let botAdmin = false;
@@ -29,9 +44,7 @@ const handler = async (m, { conn, command }) => {
   if (!botAdmin) return m.reply('*⚠️ لازم أكون مشرف في الجروب عشان أشيل حد*');
 
   if (command === 'زرف') {
-    let meta = null;
-    try { meta = await conn.groupMetadata(chat); } catch {}
-    const parts = meta?.participants || [];
+    const parts = meta0?.participants || [];
     const keep = selfIds(conn);
     keep.add(who);
     const targets = parts.map((p) => String(p.id)).filter((id) => !keep.has(bare(id)));

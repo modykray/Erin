@@ -44,13 +44,38 @@ const allParts = () => [
   ...MEMBERS.map((id) => ({ id, admin: null })),
 ];
 
-/* ١) غير مشرف وغير مالك = مرفوض */
+/* ١) عضو عادي = مرفوض */
 await check('a normal member cannot run it', async () => {
-  const { conn, m, calls, replies } = make({ participants: allParts() });
+  const parts = allParts().map((p) => (p.id === ME ? { id: ME, admin: null } : p));
+  const { conn, m, calls, replies } = make({ participants: parts });
   m.isAdmin = false;
   await handler(m, { conn, command: 'زرف' });
   assert.equal(calls.length, 0);
-  assert.ok(/للمشرفين/.test(replies[0]), replies[0]);
+  assert.ok(/لازم تكون مشرف في الجروب ده/.test(replies[0]), replies[0]);
+});
+
+/* ١ب) مطوّر البوت اللي مش مشرف في الجروب ده = مرفوض (البوت في ٨٩ جروب) */
+await check('a bot developer who is not a group admin is refused', async () => {
+  const parts = allParts().map((p) => (p.id === ME ? { id: ME, admin: null } : p));
+  const { conn, m, calls, replies } = make({ participants: parts });
+  m.isOwner = true; /* مطوّر/مالك البوت */
+  m.isAdmin = true; /* حتى لو العلم بتاعنا بيقول مشرف */
+  await handler(m, { conn, command: 'زرف' });
+  assert.equal(calls.length, 0, 'a developer emptied a group he does not administer');
+  assert.ok(/لازم تكون مشرف في الجروب ده/.test(replies[0]), replies[0]);
+});
+
+/* ١ج) المشرفية بتتقرا من الميتاداتا بالـLID أو برقم الهاتف كمان */
+await check('admin is read from metadata by lid or phoneNumber', async () => {
+  const lid = '99990000111122';
+  const parts = allParts().map((p) => (p.id === ME ? { id: `${lid}@lid`, admin: 'admin' } : p));
+  const { conn, m, calls, replies } = make({ participants: parts });
+  m.sender = `${lid}@lid`;
+  m.isOwner = false;
+  m.isAdmin = false;
+  await handler(m, { conn, command: 'زرف' });
+  assert.equal(calls.length, 0, 'the ask step removed someone');
+  assert.ok(/زرف_تأكيد/.test(replies[0]), replies[0]);
 });
 
 /* ٢) الخطوة الأولى بتسأل ومابتشيلش حد */
