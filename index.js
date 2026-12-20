@@ -957,13 +957,16 @@ try {
       const guard = { main: hasGuard(client), subs: info.map((x, i) => { let b = null; try { b = global.subBots?.get?.(subs[i]?.id) || null; } catch {} return { id: x.id, ok: hasGuard(b) }; }) };
       /* مين المطورين فعليًا دلوقتي (أرقام مقنّعة): بيبان منه لو حد ضاف نفسه في الفترة
          اللي كان فيها الحارس مكسور. مش بيرجّع أي أسرار — عدد + اسم + آخر 4 أرقام. */
+      /* حالة حارس البوتات الفرعية: عدد الدورات وآخر حالة لكل بوت — عشان «متصل؟» تبقى قابلة للفحص */
+      let watch = null;
+      try { watch = globalThis.erinSubWatch?.info?.() || null; } catch {}
       let devInfo = null;
       try { const d = devs(); devInfo = { count: d.length, list: d.map((x) => ({ name: x.name || null, tail: String(x.pn || '').slice(-4) })) }; } catch {}
 
       const liveSub = info.find((x) => x.lib || x.ws === 1) || null;
-      if (main && mainNum && wsOpen(main)) return { connected: true, number: mainNum, source: 'main', subs: info.length, subBots: info, guard, devs: devInfo };
-      if (liveSub && liveSub.phone) return { connected: true, number: liveSub.phone, source: 'sub', subs: info.length, subBots: info, guard, devs: devInfo };
-      return { connected: false, number: null, source: 'none', subs: info.length, subBots: info, guard, devs: devInfo };
+      if (main && mainNum && wsOpen(main)) return { connected: true, number: mainNum, source: 'main', subs: info.length, subBots: info, guard, devs: devInfo, watch };
+      if (liveSub && liveSub.phone) return { connected: true, number: liveSub.phone, source: 'sub', subs: info.length, subBots: info, guard, devs: devInfo, watch };
+      return { connected: false, number: null, source: 'none', subs: info.length, subBots: info, guard, devs: devInfo, watch };
     });
   } catch (e) { console.error('[ERIN-ERR] live probe', e?.message); }
   /* ===== تشخيص مؤقت لاختبار التعافي (بيتقفل بذاته) =====
