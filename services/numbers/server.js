@@ -200,6 +200,9 @@ const server = http.createServer(async (req, res) => {
       const out = await tg.panelCheck(target, { join: b.join === true });
       return json(res, 200, out);
     }
+    if (p === '/paneldbg') {
+      return json(res, 200, await tg.panelDebug());
+    }
     if (p === '/whoami') {
       const target = loginTarget(url);
       if (!target) return json(res, 400, { ok: false, error: 'target-required' });

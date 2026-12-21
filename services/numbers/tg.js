@@ -895,6 +895,26 @@ export const panelCheck = async (target, { join = false } = {}) => {
 /* ===== تشخيص الحسابات =====
    whoami: مين الحساب اللي الجلسة دي بتاعته (id/username/phone لو متاح).
    phoneCheck: هل فيه حساب تيليجرام على الرقم ده — من غير تسجيل ومن غير ما نبعت كود. */
+export const panelDebug = async () => {
+  const out = {};
+  try { const p = await client.resolvePeer(PANEL); out.resolve = { id: p && p.id, type: p && p.type, ah: !!(p && p.accessHash) }; }
+  catch (e) { out.resolveErr = String((e && e.message) || e).slice(0, 140); }
+  try {
+    let n = 0, hit = null;
+    for await (const d of client.iterDialogs({ limit: 300 })) {
+      n++;
+      const pr = d.peer;
+      if (String(pr && pr.username || '').toLowerCase() === PANEL.toLowerCase()) { hit = pr; break; }
+    }
+    out.scan = { n, hit: hit ? { id: hit.id, type: hit.type, ah: !!(hit.accessHash), ip: JSON.stringify(hit.inputPeer || null).slice(0, 140) } : null };
+  } catch (e) { out.scanErr = String((e && e.message) || e).slice(0, 140); }
+  try { const h = await client.getHistory(PANEL, { limit: 1 }); out.histUsername = (h || []).length; }
+  catch (e) { out.histUsernameErr = String((e && e.message) || e).slice(0, 140); }
+  try { const me = await client.getMe(); out.me = { id: me && me.id, u: me && me.username }; }
+  catch (e) { out.meErr = String((e && e.message) || e).slice(0, 100); }
+  return out;
+};
+
 export const whoami = async (target) => {
   const { client: c } = await openTargetClient(target);
   try {
