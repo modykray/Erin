@@ -316,6 +316,32 @@ const waitReply = async (afterId, timeoutMs = 45000) => {
   return null;
 };
 
+const waitForMsg = async (pred, timeoutMs = 25000) => {
+  const t0 = Date.now();
+  let last = null;
+  while (Date.now() - t0 < timeoutMs) {
+    const h = await history(6);
+    const hit = h.find((m) => { try { return pred(m); } catch { return false; } });
+    if (hit) return hit;
+    last = h[0] || last;
+    await sleep(2000);
+  }
+  return last;
+};
+
+const waitEdit = async (msgId, pred, timeoutMs = 40000) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeoutMs) {
+    const h = await history(8);
+    const same = h.find((x) => x.id === msgId && pred(x));
+    if (same) return same;
+    const fresh = h.filter((x) => x.id > msgId).sort((a, b) => a.id - b.id).pop();
+    if (fresh && pred(fresh)) return fresh;
+    await sleep(2000);
+  }
+  return null;
+};
+
 /* عنوان البانل: الحساب الجديد مش بيعرف يحل اليوزر (resolveUsername بيرجع
    not found)، والكائن اللي في قائمة الشاتات بيكون min user فبيرجع
    PEER_ID_INVALID. بنجيب اليوزر الكامل بـ users.getUsers بالـ inputPeer
