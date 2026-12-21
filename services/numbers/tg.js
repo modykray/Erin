@@ -814,7 +814,12 @@ const readPanel = async (c, peer, rounds = 6) => {
     msgs = (h || []).map((m) => ({
       id: Number(String(m.id != null ? m.id : 0)),
       text: String((m.text || '')).slice(0, 160),
-      buttons: ((m.markup && m.markup.buttons) || []).flat().map((b) => ({ text: String(b.text || ''), url: b.url || null, hasData: !!(b.data || b.callbackData || (b.type && b.type.data)) })).filter((b) => b.text).slice(0, 12),
+      buttons: ((m.markup && m.markup.buttons) || []).flat().map((b) => {
+        const bt = (b && b.type) || null;
+        const url = (b && b.url) || (bt && bt.url) || (bt && bt.type && bt.type.url) || null;
+        const data = (b && b.data) || (bt && bt.data) || (bt && bt.callbackData) || null;
+        return { text: String((b && b.text) || ''), url: url || null, hasData: !!data, kind: typeof bt === 'string' ? bt : (bt && (bt._ || bt.type)) || null, raw: JSON.stringify(b).slice(0, 220) };
+      }).filter((b) => b.text).slice(0, 12),
     }));
     if (msgs.some((m) => m.buttons.length)) break;
   }
