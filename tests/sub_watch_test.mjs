@@ -131,26 +131,46 @@ await check('sub.js wires the watch and the lock', () => {
 });
 
 
-/* ٩) سوكت بيرد على ping بس مبيوصلهوش أي رسالة، وأخوه شغال → يتعاد توصيله
-   (ده بالظبط اللي حصل 20/12: bf3f289b رد على ping وعمره ما استقبل حاجة) */
-await check('silent socket that only pongs is reconnected while a sibling flows', async () => {
+/* ٩) سوكت حي وهادي (مفيش رسايل) → مانلمسوش. ده كان باج: قفلنا سوكتات سليمة
+   لمجرد إنها ماسمعتش رسالة، وده اللي عمل churn على أرقام شغالة. */
+await check('a healthy but quiet socket is left alone', async () => {
   let restarts = 0;
   const bots = {
-    a: { sock: okSock(), restart: async () => {} },
-    b: { sock: okSock(), restart: async () => { restarts++; bots.b.sock = okSock(); } },
+    a: { sock: okSock(), connected: true, restart: async () => {} },
+    b: { sock: okSock(), connected: true, restart: async () => { restarts++; } },
   };
   const w = W.startSubWatch({
     list: () => ['a', 'b'], getBot: (u) => bots[u], intervalMs: 1e9,
-    probe: async () => ({ ok: true }), verifyMs: 2000, recoverGapMs: 0,
-    silentMs: 0, silentRounds: 2, flowOkMs: 60000,
+    probe: async () => ({ ok: true }), silentMs: 0, silentRounds: 1, flowOkMs: 60000,
+    verifyMs: 200, recoverGapMs: 0,
   });
   w.touch('a', 'in');
-  await w.tick();                 // b: أول مرة ساكت
-  const r2 = await w.tick();      // b: تاني مرة → إعادة توصيل
+  await w.tick(); await w.tick(); await w.tick();
   w.stop();
-  assert.equal(restarts, 1, 'silent socket was never reconnected');
-  assert.equal(r2.find((x) => x.uid === 'b').action, 'recovered');
-  assert.equal(r2.find((x) => x.uid === 'a').action, 'flowing');
+  assert.equal(restarts, 0, 'a quiet socket that answers ping must not be reconnected');
+});
+
+/* ٩ج) قطع ٥٠٠ → مفيش لمس لمهلة كاملة، وبعدها يتصرف */
+await check('a 500 close is left to the library for the cooldown, then handled', async () => {
+  let clock = 1_000_000;
+  const nowFn = () => clock;
+  let restarts = 0;
+  const bot = { sock: null, connected: false, restart: async () => { restarts++; } };
+  const w = W.startSubWatch({
+    list: () => ['u'], getBot: () => bot, intervalMs: 1e9, probe: async () => ({ ok: false }),
+    now: nowFn, verifyMs: 0, recoverGapMs: 0, cooldownMs: 90000, failsBefore: 1, staggerMs: 0,
+    reasonOf: () => ({ code: 500, raw: 'Stream Errored (ack)' }),
+  });
+  const r1 = await w.tick();
+  assert.equal(r1[0].action, 'hold', 'must not touch the socket inside the cooldown');
+  clock += 60000;
+  const r2 = await w.tick();
+  assert.equal(r2[0].action, 'hold', 'cooldown must last the full window');
+  clock += 40000;
+  const r3 = await w.tick();
+  assert.notEqual(r3[0].action, 'hold', 'after the cooldown it must act');
+  assert.equal(restarts, 1, 'expected one reconnect attempt after the cooldown');
+  w.stop();
 });
 
 /* ٩ب) سوكت اتصل حالًا ومسمعش حاجة → مش «ساكت»، مانلمسوش */
@@ -184,7 +204,7 @@ await check('reconnect gaps escalate and then stop at the cap', async () => {
   const w = W.startSubWatch({
     list: () => ['u'], getBot: () => bot, intervalMs: 1e9,
     probe: async () => ({ ok: false }), now: nowFn, verifyMs: 0,
-    recoverGapMs: 1000, maxRecoverGapMs: 8000, recoverCap: 3, failsBefore: 1,
+    recoverGapMs: 1000, maxRecoverGapMs: 8000, recoverCap: 3, failsBefore: 1, staggerMs: 0,
   });
   await w.tick();                      // محاولة ١
   await w.tick();                      // لسه في الفاصل
@@ -205,7 +225,7 @@ await check('the disconnect reason is read before the forced close', async () =>
   const bot = { sock: null, restart: async () => {} };
   const w = W.startSubWatch({
     list: () => ['u'], getBot: () => bot, intervalMs: 1e9, probe: async () => ({ ok: false }),
-    verifyMs: 0, recoverGapMs: 0, recoverCap: 5, failsBefore: 1,
+    verifyMs: 0, recoverGapMs: 0, recoverCap: 5, failsBefore: 1, staggerMs: 0,
     reasonOf: (uid) => { seen = uid; return { code: 428, raw: 'Connection Terminated' }; },
   });
   await w.tick();

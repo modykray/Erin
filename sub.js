@@ -189,6 +189,18 @@ async function sub(client) {
       list: () => (global.subBots?.list?.() || []).map((b) => b.id),
       getBot: (uid) => { try { return global.subBots?.get?.(uid) || null; } catch { return null; } },
       /* آخر كود/سبب قطع مسجّل من واتساب — بيتطبع قبل أي إغلاق قسري */
+      /* إعادة التوصيل الحقيقية: نستخدم دالة البوت نفسها (start/restart) بعد ما
+         نتأكد إنها موجودة — قبل كده كنا بنكتب no-bot لأن الكائن مكانش فيه restart. */
+      reconnect: async (uid) => {
+        const b = global.subBots?.get?.(uid) || null;
+        try { sessionRetry.reset(uid); } catch {}
+        const fn = b && (typeof b.start === 'function' ? b.start : (typeof b.restart === 'function' ? b.restart : null));
+        if (!fn) {
+          console.log('[ERIN-WATCH] reconnect-no-fn', JSON.stringify({ uid: String(uid).slice(0, 8), has: b ? Object.keys(b).slice(0, 12) : null, start: typeof b?.start, restart: typeof b?.restart }));
+          throw new Error('no-reconnect-fn');
+        }
+        await fn.call(b, true);
+      },
       reasonOf: (uid) => {
         try {
           const code = lastCode.get(uid) ?? null;
