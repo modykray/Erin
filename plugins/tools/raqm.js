@@ -120,6 +120,31 @@ const sendOnline = async (conn, m, chat) => {
   /* القياس مربوط بالخدمة المختارة: من غير خدمة بنرجّعه لشاشة الخدمات */
   const svc = st.serviceId || null;
   if (!svc) return sendServices(conn, m, chat);
+  /* ١) الترافيك الحقيقي: الدولة أو الاتنين اللي بيتكرروا في قنوات الأوتو-بوت،
+     والنسبة من التكرار نفسه. خدمات المكالمات بتقرأ أحداث المكالمات،
+     وخدمات الرسايل بتقرأ أحداث الأكواد. */
+  let traffic = null;
+  try { traffic = await adapter.workingCountries?.(svc); } catch (e) { ERR('online-traffic', e); }
+  if (traffic && (traffic.countries || []).length) {
+    const top = traffic.countries.slice(0, 2);
+    const mins = Math.round((Number(traffic.windowSec) || 1800) / 60);
+    const clean = (x) => String(x || '').replace(/ · متاح \d+$/, '').trim();
+    const pct = (x) => `${Math.round((Number(x) || 0) * 100)}%`;
+    const lines = [
+      `📱 *${svcLabel(svc, st)}*`,
+      '',
+      traffic.kind === 'call' ? '📞 *الشغال في المكالمات*' : '💬 *الشغال في الأكواد*',
+      '',
+      ...top.map((c, i) => `${i + 1}) *${clean(c.label)}* — ${pct(c.share)} (${Number(c.total) || 0} حدث)`),
+      '',
+      `> آخر ${mins} دقيقة — ${Number(traffic.events) || 0} حدث حقيقي من القناة`,
+    ];
+    return card(conn, m, {
+      caption: lines.join('\n'),
+      footer: 'النسبة محسوبة من تكرار الأحداث، مش من المخزون',
+      buttons: [btn('🔄 تحديث', '.رقم خ ن'), btn('⬅️ الخدمات', '.رقم خ ر')],
+    });
+  }
   let list = [];
   try { list = await adapter.listCountries(svc); } catch (e) { ERR('online-countries', e); }
   if (!list || !list.length) {
