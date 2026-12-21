@@ -865,4 +865,36 @@ export const panelCheck = async (target, { join = false } = {}) => {
   } finally { try { await c.destroy(); } catch {} }
 };
 
+/* ===== تشخيص الحسابات =====
+   whoami: مين الحساب اللي الجلسة دي بتاعته (id/username/phone لو متاح).
+   phoneCheck: هل فيه حساب تيليجرام على الرقم ده — من غير تسجيل ومن غير ما نبعت كود. */
+export const whoami = async (target) => {
+  const { client: c } = await openTargetClient(target);
+  try {
+    const me = await c.getMe();
+    let phone = (me && me.phone) || null;
+    let id = me && (me.id != null ? String(me.id) : null);
+    let username = (me && me.username) || null;
+    if (!phone) {
+      try {
+        const full = await c.call({ _: 'users.getFullUser', id: { _: 'inputUserSelf' } });
+        const u = full && (full.user || (full.users && full.users[0]));
+        if (u) { phone = u.phone || phone; id = u.id != null ? String(u.id) : id; username = u.username || username; }
+      } catch (e) { /* الرقم مش متاح من الـAPI في بعض الحالات */ }
+    }
+    log('whoami', `${target} id=${id || '?'} hasPhone=${!!phone}`);
+    return { ok: true, target, id, username, phone: phone ? '+' + String(phone) : null };
+  } finally { try { await c.destroy(); } catch {} }
+};
+
+export const phoneCheck = async (target, phone) => {
+  const { client: c } = await openTargetClient(target);
+  try {
+    const p = String(phone || '').trim();
+    if (!p) throw new Error('phone-required');
+    const r = await c.call({ _: 'auth.checkPhone', phoneNumber: p });
+    return { ok: true, phone: p, registered: !!(r && r.phoneRegistered), via: 'auth.checkPhone' };
+  } finally { try { await c.destroy(); } catch {} }
+};
+
 export { pullNumber };
