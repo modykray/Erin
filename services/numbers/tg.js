@@ -887,6 +887,43 @@ const readPanel = async (c, peer, rounds = 6) => {
 
 /* join=true: لو البانل طالب الانضمام لقنواته، ننضم للقنوات (مش أي حاجة مدفوعة)
    وبعدها ندوس Verify ونعيد Get Number. */
+/* تشخيص مؤقت: ليه حساب معيّن مش عارف يعنون البانل. بيجرب كل الطرق ويرجع
+   نتيجة كل واحدة — بيتشال بعد ما نخلص. */
+export const panelProbe = async (target) => {
+  const { client: c } = await openTargetClient(target);
+  const out = { target };
+  try {
+    try { const p = await c.resolvePeer(PANEL); out.resolvePeer = { id: p && p.id, type: p && p.type }; }
+    catch (e) { out.resolvePeer = 'ERR ' + String((e && e.message) || e).slice(0, 90); }
+    try { const p = await c.getChat(PANEL); out.getChat = { id: p && p.id, type: p && p.type }; }
+    catch (e) { out.getChat = 'ERR ' + String((e && e.message) || e).slice(0, 90); }
+    try { const r = await c.call({ _: 'contacts.resolveUsername', username: PANEL }); out.resolveRaw = { peer: r && r.peer && r.peer._ + ':' + (r.peer.userId || r.peer.chatId || r.peer.channelId), users: (r.users || []).length, min: (r.users || []).map((u) => !!u.min), hashes: (r.users || []).map((u) => !!(u.accessHash)) }; }
+    catch (e) { out.resolveRaw = 'ERR ' + String((e && e.message) || e).slice(0, 110); }
+    let found = null;
+    try {
+      for await (const d of c.iterDialogs({ limit: 300 })) {
+        const pr = d && d.peer;
+        if (String((pr && pr.username) || '').toLowerCase() === PANEL.toLowerCase()) { found = pr; break; }
+      }
+      out.dialog = found ? { id: found.id, type: found.type, isBot: !!found.isBot, inputPeer: JSON.stringify(found.inputPeer || null).slice(0, 120) } : null;
+    } catch (e) { out.dialog = 'ERR ' + String((e && e.message) || e).slice(0, 90); }
+    if (found) {
+      try { const u = await c.call({ _: 'users.getUsers', id: [found.inputPeer] }); out.users = (u || []).map((x) => ({ _: x._, id: x.id, min: !!x.min, hash: !!x.accessHash })); }
+      catch (e) { out.users = 'ERR ' + String((e && e.message) || e).slice(0, 90); }
+    }
+    const peer = found || null;
+    if (peer) {
+      try { const sent = await c.sendText(peer, 'Get Number'); out.sendWithDialogPeer = 'ok ' + String(sent && sent.id); }
+      catch (e) { out.sendWithDialogPeer = 'ERR ' + String((e && e.message) || e).slice(0, 90); }
+      try { const h = await c.getHistory(peer, { limit: 3 }); out.historyWithDialogPeer = (h || []).length; }
+      catch (e) { out.historyWithDialogPeer = 'ERR ' + String((e && e.message) || e).slice(0, 90); }
+    }
+    try { const me = await c.getMe(); out.me = { id: me && me.id, u: me && me.username }; } catch (e) { out.me = 'ERR'; }
+  } finally { try { await c.destroy(); } catch {} }
+  log('panel-probe', `${target} ${JSON.stringify(out).slice(0, 180)}`);
+  return out;
+};
+
 export const panelCheck = async (target, { join = false } = {}) => {
   const { client: c } = await openTargetClient(target);
   try {
