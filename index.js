@@ -1,5 +1,6 @@
 import './lib/relink.js';
 import './lib/logredact.js';
+import { makeStaleHook } from './lib/stale_cmd.js';
 import { start as startNumbersSvc, info as numbersSvcInfo, route as numbersSvcRoute } from './lib/numbers_svc.js';
 import { noteInbound, noteDrop, noteSend, noteUpsert, noteConnection, noteHistory, installLastInRoute, installHealthRoute, setLiveProbe } from './lib/lastin.js';
 import "./lib/web.js";
@@ -853,6 +854,9 @@ const powerTimer = setInterval(() => {
       return true;
     } catch { return false; }
   });
+  /* رسايل قديمة: البوت كان واقع والطابور اتراكم — بنسقط أي أمر أقدم من دقيقتين
+     عشان يرجع نضيف بدل ما ينفّذ كل اللي فات مرة واحدة (قرار صاحبه 21/12). */
+  cs.beforeHandlers.unshift(makeStaleHook());
   /* ميديا «المرة الواحدة»: بتتنزّل لحظة وصولها وتتحفظ في كاش مؤقت عشان .عرض يلاقيها.
      الهوك بيرجع false دايمًا فمش بيمنع أي أمر ولا رد. */
   cs.beforeHandlers.unshift(async (m) => {
