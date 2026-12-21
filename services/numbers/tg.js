@@ -919,6 +919,10 @@ export const panelProbe = async (target) => {
       catch (e) { out.historyWithDialogPeer = 'ERR ' + String((e && e.message) || e).slice(0, 90); }
     }
     try { const me = await c.getMe(); out.me = { id: me && me.id, u: me && me.username }; } catch (e) { out.me = 'ERR'; }
+    try { const b = await c.call({ _: 'contacts.getBlocked', offset: 0, limit: 100 }); out.blocked = { n: (b.users || []).length, hasPanel: (b.users || []).some((u) => Number(u.id) === 8114654966), ids: (b.users || []).slice(0, 10).map((u) => u.id) }; }
+    catch (e) { out.blocked = 'ERR ' + String((e && e.message) || e).slice(0, 90); }
+    try { const r2 = await c.call({ _: 'contacts.resolveUsername', username: 's7_E7_Eqxen_bot' }); out.otherBot = { users: (r2.users || []).length, id: r2.users && r2.users[0] && r2.users[0].id }; }
+    catch (e) { out.otherBot = 'ERR ' + String((e && e.message) || e).slice(0, 90); }
   } finally { try { await c.destroy(); } catch {} }
   log('panel-probe', `${target} ${JSON.stringify(out).slice(0, 180)}`);
   return out;
