@@ -32,7 +32,7 @@ const cool = (chat) => {
   return 0;
 };
 
-const NOT_READY_TEXT = '⚠️ مصدر الأرقام لسه مش متوصل على السيرفر.\nالمنيو شغال، بس مفيش أرقام تتنزّل دلوقتي.';
+const NOT_READY_TEXT = '⚠️ خدمة الأرقام مش متاحة دلوقتي.\nالمنيو شغال، بس مفيش أرقام تتنزّل لحد ما الخدمة ترجع.';
 
 const cleanLabel = (raw, id) => {
   const t = String(raw || '').replace(/^\S+\s*\|\s*/, '').trim();

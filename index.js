@@ -2183,10 +2183,24 @@ import('./lib/tg_install/index.js')
     .then((m) => m.startTelegramInstall({ client }))
     .catch((e) => console.error('[ERIN-ERR] tginstall boot', String(e && e.message || e).slice(0, 200)));
 
-/* الأرقام: توصيل محوّل تليجرام بعد ما البوت يقوم (لو الـenv موجود) */
-import('./lib/numbers/telegram.js')
-    .then((m) => m.startTelegramNumbers())
-    .catch((e) => console.error('[ERIN-ERR] num-tg boot', String(e && e.message || e).slice(0, 200)));
+/* الأرقام: المصدر بقى خدمة الأرقام المحلية (child process) — عميل تيليجرام واحد
+   بس على الحساب، وده بتاع الخدمة. البوت مبيفتحش عميل تيليجرام للأرقام خالص،
+   ولو الخدمة واقعة .رقم بيقول «مش متاحة دلوقتي» ومفيش أي fallback لعميل تاني.
+   NUMBERS_SOURCE=telegram يرجع السلوك القديم لو احتجناه. */
+const NUMBERS_SOURCE = String(process.env.NUMBERS_SOURCE || 'service').toLowerCase();
+if (NUMBERS_SOURCE === 'telegram') {
+  import('./lib/numbers/telegram.js')
+      .then((m) => m.startTelegramNumbers())
+      .catch((e) => console.error('[ERIN-ERR] num-tg boot', String(e && e.message || e).slice(0, 200)));
+} else {
+  Promise.all([import('./lib/numbers/adapter.js'), import('./lib/numbers/http_adapter.js')])
+      .then(([ad, src]) => {
+        ad.setAdapter(src.httpAdapter);
+        src.start();
+        console.log('[ERIN-NUMSRC] numbers source = service (telegram client off)');
+      })
+      .catch((e) => console.error('[ERIN-ERR] numsrc boot', String(e && e.message || e).slice(0, 200)));
+}
 
 process.on('unhandledRejection', (err) => {
     console.error('Unhandled Rejection:', err)

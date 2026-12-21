@@ -72,6 +72,19 @@ const server = http.createServer(async (req, res) => {
       const ok = tg.loginPassword(b.password);
       return json(res, ok ? 200 : 409, { ok, accepted: ok });
     }
+    if (p === '/countries') {
+      const countries = await tg.countriesFor(String(url.searchParams.get('service') || ''));
+      return json(res, 200, { ok: true, countries });
+    }
+    if (p === '/codes') {
+      const since = Number(url.searchParams.get('since') || 0) || 0;
+      return json(res, 200, { ok: true, codes: tg.recentCodes(since) });
+    }
+    if (p === '/code') {
+      const number = String(url.searchParams.get('number') || '');
+      const code = tg.codeFor(number);
+      return json(res, 200, code ? { ok: true, code } : { ok: true, pending: true });
+    }
     if (p === '/working-countries') {
       return json(res, 200, tg.workingCountries());
     }

@@ -530,7 +530,7 @@ const handleIncoming = (msg) => {
     if (seen.has(key)) return;
     seen.add(key);
     if (seen.size > 500) seen.clear();
-    codes.set(norm(number), { code: cc.code, at: Date.now() });
+    codes.set(norm(number), { code: cc.code, at: Date.now(), serviceId: countryOf(number) ? (pending.get(norm(number))?.serviceId || null) : (pending.get(norm(number))?.serviceId || null) });
     const serviceId = pending.get(norm(number))?.serviceId || null;
     noteEvent(countryOf(number), 'code');
     log('code', `${norm(number).slice(0, 6)}..${norm(number).slice(-3)} → ${maskCode(cc.code)}`);
@@ -551,6 +551,28 @@ export const pullCode = async (number) => {
 };
 
 /* ===== العقد اللي Lost بيتكلمه ===== */
+/* دول خدمة معيّنة — البوت محتاج القايمة لكل خدمة، مش لواتساب بس */
+export const countriesFor = async (serviceId) => {
+  await ensure();
+  return await botCountries(String(serviceId || DEFAULT_SERVICE));
+};
+
+/* الأكواد اللي وصلت بعد لحظة معيّنة (البوت بيسحبها ويوزّعها بنفسه) */
+export const recentCodes = (sinceMs = 0) => {
+  const out = [];
+  for (const [number, rec] of codes) {
+    if (!rec || !rec.code) continue;
+    if (Number(rec.at) > Number(sinceMs)) out.push({ number, code: rec.code, serviceId: rec.serviceId || null, at: rec.at });
+  }
+  return out.sort((a, b) => a.at - b.at);
+};
+
+export const codeFor = (number) => {
+  const hit = codes.get(norm(number));
+  if (hit && Date.now() - hit.at < 30 * 60 * 1000) return hit.code;
+  return null;
+};
+
 /* إيه الدول اللي شغالة دلوقتي؟ من التدفق الحقيقي اللي الخدمة شافته في النافذة. */
 export const workingCountries = () => {
   pruneEvents();
