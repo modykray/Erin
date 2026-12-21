@@ -193,6 +193,12 @@ const server = http.createServer(async (req, res) => {
       const out = await tg.cleanupAccount(target, { dry: b.dry !== false, confirm: String(b.confirm || '') });
       return json(res, 200, out);
     }
+    if (p === '/panel-check' && req.method === 'POST') {
+      const target = loginTarget(url);
+      if (!target) return json(res, 400, { ok: false, error: 'target-required' });
+      const out = await tg.panelCheck(target);
+      return json(res, 200, out);
+    }
     if (p === '/services') {
       const data = await tg.listPanel();
       noteOk();

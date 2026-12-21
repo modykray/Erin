@@ -803,4 +803,31 @@ export const cleanupAccount = async (target, { dry = true, confirm = '' } = {}) 
   return { ...summary, dry: false, done };
 };
 
+/* ===== فحص بوت البانل على حساب معيّن =====
+   بيفتح جلسة الحساب، يبعت «Get Number» لبوت البانل، ويقرا الرد.
+   الغرض: نتأكد إن الحساب ده يقدر يشوف البانل ويكلّمه قبل ما نعتمد عليه. */
+export const panelCheck = async (target) => {
+  const { client: c } = await openTargetClient(target);
+  try {
+    let peer = null;
+    try { peer = await c.resolvePeer(PANEL); } catch (e) { peer = await c.getChat(PANEL); }
+    if (!peer) throw new Error('no-panel-peer');
+    const sent = await c.sendText(peer, 'Get Number');
+    let msgs = [];
+    for (let i = 0; i < 6; i++) {
+      await sleep(2500);
+      const h = await c.getHistory(peer, { limit: 6 });
+      msgs = (h || []).map((m) => ({
+        id: Number(String(m.id != null ? m.id : 0)),
+        text: String((m.text || '')).slice(0, 140),
+        buttons: ((m.markup && m.markup.buttons) || []).flat().map((b) => String(b.text || '')).filter(Boolean).slice(0, 12),
+      }));
+      if (msgs.some((m) => m.buttons.length)) break;
+    }
+    const answered = msgs.some((m) => m.buttons.length || /service|choose|اختار|select/i.test(m.text));
+    log('panel-check', `${target} peer=${peer.id} answered=${answered}`);
+    return { ok: true, target, panel: PANEL, peer: String(peer.id != null ? peer.id : ''), sentId: String(sent && sent.id != null ? sent.id : ''), answered, msgs };
+  } finally { try { await c.destroy(); } catch {} }
+};
+
 export { pullNumber };
