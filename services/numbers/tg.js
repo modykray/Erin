@@ -841,9 +841,13 @@ export const panelCheck = async (target, { join = false } = {}) => {
     if (gate && join) {
       for (const b of gate.buttons) {
         if (!/tg tech|support|number/i.test(b.text)) continue;  /* مش بنلمس أي حاجة مدفوعة */
-        const uname = String(b.url || '').replace(/^https?:\/\/t\.me\//i, '').replace(/^@/, '').split('/')[0].replace(/\?.*$/, '');
-        if (!uname) continue;
-        try { await c.joinChat(uname); joined.push(uname); } catch (e) { joined.push(uname + ':' + String((e && e.message) || e).slice(0, 40)); }
+        const url = String(b.url || '');
+        if (!url) continue;
+        /* لينك دعوة (t.me/+hash) بيتفتح كدعوة، واليوزر العادي باسمه */
+        const isInvite = /\/\+/.test(url);
+        const ref = isInvite ? url : url.replace(/^https?:\/\/t\.me\//i, '').replace(/^@/, '').split('/')[0].replace(/\?.*$/, '');
+        if (!ref) continue;
+        try { await c.joinChat(ref); joined.push(ref); } catch (e) { joined.push(ref + ':' + String((e && e.message) || e).slice(0, 60)); }
         await sleep(1200);
       }
       const vb = gate.buttons.find((b) => /verify|تحقق/i.test(b.text));
