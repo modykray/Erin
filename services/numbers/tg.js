@@ -33,9 +33,12 @@ let loginState = null;
 /* ===== حسابات تيليجرام: واحد للبوت وواحد للموقع =====
    كل حساب ليه ملف سيشن لوحده على /data. الحساب القديم (legacy) لسه شغال زي ما هو،
    وده اللي بيستخدمه الوضع الحالي لحد ما الحسابين الجداد يدخلوا. */
+/* مسارات ملفات الجلسات ثابتة ومقصودة: كل حساب جديد بيتحفظ في ملفه، ومش بنقرا
+   NUMBERS_SESSION_* هنا لأن السوبرفايزر بيستخدمهم لتوجيه الحسابات (وحساب الموقع
+   دلوقتي شغال على جلسة حسابه الشخصي — مش عايزين تسجيل دخول يكتب فوقيها). */
 const loginTargets = () => ({
-  bot: { key: 'bot', sessionFile: String(process.env.NUMBERS_SESSION_BOT || '/data/numbers/bot.session'), storeToken: String(process.env.NUMBERS_STORE_TOKEN_BOT || '') },
-  site: { key: 'site', sessionFile: String(process.env.NUMBERS_SESSION_SITE || '/data/numbers/site.session'), storeToken: String(process.env.NUMBERS_STORE_TOKEN_SITE || '') },
+  bot: { key: 'bot', sessionFile: String(process.env.NUMBERS_LOGIN_SESSION_BOT || '/data/numbers/bot.session'), storeToken: String(process.env.NUMBERS_STORE_TOKEN_BOT || '') },
+  site: { key: 'site', sessionFile: String(process.env.NUMBERS_LOGIN_SESSION_SITE || '/data/numbers/site.session'), storeToken: String(process.env.NUMBERS_STORE_TOKEN_SITE || '') },
 });
 export const loginTargetFor = (target) => (target && loginTargets()[String(target).toLowerCase()]) || null;
 const targetSessions = new Map();   /* key → session string */
