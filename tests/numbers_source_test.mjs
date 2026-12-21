@@ -3,6 +3,11 @@
    القراءة، السحب، الكود، توزيع الأكواد، والسلوك لما الخدمة تقع. */
 import assert from 'node:assert';
 import http from 'node:http';
+import { createHash } from 'node:crypto';
+
+/* المحوّل بيبعت توكن البوت المشتق من توكن الخدمة، مش التوكن نفسه */
+const SECRET = 'tok';
+const BOT_TOKEN = createHash('sha256').update(SECRET + '|caller|bot').digest('hex').slice(0, 32);
 
 let pass = 0, fail = 0;
 const check = async (n, fn) => { try { await fn(); pass++; } catch (e) { fail++; console.log('FAIL', n, '-', e.message); } };
@@ -16,7 +21,7 @@ const srv = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   const send = (o, code = 200) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
   if (down) { res.destroy(); return; }
-  if (req.headers['x-lost-token'] !== 'tok') return send({ ok: false, error: 'unauthorized' }, 401);
+  if (req.headers['x-lost-token'] !== BOT_TOKEN) return send({ ok: false, error: 'unauthorized' }, 401);
   if (u.pathname === '/health') return send({ ok: true, configured: true, connected: true, hasSession: true });
   if (u.pathname === '/services') return send({ ok: true, services: [{ id: 'whatsapp', label: 'واتساب' }], countries: [] });
   if (u.pathname === '/countries') return send({ ok: true, countries: [{ id: 'egypt', label: 'مصر · متاح 12', count: 12 }] });

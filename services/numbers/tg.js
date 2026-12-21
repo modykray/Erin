@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { TelegramClient } from '@mtcute/node';
+import * as owners from './owners.js';
 import { MemoryStorage } from '@mtcute/core';
 
 /* الكريدنشالز ممكن تيجي منفصلة (TG_API_ID + TG_API_HASH) أو كقيمة واحدة
@@ -407,7 +408,9 @@ const botCountries = async (serviceId) => {
 
 /* الأرقام: البوت بيعدّل رسالة الدولة وبيبعت الأرقام كأزرار ("🇮🇱 +972...")
    أو كخلايا نسخ، وأحيانًا زرار "Get Number" الأول. */
-const pullNumber = async (serviceId, countryId) => {
+const pullNumber = async (serviceId, countryId, caller) => {
+  const who = String(caller || '');
+  if (who !== 'site' && who !== 'bot') throw new Error('caller-required');
   await ensure();
   const re = SMSLY_SERVICE[String(serviceId || '').toLowerCase()];
   if (!re) throw new Error('unknown-service');
@@ -455,35 +458,21 @@ const pullNumber = async (serviceId, countryId) => {
   }
   if (!numbers.length) return { error: 'no-numbers' };
   const at = Date.now();
-  for (const n of numbers) { pending.set(norm(n.number), { serviceId, at }); numCountry.set(norm(n.number), { country: String(countryId || ''), at }); }
+  for (const n of numbers) { pending.set(norm(n.number), { serviceId, at, caller: who }); }
   for (const [k, v] of pending) if (at - v.at > 30 * 60 * 1000) pending.delete(k);
+  owners.claim(numbers, { caller: who, country: String(countryId || ''), serviceId });
   log('number', numbers.map((n) => n.number.slice(0, 6) + '..' + n.number.slice(-3)).join(','));
   return { numbers, id: String(ctryMsg.id) };
 };
 
 /* ===== الأكواد: رسايل خاصة من البانل نفسه =====
    "📞 Call detected + الرقم" الأول، وبعدها الرقم + 🔑 الكود. */
-const pending = new Map();   /* number → { serviceId, at } */
-const codes = new Map();     /* number → { code, at } */
-/* ===== إشارة «شغال دلوقتي» من التدفق الحقيقي =====
-   بنسجّل لكل رقم الدولة اللي اتسحب ليها، وأي «📞 Call detected» أو «🔑 كود»
-   بييجي للرقم ده بيتحسب على دولته. الحصة = نصيب الدولة من أحداث النافذة.
-   ملاحظة أمانة: ده تدفّق الخدمة نفسها (الأرقام اللي اتسحبت من خلالها)، مش السوق كله. */
-const TRAFFIC_WINDOW_MS = Math.max(5 * 60 * 1000, Number(process.env.TRAFFIC_WINDOW_MS || 60 * 60 * 1000));
-const numCountry = new Map();   /* number → { country, at } */
-const events = [];              /* { country, kind: 'call'|'code', at } */
-const pruneEvents = () => { const cut = Date.now() - TRAFFIC_WINDOW_MS; while (events.length && events[0].at < cut) events.shift(); };
-const noteEvent = (country, kind) => {
-  if (!country) return;
-  events.push({ country: String(country), kind, at: Date.now() });
-  pruneEvents();
-};
-const countryOf = (number) => {
-  const hit = numCountry.get(norm(number));
-  if (!hit) return null;
-  if (Date.now() - hit.at > 24 * 60 * 60 * 1000) return null;
-  return hit.country || null;
-};
+const pending = new Map();   /* number → { serviceId, at, caller } */
+/* ===== ملكية الرقم والكود والترافيك =====
+   كل رقم بيتسجل باسم اللي سحبه (site ولا bot) في owners.js، والكود والترافيك
+   بيتبعوا نفس الاسم. الخدمة متشاركة بين الموقع والبوت، فالفصل هنا مش في الأسماء. */
+const countryOf = (number) => owners.countryOf(number);
+const noteEvent = (caller, country, kind) => owners.noteEvent({ caller, country, kind });
 const codeHandlers = new Set();
 const seen = new Set();
 
@@ -519,22 +508,23 @@ const handleIncoming = (msg) => {
     if (!cc) return;
     /* «call detected» = الرقم بيتكلم دلوقتي: إشارة حياة للدولة قبل ما الكود يوصل */
     if (cc.detected && !cc.code) {
-      const num = cc.number || [...pending.entries()].sort((a, b) => b[1].at - a[1].at)[0]?.[0] || '';
-      noteEvent(countryOf(num), 'call');
+      const num = cc.number || latestPending();
+      noteEvent(owners.ownerOf(num), countryOf(num), 'call');
       return;
     }
     if (!cc.code) return;
-    const number = cc.number || [...pending.entries()].sort((a, b) => b[1].at - a[1].at)[0]?.[0] || '';
+    const number = cc.number || latestPending();
     if (!number) { log('code-no-number', maskCode(cc.code)); return; }
     const key = `${number}:${cc.code}`;
     if (seen.has(key)) return;
     seen.add(key);
     if (seen.size > 500) seen.clear();
-    codes.set(norm(number), { code: cc.code, at: Date.now(), serviceId: countryOf(number) ? (pending.get(norm(number))?.serviceId || null) : (pending.get(norm(number))?.serviceId || null) });
+    const owner = owners.ownerOf(number);
     const serviceId = pending.get(norm(number))?.serviceId || null;
-    noteEvent(countryOf(number), 'code');
-    log('code', `${norm(number).slice(0, 6)}..${norm(number).slice(-3)} → ${maskCode(cc.code)}`);
-    for (const h of codeHandlers) { try { h({ number: norm(number), code: cc.code, serviceId, at: Date.now() }); } catch (e) { log('handler', String(e && e.message || e).slice(0, 80)); } }
+    const rec = owners.noteCode({ number, code: cc.code, caller: owner, serviceId });
+    noteEvent(owner, countryOf(number), 'code');
+    log('code', `${norm(number).slice(0, 6)}..${norm(number).slice(-3)} → ${maskCode(cc.code)} owner=${(rec && rec.caller) || 'unclaimed'}`);
+    for (const h of codeHandlers) { try { h({ number: norm(number), code: cc.code, serviceId, caller: owner, at: Date.now() }); } catch (e) { log('handler', String(e && e.message || e).slice(0, 80)); } }
   } catch (e) { log('incoming', String(e && e.message || e).slice(0, 80)); }
 };
 
@@ -543,11 +533,21 @@ function installListeners(c) {
   try { c.onEditMessage.add((msg) => handleIncoming(msg)); } catch (e) {}
 }
 
-/* لو الكود وصل قبل ما حد يسأل عنه */
-export const pullCode = async (number) => {
-  const hit = codes.get(norm(number));
-  if (hit && Date.now() - hit.at < 30 * 60 * 1000) return { code: hit.code };
-  return null;
+/* رسالة من البانل من غير رقم: بنحتاج نعرف الرقم المقصود من آخر سحب.
+   لو آخر سحبين لناحيتين مختلفين في نفس الدقايق، مش بنحسبها لحد (caller=null)
+   بدل ما نرميها على الناحية الغلط. */
+const latestPending = () => {
+  const now = Date.now();
+  const recent = [...pending.entries()].filter(([, v]) => now - v.at < 5 * 60 * 1000);
+  if (!recent.length) return '';
+  if (new Set(recent.map(([, v]) => v.caller)).size > 1) return '';
+  return recent.sort((a, b) => b[1].at - a[1].at)[0][0];
+};
+
+/* لو الكود وصل قبل ما حد يسأل عنه — بس لصاحب الرقم */
+export const pullCode = async (number, caller) => {
+  const code = owners.codeFor(number, caller);
+  return code ? { code } : null;
 };
 
 /* ===== العقد اللي Lost بيتكلمه ===== */
@@ -557,56 +557,14 @@ export const countriesFor = async (serviceId) => {
   return await botCountries(String(serviceId || DEFAULT_SERVICE));
 };
 
-/* الأكواد اللي وصلت بعد لحظة معيّنة (البوت بيسحبها ويوزّعها بنفسه) */
-export const recentCodes = (sinceMs = 0) => {
-  const out = [];
-  for (const [number, rec] of codes) {
-    if (!rec || !rec.code) continue;
-    if (Number(rec.at) > Number(sinceMs)) out.push({ number, code: rec.code, serviceId: rec.serviceId || null, at: rec.at });
-  }
-  return out.sort((a, b) => a.at - b.at);
-};
+/* الأكواد اللي وصلت بعد لحظة معيّنة — لكل ناحية أكوادها بس */
+export const recentCodes = (sinceMs = 0, caller) => owners.recentCodes(sinceMs, caller);
 
-export const codeFor = (number) => {
-  const hit = codes.get(norm(number));
-  if (hit && Date.now() - hit.at < 30 * 60 * 1000) return hit.code;
-  return null;
-};
+export const codeFor = (number, caller) => owners.codeFor(number, caller);
 
-/* إيه الدول اللي شغالة دلوقتي؟ من التدفق الحقيقي اللي الخدمة شافته في النافذة. */
-export const workingCountries = () => {
-  pruneEvents();
-  const by = new Map();
-  for (const e of events) {
-    const k = e.country || 'unknown';
-    let r = by.get(k);
-    if (!r) { r = { id: k, label: k === 'unknown' ? 'غير معروف' : arName(k, k), calls: 0, codes: 0, lastCallAt: 0, lastCodeAt: 0, total: 0 }; by.set(k, r); }
-    if (e.kind === 'call') { r.calls++; r.lastCallAt = Math.max(r.lastCallAt, e.at); }
-    else { r.codes++; r.lastCodeAt = Math.max(r.lastCodeAt, e.at); }
-    r.total++;
-  }
-  const list = [...by.values()].sort((a, b) => b.total - a.total);
-  const all = list.reduce((n, r) => n + r.total, 0);
-  const now = Date.now();
-  const countries = list.map((r) => ({
-    id: r.id,
-    label: r.label,
-    calls: r.calls,
-    codes: r.codes,
-    total: r.total,
-    share: all ? Math.round((r.total / all) * 1000) / 1000 : 0,
-    lastCallAgoSec: r.lastCallAt ? Math.round((now - r.lastCallAt) / 1000) : null,
-    lastCodeAgoSec: r.lastCodeAt ? Math.round((now - r.lastCodeAt) / 1000) : null,
-  }));
-  return {
-    ok: true,
-    windowSec: Math.round(TRAFFIC_WINDOW_MS / 1000),
-    source: 'service-traffic',
-    note: 'الحصص محسوبة من الأحداث اللي الخدمة شافتها بنفسها في النافذة (call detected + كود)، مش من مخزون البانل ولا من السوق كله. الدولة اللي مالهاش أحداث في النافذة مش موجودة في الليستة.',
-    events: all,
-    countries,
-  };
-};
+/* إيه الدول اللي شغالة دلوقتي؟ من التدفق الحقيقي اللي الخدمة شافته في النافذة،
+   لكل ناحية لوحدها. */
+export const workingCountries = (caller) => owners.workingCountries(caller, (id) => (id === 'unknown' ? 'غير معروف' : arName(id, id)));
 
 export async function listPanel() {
   await ensure();
