@@ -72,9 +72,12 @@ await check('confirmCode returns the code the service holds', async () => {
   assert.equal(r.code, '9999');
 });
 
-await check('new codes are pushed to handlers from the service', async () => {
+const ad = await import('../lib/numbers/adapter.js');
+ad.setAdapter(A);
+
+await check('new codes are pushed to handlers through the bot adapter', async () => {
   let got = null;
-  const off = A.onCode((c) => { got = c; });
+  const off = ad.onCode((c) => { got = c; });
   codes.push({ number: '201000000002', code: '7777', serviceId: 'whatsapp', at: Date.now() });
   for (let i = 0; i < 40 && !got; i++) await new Promise((r) => setTimeout(r, 200));
   off();
@@ -90,6 +93,19 @@ await check('service down: not ready, and no silent fallback', async () => {
   try { await A.fetchNumbers({ serviceId: 'whatsapp', countryId: 'egypt' }); } catch (e) { threw = e; }
   assert.ok(threw, 'fetch did not throw while down');
   assert.equal(threw.code, 'NUMBERS_SERVICE_DOWN');
+});
+
+await check('a handler registered while the service was down still gets codes after recovery', async () => {
+  let got = null;
+  const off = ad.onCode((c) => { got = c; });
+  down = false;
+  assert.ok(await waitUp(true), 'service did not come back up');
+  await new Promise((r) => setTimeout(r, 600));
+  codes.push({ number: '201000000003', code: '5555', serviceId: 'whatsapp', at: Date.now() });
+  for (let i = 0; i < 40 && !got; i++) await new Promise((r) => setTimeout(r, 200));
+  off();
+  assert.ok(got, 'no code delivered after recovery');
+  assert.equal(got.code, '5555');
 });
 
 src.stop();
