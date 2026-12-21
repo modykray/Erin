@@ -174,5 +174,44 @@ await check('lone silent socket is left alone', async () => {
   assert.equal(restarts, 0, 'reconnected an idle socket with no active sibling');
 });
 
+
+/* ١١) الفاصل بيتضاعف، وبعد سقف المحاولات بيقف خالص (حماية الرقم من الحظر) */
+await check('reconnect gaps escalate and then stop at the cap', async () => {
+  let clock = 1_000_000;
+  const nowFn = () => clock;
+  let restarts = 0;
+  const bot = { sock: null, restart: async () => { restarts++; } };
+  const w = W.startSubWatch({
+    list: () => ['u'], getBot: () => bot, intervalMs: 1e9,
+    probe: async () => ({ ok: false }), now: nowFn, verifyMs: 0,
+    recoverGapMs: 1000, maxRecoverGapMs: 8000, recoverCap: 3, failsBefore: 1,
+  });
+  await w.tick();                      // محاولة ١
+  await w.tick();                      // لسه في الفاصل
+  clock += 1000; await w.tick();       // محاولة ٢ (الفاصل بقى ٢٠٠٠)
+  clock += 1000; await w.tick();       // لسه في الفاصل الجديد
+  clock += 1000; await w.tick();       // محاولة ٣ (الفاصل بقى ٤٠٠٠)
+  clock += 4000; await w.tick();       // السقف: مفيش محاولة رابعة
+  clock += 60000; await w.tick();
+  w.stop();
+  assert.equal(restarts, 3, 'expected exactly 3 attempts, got ' + restarts);
+  const st = w.state.get('u');
+  assert.equal(st.gaveUp, true, 'watch never gave up');
+});
+
+/* ١٢) سبب القطع بيتقرا قبل أي إغلاق قسري */
+await check('the disconnect reason is read before the forced close', async () => {
+  let seen = null;
+  const bot = { sock: null, restart: async () => {} };
+  const w = W.startSubWatch({
+    list: () => ['u'], getBot: () => bot, intervalMs: 1e9, probe: async () => ({ ok: false }),
+    verifyMs: 0, recoverGapMs: 0, recoverCap: 5, failsBefore: 1,
+    reasonOf: (uid) => { seen = uid; return { code: 428, raw: 'Connection Terminated' }; },
+  });
+  await w.tick();
+  w.stop();
+  assert.equal(seen, 'u', 'reasonOf was never called');
+});
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

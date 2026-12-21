@@ -188,6 +188,14 @@ async function sub(client) {
     subWatch = startSubWatch({
       list: () => (global.subBots?.list?.() || []).map((b) => b.id),
       getBot: (uid) => { try { return global.subBots?.get?.(uid) || null; } catch { return null; } },
+      /* آخر كود/سبب قطع مسجّل من واتساب — بيتطبع قبل أي إغلاق قسري */
+      reasonOf: (uid) => {
+        try {
+          const code = lastCode.get(uid) ?? null;
+          const raw = lastRaw.get(uid) ?? null;
+          return code || raw ? { code, raw } : null;
+        } catch { return null; }
+      },
     });
     globalThis.erinSubWatch = subWatch;
   } catch (e) { console.error('[ERIN-ERR] sub watch', e?.message); }
