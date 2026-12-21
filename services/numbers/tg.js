@@ -666,4 +666,94 @@ export const separate = async ({ bot = 's7_E7_Eqxen_bot', buffer, filename = 'au
   return { ok: files.length > 0, reason: ambiguous ? 'ambiguous' : (files.length ? 'ok' : 'no-match'), bot: name, token, tookMs: Date.now() - t0, texts, files };
 };
 
+/* ===== قراءة وتنضيف حساب كامل (بوت أو موقع) =====
+   القراءة مابتغيّرش أي حاجة. التنفيذ بيمشي بقواعد ثابتة ومحتاج تأكيد صريح:
+   قناة/سوبر جروب → خروج. جروب → خروج. شات بوت → مسح. شات إنسان → مسح من ناحيته
+   بس (من غير revoke، عشان مايمسحش نسخة الطرف التاني). البوتات اللي البوت محتاجها
+   وقنواته بتتحفظ. */
+const KEEP_BOT_USERNAMES = new Set(['smslybot', 's7_e7_eqxen_bot']);
+const keepChannels = () => String(process.env.NUMBERS_KEEP_CHANNELS || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+
+const openTargetClient = async (target) => {
+  const cfg = loginTargetFor(target);
+  if (!cfg) throw new Error('bad-target');
+  let sess = targetSessions.get(cfg.key);
+  if (!sess) { try { sess = fs.readFileSync(cfg.sessionFile, 'utf8').trim(); } catch (e) { sess = null; } }
+  if (!sess) throw new Error('no-session');
+  const c = await makeClient();
+  await c.start({ session: sess });
+  return { client: c, cfg };
+};
+
+const describeDialog = (d) => {
+  const peer = d.peer || {};
+  const type = String(peer.type || 'unknown');
+  const username = String(peer.username || '').toLowerCase();
+  const title = String(peer.title || peer.displayName || username || '').trim();
+  return { id: String(peer.id != null ? peer.id : ''), type, title: title.slice(0, 80), username, unread: Number(d.unreadCount || 0), isBot: !!peer.isBot };
+};
+
+const classify = (row) => {
+  const t = row.type;
+  const u = row.username;
+  if (t === 'bot') return KEEP_BOT_USERNAMES.has(u) ? { action: 'keep', why: 'بوت البانل/الفصل' } : { action: 'delete', why: 'شات بوت' };
+  if (t === 'channel' || t === 'supergroup') return keepChannels().includes(u) ? { action: 'keep', why: 'قناة البوت' } : { action: 'leave', why: 'قناة/سوبر جروب' };
+  if (t === 'group') return { action: 'leave', why: 'جروب' };
+  if (t === 'user') return { action: 'delete', why: 'شات شخصي (بقراره)' };
+  return { action: 'keep', why: 'نوع غير معروف' };
+};
+
+export const auditAccount = async (target) => {
+  const { client: c } = await openTargetClient(target);
+  try {
+    const items = [];
+    for await (const d of c.iterDialogs({ limit: 2000 })) items.push(describeDialog(d));
+    const counts = {};
+    for (const it of items) counts[it.type] = (counts[it.type] || 0) + 1;
+    const plan = items.map((it) => ({ ...it, ...classify(it) }));
+    const byAction = plan.reduce((m, x) => { m[x.action] = (m[x.action] || 0) + 1; return m; }, {});
+    log('audit', `${target} total=${items.length} ${JSON.stringify(byAction)}`);
+    return { ok: true, target, total: items.length, counts, byAction, items: plan };
+  } finally { try { await c.destroy(); } catch {} }
+};
+
+export const cleanupAccount = async (target, { dry = true, confirm = '' } = {}) => {
+  const audit = await auditAccount(target);
+  const plan = audit.items;
+  const todo = plan.filter((x) => x.action === 'leave' || x.action === 'delete');
+  const summary = {
+    ok: true,
+    target,
+    dry: !!dry,
+    total: audit.total,
+    counts: audit.counts,
+    byAction: audit.byAction,
+    kept: plan.filter((x) => x.action === 'keep').map((x) => ({ id: x.id, type: x.type, title: x.title, username: x.username, why: x.why })),
+    willLeave: plan.filter((x) => x.action === 'leave').map((x) => ({ id: x.id, type: x.type, title: x.title, username: x.username })),
+    willDelete: plan.filter((x) => x.action === 'delete').map((x) => ({ id: x.id, type: x.type, title: x.title, username: x.username })),
+  };
+  if (dry) return summary;
+  if (String(confirm || '').toUpperCase() !== 'DELETE') throw new Error('confirm-required');
+  const { client: c } = await openTargetClient(target);
+  const done = { left: 0, deleted: 0, failed: [] };
+  try {
+    for (const it of todo) {
+      const peer = Number(it.id);
+      try {
+        if (it.action === 'leave') { await c.leaveChat(peer); done.left += 1; }
+        else {
+          /* شات إنسان: مسح من ناحيتنا بس (revoke=false) عشان ما نمسحش نسخة حد تاني */
+          await c.deleteHistory(peer, { revoke: it.type !== 'user' });
+          done.deleted += 1;
+        }
+      } catch (e) {
+        done.failed.push({ id: it.id, type: it.type, action: it.action, error: String((e && e.message) || e).slice(0, 100) });
+      }
+      await sleep(350);
+    }
+  } finally { try { await c.destroy(); } catch {} }
+  log('cleanup', `${target} left=${done.left} deleted=${done.deleted} failed=${done.failed.length}`);
+  return { ...summary, dry: false, done };
+};
+
 export { pullNumber };
