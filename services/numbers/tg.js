@@ -273,8 +273,25 @@ const normalize = (msg) => {
   return out;
 };
 
+/* عنوان البانل: بنحاول نحله باليوزر، ولو الحساب جديد وتيليجرام رافض يحل
+   اليوزر (شائع مع الجلسات الجديدة) بندوّر عليه في شاتات الحساب نفسه.
+   النتيجة بتتخزن في المتغير عشان ما نكررش المحاولة كل نداء. */
+let panelPeerRef = null;
+const findPanelPeer = async (c) => {
+  if (panelPeerRef) return panelPeerRef;
+  try { panelPeerRef = await c.resolvePeer(PANEL); if (panelPeerRef) return panelPeerRef; } catch (e) { log('panel-resolve', String((e && e.message) || e).slice(0, 80)); }
+  try {
+    for await (const d of c.iterDialogs({ limit: 200 })) {
+      const pr = (d && d.peer) || {};
+      if (String(pr.username || '').toLowerCase() === PANEL.toLowerCase()) { panelPeerRef = pr; return pr; }
+    }
+  } catch (e) { log('panel-scan', String((e && e.message) || e).slice(0, 80)); }
+  return null;
+};
+
 const history = async (limit = 6) => {
-  const h = await client.getHistory(PANEL, { limit });
+  const peer = (await findPanelPeer(client)) || PANEL;
+  const h = await client.getHistory(peer, { limit });
   return (h || []).map(normalize);
 };
 
@@ -316,12 +333,15 @@ const waitEdit = async (msgId, pred, timeoutMs = 40000) => {
 };
 
 const press = async (msgId, data) => {
-  await client.getCallbackAnswer({ chatId: PANEL, message: msgId, data, timeout: 4000, fireAndForget: true });
+  const peer = (await findPanelPeer(client)) || PANEL;
+  await client.getCallbackAnswer({ chatId: peer, message: msgId, data, timeout: 4000, fireAndForget: true });
 };
 
 const sendText = async (text) => {
   const before = (await history(3))[0]?.id || 0;
-  const sent = await client.sendText(PANEL, text);
+  const peer = await findPanelPeer(client);
+  if (!peer) throw new Error('panel-not-found');
+  const sent = await client.sendText(peer, text);
   return await waitReply(Number(String(sent?.id)) || before);
 };
 
