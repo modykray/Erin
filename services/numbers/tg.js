@@ -273,79 +273,30 @@ const normalize = (msg) => {
   return out;
 };
 
-/* عنوان البانل: بنحاول نحله باليوزر، ولو الحساب جديد وتيليجرام رافض يحل
-   اليوزر (شائع مع الجلسات الجديدة) بندوّر عليه في شاتات الحساب نفسه.
-   النتيجة بتتخزن في المتغير عشان ما نكررش المحاولة كل نداء. */
-let panelPeerRef = null;
-const findPanelPeer = async (c) => {
-  if (panelPeerRef) return panelPeerRef;
-  let seen = 0;
-  try {
-    for await (const d of c.iterDialogs({ limit: 300 })) {
-      seen++;
-      const u = (d && (d.chat || d.peer)) || {};
-      const uname = String(u.username || (u.usernames && u.usernames[0] && u.usernames[0].username) || '').toLowerCase();
-      if (uname === PANEL.toLowerCase()) { panelPeerRef = d.chat || d.peer; log('panel-scan-ok', uname); return panelPeerRef; }
-    }
-    log('panel-scan-n', String(seen));
-  } catch (e) { log('panel-scan', String((e && e.message) || e).slice(0, 90)); }
-  try { const p = await c.resolvePeer(PANEL); if (p) { panelPeerRef = p; log('panel-resolve-ok', ''); return p; } } catch (e) { log('panel-resolve', String((e && e.message) || e).slice(0, 90)); }
-  return null;
+/* البانل بيتكلم باليوزر زي ما كان. الحل بالكائن اللي جاي من قائمة الشاتات
+   بيرجّع PEER_ID_INVALID على الحساب الجديد، فبنستخدم اليوزر وبنعيد المحاولة
+   مرة واحدة لو أول نداء اترفض (بيحصل مع الجلسات الطازة). */
+const withRetry = async (fn) => {
+  try { return await fn(); }
+  catch (e) {
+    log('panel-retry', String((e && e.message) || e).slice(0, 90));
+    await new Promise((r) => setTimeout(r, 1500));
+    return await fn();
+  }
 };
 
 const history = async (limit = 6) => {
-  const peer = (await findPanelPeer(client)) || PANEL;
-  const h = await client.getHistory(peer, { limit });
+  const h = await withRetry(() => client.getHistory(PANEL, { limit }));
   return (h || []).map(normalize);
 };
 
-const waitForMsg = async (pred, timeoutMs = 25000) => {
-  const t0 = Date.now();
-  let last = null;
-  while (Date.now() - t0 < timeoutMs) {
-    const h = await history(6);
-    const hit = h.find((m) => { try { return pred(m); } catch { return false; } });
-    if (hit) return hit;
-    last = h[0] || last;
-    await sleep(2000);
-  }
-  return last;
-};
-
-const waitReply = async (afterId, timeoutMs = 45000) => {
-  const t0 = Date.now();
-  while (Date.now() - t0 < timeoutMs) {
-    const h = await history(5);
-    const hit = h.filter((m) => m.id > afterId).sort((a, b) => a.id - b.id).pop();
-    if (hit) return hit;
-    await sleep(2500);
-  }
-  return null;
-};
-
-const waitEdit = async (msgId, pred, timeoutMs = 40000) => {
-  const t0 = Date.now();
-  while (Date.now() - t0 < timeoutMs) {
-    const h = await history(8);
-    const same = h.find((x) => x.id === msgId && pred(x));
-    if (same) return same;
-    const fresh = h.filter((x) => x.id > msgId).sort((a, b) => a.id - b.id).pop();
-    if (fresh && pred(fresh)) return fresh;
-    await sleep(2000);
-  }
-  return null;
-};
-
 const press = async (msgId, data) => {
-  const peer = (await findPanelPeer(client)) || PANEL;
-  await client.getCallbackAnswer({ chatId: peer, message: msgId, data, timeout: 4000, fireAndForget: true });
+  await client.getCallbackAnswer({ chatId: PANEL, message: msgId, data, timeout: 4000, fireAndForget: true });
 };
 
 const sendText = async (text) => {
   const before = (await history(3))[0]?.id || 0;
-  const peer = await findPanelPeer(client);
-  if (!peer) throw new Error('panel-not-found');
-  const sent = await client.sendText(peer, text);
+  const sent = await withRetry(() => client.sendText(PANEL, text));
   return await waitReply(Number(String(sent?.id)) || before);
 };
 
