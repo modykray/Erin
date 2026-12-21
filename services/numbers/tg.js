@@ -714,11 +714,18 @@ const classify = (row) => {
   return { action: 'keep', why: 'نوع غير معروف' };
 };
 
+/* قايمة الشاتات من عميل مفتوح (بنستخدم نفس العميل في التنضيف عشان الكاش
+   يبقى دافي — من غيره المكتبة مش بتعرف تحل الشات بالمعرّف لوحده) */
+const listDialogs = async (c) => {
+  const items = [];
+  for await (const d of c.iterDialogs({ limit: 2000 })) items.push(describeDialog(d));
+  return items;
+};
+
 export const auditAccount = async (target) => {
   const { client: c } = await openTargetClient(target);
   try {
-    const items = [];
-    for await (const d of c.iterDialogs({ limit: 2000 })) items.push(describeDialog(d));
+    const items = await listDialogs(c);
     /* القناة اللي الحساب نفسه عاملها (creator/admin) بتتحفظ: دي «قنوات البوت».
        غير كده بتتساب بالخروج منها. */
     for (const it of items) {
@@ -740,9 +747,26 @@ export const auditAccount = async (target) => {
 };
 
 export const cleanupAccount = async (target, { dry = true, confirm = '' } = {}) => {
-  const audit = await auditAccount(target);
-  const plan = audit.items;
+  /* عميل واحد لكل العملية: نقرا، نصنّف، ننفّذ — عشان الكاش يفضل دافي والمكتبة
+     تعرف تحل كل شات بمعرّفه. */
+  const { client: c } = await openTargetClient(target);
+  const items = await listDialogs(c);
+  for (const it of items) {
+    if (it.type !== 'channel' && it.type !== 'group') continue;
+    try {
+      const me = await c.getChatMember(Number(it.id), 'me');
+      const st = String((me && (me.status || me.memberType)) || '');
+      if (/creator|admin|owner/i.test(st) || (me && me.isCreator) || (me && me.isAdmin)) it.owned = true;
+    } catch {}
+    await sleep(120);
+  }
+  const counts = {};
+  for (const it of items) counts[it.type] = (counts[it.type] || 0) + 1;
+  const plan = items.map((it) => ({ ...it, ...classify(it) }));
+  const byAction = plan.reduce((m, x) => { m[x.action] = (m[x.action] || 0) + 1; return m; }, {});
   const todo = plan.filter((x) => x.action === 'leave' || x.action === 'delete');
+  const audit = { total: items.length, counts, byAction, items: plan };
+  if (dry) { try { await c.destroy(); } catch {} }
   const summary = {
     ok: true,
     target,
@@ -755,8 +779,7 @@ export const cleanupAccount = async (target, { dry = true, confirm = '' } = {}) 
     willDelete: plan.filter((x) => x.action === 'delete').map((x) => ({ id: x.id, type: x.type, title: x.title, username: x.username })),
   };
   if (dry) return summary;
-  if (String(confirm || '').toUpperCase() !== 'DELETE') throw new Error('confirm-required');
-  const { client: c } = await openTargetClient(target);
+  if (String(confirm || '').toUpperCase() !== 'DELETE') { try { await c.destroy(); } catch {} throw new Error('confirm-required'); }
   const done = { left: 0, deleted: 0, failed: [] };
   try {
     for (const it of todo) {
@@ -765,7 +788,9 @@ export const cleanupAccount = async (target, { dry = true, confirm = '' } = {}) 
         if (it.action === 'leave') { await c.leaveChat(peer); done.left += 1; }
         else {
           /* شات إنسان: مسح من ناحيتنا بس (revoke=false) عشان ما نمسحش نسخة حد تاني */
-          await c.deleteHistory(peer, { revoke: it.type !== 'user' });
+          let target2 = peer;
+          try { target2 = await c.resolvePeer(it.username || peer); } catch {}
+          await c.deleteHistory(target2, { revoke: it.type !== 'user' });
           done.deleted += 1;
         }
       } catch (e) {
