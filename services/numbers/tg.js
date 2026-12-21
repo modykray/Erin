@@ -892,8 +892,21 @@ export const phoneCheck = async (target, phone) => {
   try {
     const p = String(phone || '').trim();
     if (!p) throw new Error('phone-required');
-    const r = await c.call({ _: 'auth.checkPhone', phoneNumber: p });
-    return { ok: true, phone: p, registered: !!(r && r.phoneRegistered), via: 'auth.checkPhone' };
+    try {
+      const r = await c.call({ _: 'auth.checkPhone', phoneNumber: p });
+      return { ok: true, phone: p, registered: !!(r && r.phoneRegistered), via: 'auth.checkPhone' };
+    } catch (e) {
+      /* بديل: إضافة الرقم كجهة اتصال مؤقتة (بترجّع المستخدم لو الرقم مسجّل)،
+         وبعدها بنحذف جهة الاتصال فورًا. من غير أي تسجيل ومن غير أي كود. */
+      const firstErr = String((e && e.message) || e).slice(0, 120);
+      const imp = await c.call({ _: 'contacts.importContacts', contacts: [{ _: 'inputPhoneContact', clientId: 1, phone: p, firstName: 'check', lastName: '' }] });
+      const users = (imp && imp.users) || [];
+      const u = users[0] || null;
+      if (u) {
+        try { await c.call({ _: 'contacts.deleteContacts', id: [{ _: 'inputUser', userId: u.id, accessHash: u.accessHash }] }); } catch {}
+      }
+      return { ok: true, phone: p, registered: !!u, via: 'contacts.importContacts', id: u ? String(u.id) : null, username: (u && u.username) || null, firstError: firstErr };
+    }
   } finally { try { await c.destroy(); } catch {} }
 };
 
