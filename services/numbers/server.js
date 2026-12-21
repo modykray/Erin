@@ -31,13 +31,23 @@ const same = (a, b) => {
   const y = Buffer.from(String(b || ''));
   return x.length === y.length && timingSafeEqual(x, y);
 };
+/* في وضع الحسابين كل child بيخدم ناحية واحدة بس: NUMBERS_CALLER بيقول هو مين،
+   وأي توكن صالح بيتقبل (التوكن بيأكد إن الطلب من جوه البوت، مش بيحدد الناحية). */
+const FIXED_CALLER = ['site', 'bot'].includes(String(process.env.NUMBERS_CALLER || '')) ? String(process.env.NUMBERS_CALLER) : null;
+const tokenOk = (t) => !!t && ((TOKEN && same(t, TOKEN)) || (BOT_TOKEN && same(t, BOT_TOKEN)));
 /* مين اللي بيكلم: توكن البوت المشتق ولا توكن الموقع. مفيش تخمين ومفيش افتراضي. */
 const callerOf = (req) => {
   const t = String(req.headers['x-lost-token'] || '');
   if (!t) return null;
+  if (FIXED_CALLER) return tokenOk(t) ? FIXED_CALLER : null;
   if (BOT_TOKEN && same(t, BOT_TOKEN)) return 'bot';
   if (TOKEN && same(t, TOKEN)) return 'site';
   return null;
+};
+/* حساب تسجيل الدخول: bot ولا site (من غير target = الحساب القديم) */
+const loginTarget = (url) => {
+  const t = String(url.searchParams.get('target') || '').toLowerCase();
+  return ['bot', 'site'].includes(t) ? t : null;
 };
 const newId = () => Math.random().toString(36).slice(2, 12) + Date.now().toString(36).slice(-4);
 
@@ -83,6 +93,8 @@ const server = http.createServer(async (req, res) => {
     return json(res, 200, {
       ok: true,
       ...tg.status(),
+      caller: FIXED_CALLER || null,
+      dual: !!FIXED_CALLER,
       callers: { site: !!TOKEN, bot: !!BOT_TOKEN },
       jobs: { site: [...jobs.values()].filter((j) => j.caller === 'site').length, bot: [...jobs.values()].filter((j) => j.caller === 'bot').length },
       breaker: { open: breakerOpen(), until: breaker.until, lastErr: breaker.lastErr },
@@ -100,21 +112,24 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true, you: caller, owners: owners.stats(), jobs: per });
     }
     if (p === '/login/start' && req.method === 'POST') {
-      if (caller !== 'bot') return json(res, 403, { ok: false, error: 'bot-only' });
+      /* تسجيل الدخول بيتسمح للناحية اللي الـchild بيخدمها، وبيتقبل من توكن الأدمن */
+      if (!FIXED_CALLER && caller !== 'bot') return json(res, 403, { ok: false, error: 'bot-only' });
       const b = await readBody(req);
-      await tg.loginStart(String(b.phone || '').trim());
-      return json(res, 200, { ok: true, pending: true });
+      const target = loginTarget(url);
+      const out = await tg.loginStart(String(b.phone || '').trim(), target);
+      log('login-start', `caller=${caller} target=${target || 'legacy'} phone=…${String(b.phone || '').slice(-3)}`);
+      return json(res, 200, { ok: true, pending: true, target: target || 'legacy', ...(out && out.note ? { note: out.note } : {}) });
     }
     if (p === '/login/code' && req.method === 'POST') {
-      if (caller !== 'bot') return json(res, 403, { ok: false, error: 'bot-only' });
+      if (!FIXED_CALLER && caller !== 'bot') return json(res, 403, { ok: false, error: 'bot-only' });
       const b = await readBody(req);
-      const ok = tg.loginCode(b.code);
+      const ok = tg.loginCode(b.code, loginTarget(url));
       return json(res, ok ? 200 : 409, { ok, accepted: ok });
     }
     if (p === '/login/password' && req.method === 'POST') {
-      if (caller !== 'bot') return json(res, 403, { ok: false, error: 'bot-only' });
+      if (!FIXED_CALLER && caller !== 'bot') return json(res, 403, { ok: false, error: 'bot-only' });
       const b = await readBody(req);
-      const ok = tg.loginPassword(b.password);
+      const ok = tg.loginPassword(b.password, loginTarget(url));
       return json(res, ok ? 200 : 409, { ok, accepted: ok });
     }
     if (p === '/countries') {

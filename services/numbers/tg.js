@@ -30,6 +30,17 @@ let ready = false;
 let sessionStr = null;
 let loginState = null;
 
+/* ===== حسابات تيليجرام: واحد للبوت وواحد للموقع =====
+   كل حساب ليه ملف سيشن لوحده على /data. الحساب القديم (legacy) لسه شغال زي ما هو،
+   وده اللي بيستخدمه الوضع الحالي لحد ما الحسابين الجداد يدخلوا. */
+const loginTargets = () => ({
+  bot: { key: 'bot', sessionFile: String(process.env.NUMBERS_SESSION_BOT || '/data/numbers/bot.session'), storeToken: String(process.env.NUMBERS_STORE_TOKEN_BOT || '') },
+  site: { key: 'site', sessionFile: String(process.env.NUMBERS_SESSION_SITE || '/data/numbers/site.session'), storeToken: String(process.env.NUMBERS_STORE_TOKEN_SITE || '') },
+});
+export const loginTargetFor = (target) => (target && loginTargets()[String(target).toLowerCase()]) || null;
+const targetSessions = new Map();   /* key → session string */
+const targetLogins = new Map();     /* key → { startedAt, resolveCode, resolvePass, phone } */
+
 export const status = () => ({
   configured: !!(API_ID && API_HASH),
   hasSession: !!(sessionStr || fs.existsSync(SESSION_FILE)),
@@ -119,12 +130,15 @@ export async function connect() {
 
 /* ---------- login ---------- */
 
-export async function loginStart(phone) {
+export async function loginStart(phone, target = null) {
   if (!API_ID || !API_HASH) throw new Error('missing TG_API_ID / TG_API_HASH');
-  if (loginState) throw new Error('login-already-pending');
+  const cfg = loginTargetFor(target);
+  const slot = cfg ? cfg.key : 'legacy';
+  if (!cfg && loginState) throw new Error('login-already-pending');
+  if (cfg && targetLogins.has(slot)) throw new Error('login-already-pending');
   const c = await makeClient();
-  const st = { phone, startedAt: Date.now(), resolveCode: null, resolvePass: null };
-  loginState = st;
+  const st = { phone, startedAt: Date.now(), resolveCode: null, resolvePass: null, target: slot };
+  if (cfg) targetLogins.set(slot, st); else loginState = st;
   const codePromise = new Promise((res) => { st.resolveCode = res; });
   const passPromise = new Promise((res) => { st.resolvePass = res; });
   (async () => {
@@ -133,34 +147,46 @@ export async function loginStart(phone) {
         phone,
         code: () => codePromise,
         password: () => passPromise,
-        onCodeSent: () => log('login', 'code-sent'),
+        onCodeSent: () => log('login', `code-sent target=${slot}`),
       });
       const str = await c.exportSession();
-      await saveSession(str);
-      client = c; ready = true;
-      installListeners(c);
-      log('login', 'ok session saved');
+      if (cfg) {
+        /* حساب جديد: بنحفظ السيشن في ملفه الخاص (والمخزن لو ليه توكن)، وبعدين
+           بنقفل العميل — الحساب ده هيبقى ليه child لوحده بعد كده. */
+        targetSessions.set(slot, str);
+        try { fs.mkdirSync(path.dirname(cfg.sessionFile), { recursive: true }); fs.writeFileSync(cfg.sessionFile, str, { mode: 0o600 }); } catch (e) { log('session-save', String(e && e.message || e).slice(0, 80)); }
+        if (cfg.storeToken) { try { await fetch(STORE_URL, { method: 'PUT', headers: { 'x-store-token': cfg.storeToken, 'content-type': 'application/json' }, body: JSON.stringify({ session: str }) }); } catch (e) { log('store-put', String(e && e.message || e).slice(0, 80)); } }
+        log('login', `ok target=${slot} saved ${cfg.sessionFile}`);
+        try { await c.destroy(); } catch {}
+      } else {
+        await saveSession(str);
+        client = c; ready = true;
+        installListeners(c);
+        log('login', 'ok session saved');
+      }
     } catch (e) {
-      log('login-fail', String(e && e.message || e).slice(0, 120));
+      log('login-fail', `${slot} ${String(e && e.message || e).slice(0, 120)}`);
       try { await c.destroy(); } catch (_) {}
     } finally {
-      loginState = null;
+      if (cfg) targetLogins.delete(slot); else loginState = null;
     }
   })();
+  return { ok: true, target: slot, note: cfg ? `session=${cfg.sessionFile}` : 'legacy' };
+}
+
+export function loginCode(code, target = null) {
+  const st = loginTargetFor(target) ? targetLogins.get(String(target).toLowerCase()) : loginState;
+  if (!st || !st.resolveCode) return false;
+  st.resolveCode(String(code || '').trim());
+  st.resolveCode = null;
   return true;
 }
 
-export function loginCode(code) {
-  if (!loginState || !loginState.resolveCode) return false;
-  loginState.resolveCode(String(code || '').trim());
-  loginState.resolveCode = null;
-  return true;
-}
-
-export function loginPassword(pwd) {
-  if (!loginState || !loginState.resolvePass) return false;
-  loginState.resolvePass(String(pwd || ''));
-  loginState.resolvePass = null;
+export function loginPassword(pwd, target = null) {
+  const st = loginTargetFor(target) ? targetLogins.get(String(target).toLowerCase()) : loginState;
+  if (!st || !st.resolvePass) return false;
+  st.resolvePass(String(pwd || ''));
+  st.resolvePass = null;
   return true;
 }
 
