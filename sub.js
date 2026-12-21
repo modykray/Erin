@@ -199,6 +199,13 @@ async function sub(client) {
           console.log('[ERIN-WATCH] reconnect-no-fn', JSON.stringify({ uid: String(uid).slice(0, 8), has: b ? Object.keys(b).slice(0, 12) : null, start: typeof b?.start, restart: typeof b?.restart }));
           throw new Error('no-reconnect-fn');
         }
+        /* إعادة تهيئة كاملة: stop ثم start. الاتصال القديم بيفضل "شبه مفتوح" بعد ٥٠٠
+           (الـping بيرد والمكتبة بتقول متصل) وهو مش بيستقبل، فإعادة التشغيل الكاملة
+           هي اللي بتنضّف الحالة فعلاً. */
+        try {
+          if (typeof b.stop === 'function') await b.stop();
+        } catch (e) { console.log('[ERIN-WATCH] stop-threw', String(e?.message || e).slice(0, 80)); }
+        await new Promise((r) => setTimeout(r, 1200));
         await fn.call(b, true);
       },
       reasonOf: (uid) => {

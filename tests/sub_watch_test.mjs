@@ -233,5 +233,25 @@ await check('the disconnect reason is read before the forced close', async () =>
   assert.equal(seen, 'u', 'reasonOf was never called');
 });
 
+
+/* ١٣) سوكت أخد ٥٠٠ وبيرد على ping بس مفيش inbound → يتعامل كأنه ميت بعد المهلة */
+await check('a socket that took a 500 and got no inbound is treated as dead', async () => {
+  let clock = 1_000_000;
+  let restarts = 0;
+  const bot = { sock: okSock(), connected: true, restart: async () => { restarts++; } };
+  const w = W.startSubWatch({
+    list: () => ['u'], getBot: () => bot, intervalMs: 1e9, probe: async () => ({ ok: true }),
+    now: () => clock, verifyMs: 0, recoverGapMs: 0, staggerMs: 0, cooldownMs: 90000,
+    after500GraceMs: 300000, failsBefore: 2,
+    reasonOf: () => ({ code: 500, raw: 'Stream Errored (ack)' }),
+  });
+  await w.tick();                    // يسجّل وقت الـ٥٠٠
+  clock += 60000; await w.tick();    // لسه داخل المهلة
+  assert.equal(restarts, 0, 'acted before the grace window');
+  clock += 300000; await w.tick();   // عدّت المهلة ومفيش inbound → يتعامل كأنه ميت
+  assert.equal(restarts, 1, 'deaf socket after a 500 was never recovered');
+  w.stop();
+});
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
