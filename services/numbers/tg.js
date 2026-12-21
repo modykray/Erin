@@ -279,13 +279,17 @@ const normalize = (msg) => {
 let panelPeerRef = null;
 const findPanelPeer = async (c) => {
   if (panelPeerRef) return panelPeerRef;
-  try { panelPeerRef = await c.resolvePeer(PANEL); if (panelPeerRef) return panelPeerRef; } catch (e) { log('panel-resolve', String((e && e.message) || e).slice(0, 80)); }
+  let seen = 0;
   try {
-    for await (const d of c.iterDialogs({ limit: 200 })) {
-      const pr = (d && d.peer) || {};
-      if (String(pr.username || '').toLowerCase() === PANEL.toLowerCase()) { panelPeerRef = pr; return pr; }
+    for await (const d of c.iterDialogs({ limit: 300 })) {
+      seen++;
+      const u = (d && (d.chat || d.peer)) || {};
+      const uname = String(u.username || (u.usernames && u.usernames[0] && u.usernames[0].username) || '').toLowerCase();
+      if (uname === PANEL.toLowerCase()) { panelPeerRef = d.chat || d.peer; log('panel-scan-ok', uname); return panelPeerRef; }
     }
-  } catch (e) { log('panel-scan', String((e && e.message) || e).slice(0, 80)); }
+    log('panel-scan-n', String(seen));
+  } catch (e) { log('panel-scan', String((e && e.message) || e).slice(0, 90)); }
+  try { const p = await c.resolvePeer(PANEL); if (p) { panelPeerRef = p; log('panel-resolve-ok', ''); return p; } } catch (e) { log('panel-resolve', String((e && e.message) || e).slice(0, 90)); }
   return null;
 };
 
