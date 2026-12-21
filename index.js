@@ -963,10 +963,26 @@ try {
       let devInfo = null;
       try { const d = devs(); devInfo = { count: d.length, list: d.map((x) => ({ name: x.name || null, tail: String(x.pn || '').slice(-4) })) }; } catch {}
 
+      /* الرقم الأساسي (ERIN_MAIN_NUMBER) بيتقرا لوحده: سقوطه مش زي سقوط بوت فرعي.
+         mainOk=false معناه الرقم الأساسي نفسه مش سامع — حتى لو باقي البوتات تمام. */
+      const mainPhone = String(process.env.ERIN_MAIN_NUMBER || '201554302724').replace(/\D/g, '');
+      const digitsOf = (v) => String(v || '').split(':')[0].split('@')[0].replace(/\D/g, '');
+      const mainBot = info.find((x) => digitsOf(x.phone) === mainPhone) || null;
+      const mainWatch = mainBot ? (watch?.bots?.[mainBot.id] || null) : null;
+      const mainView = {
+        phone: mainPhone,
+        present: !!mainBot,
+        id: mainBot?.id || null,
+        lib: mainBot ? mainBot.lib : false,
+        ws: mainBot ? mainBot.ws : null,
+        ok: !!(mainBot && (mainBot.lib || mainBot.ws === 1)),
+        degraded: !!(mainWatch && (mainWatch.gaveUp || mainWatch.recovering || (mainWatch.streak || 0) > 0)),
+        watch: mainWatch,
+      };
       const liveSub = info.find((x) => x.lib || x.ws === 1) || null;
-      if (main && mainNum && wsOpen(main)) return { connected: true, number: mainNum, source: 'main', subs: info.length, subBots: info, guard, devs: devInfo, watch };
-      if (liveSub && liveSub.phone) return { connected: true, number: liveSub.phone, source: 'sub', subs: info.length, subBots: info, guard, devs: devInfo, watch };
-      return { connected: false, number: null, source: 'none', subs: info.length, subBots: info, guard, devs: devInfo, watch };
+      if (main && mainNum && wsOpen(main)) return { connected: true, number: mainNum, source: 'main', subs: info.length, subBots: info, main: mainView, mainOk: mainView.ok, guard, devs: devInfo, watch };
+      if (liveSub && liveSub.phone) return { connected: true, number: liveSub.phone, source: 'sub', subs: info.length, subBots: info, main: mainView, mainOk: mainView.ok, guard, devs: devInfo, watch };
+      return { connected: false, number: null, source: 'none', subs: info.length, subBots: info, main: mainView, mainOk: mainView.ok, guard, devs: devInfo, watch };
     });
   } catch (e) { console.error('[ERIN-ERR] live probe', e?.message); }
   /* ===== تشخيص مؤقت لاختبار التعافي (بيتقفل بذاته) =====

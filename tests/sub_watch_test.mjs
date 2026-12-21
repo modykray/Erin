@@ -253,5 +253,27 @@ await check('a socket that took a 500 and got no inbound is treated as dead', as
   w.stop();
 });
 
+/* ١٤) الرقم الأساسي: سقوطه لازم يطلع بسطر [ERIN-MAIN] لوحده، مش مدفون في سطور البوتات */
+await check('main number failure is logged on its own line', async () => {
+  const lines = [];
+  const orig = console.log;
+  console.log = (...a) => { lines.push(a.join(' ')); };
+  try {
+    const mainBot = { sock: { user: { id: '201554302724:3@s.whatsapp.net' }, ws: { isClosed: false } }, connected: false, restart: async () => {} };
+    const otherBot = { sock: { user: { id: '201118967793:2@s.whatsapp.net' }, ws: { isClosed: false } }, connected: false, restart: async () => {} };
+    const bots = { 'main-uid': mainBot, 'sub-uid': otherBot };
+    const w = W.startSubWatch({
+      list: () => ['main-uid', 'sub-uid'], getBot: (u) => bots[u], intervalMs: 1e9,
+      probe: async () => ({ ok: true }), verifyMs: 0, recoverGapMs: 0, staggerMs: 0, failsBefore: 2,
+    });
+    await w.tick();
+    w.stop();
+  } finally { console.log = orig; }
+  const mainLines = lines.filter((l) => l.startsWith('[ERIN-MAIN]'));
+  assert.ok(mainLines.length >= 1, 'no [ERIN-MAIN] line at all');
+  assert.ok(mainLines.some((l) => l.includes('down') || l.includes('recovering')), mainLines.join(' | '));
+  assert.ok(!mainLines.some((l) => l.includes('sub-uid')), 'sub bot leaked into the main line');
+});
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
