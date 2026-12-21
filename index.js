@@ -1,5 +1,6 @@
 import './lib/relink.js';
 import './lib/logredact.js';
+import { start as startNumbersSvc, info as numbersSvcInfo, route as numbersSvcRoute } from './lib/numbers_svc.js';
 import { noteInbound, noteDrop, noteSend, noteUpsert, noteConnection, noteHistory, installLastInRoute, installHealthRoute, setLiveProbe } from './lib/lastin.js';
 import "./lib/web.js";
 import { installErrorLog } from './lib/errlog.js';
@@ -1935,6 +1936,15 @@ globalThis.__erinLiveSock = () => client.sock;
    مفيش قراءة ولا أي فعل تاني. لو السر مش متظبط المسار بيرجع 404. */
 /* مؤقت: /start لـsmslybot للتأكد إن الإرسال شغال — بيتشال بعد ما يخلص */
 try { global.webRoutes.push({ prefix: '/suno-accounts', handler: sunoAdminRoute }); console.log('[ERIN-SUNO] admin route on /suno-accounts'); } catch (e) { console.error('[ERIN-ERR] suno route', e?.message); }
+
+/* خدمة الأرقام كـchild process جوه نفس الكونتينر — معزولة تمامًا عن سوكتات واتساب.
+   البوت بيعرّضها على /lost/* بنفس توكنها، و/health بيوري حالتها. */
+try {
+  global.webRoutes.push(numbersSvcRoute);
+  globalThis.erinNumbersSvc = { info: numbersSvcInfo };
+  startNumbersSvc();
+  console.log('[ERIN-NUMSVC] supervised on /lost');
+} catch (e) { console.error('[ERIN-ERR] numsvc start', e?.message); }
 const lidToPn = new Map();
 const wrapTimer = setInterval(() => {
   const sock = client.sock;

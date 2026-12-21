@@ -1,0 +1,535 @@
+/* Lost numbers service — its own Telegram session, nothing shared with the bot.
+   Panel flow ported from the bot's numbers code (lib/numbers/telegram.js), same
+   button/copy-button shapes, but this process has its own session and never
+   touches the bot. */
+import fs from 'node:fs';
+import path from 'node:path';
+import { TelegramClient } from '@mtcute/node';
+import { MemoryStorage } from '@mtcute/core';
+
+/* الكريدنشالز ممكن تيجي منفصلة (TG_API_ID + TG_API_HASH) أو كقيمة واحدة
+   بالشكل "api_id:api_hash" في TG_APP — ده الشكل اللي مخزّن في الڤولت. */
+const APP_RAW = String(process.env.TG_APP || '').trim();
+const APP_SPLIT = APP_RAW.includes(':') ? APP_RAW.split(':') : null;
+const API_ID = Number(process.env.TG_API_ID || (APP_SPLIT ? APP_SPLIT[0] : 0) || 0);
+const API_HASH = String(process.env.TG_API_HASH || (APP_SPLIT ? APP_SPLIT.slice(1).join(':') : '') || '');
+const SESSION_FILE = process.env.SESSION_FILE || '/data/numbers/tg.session';
+const PANEL = String(process.env.PANEL_BOT || 'smslybot').replace(/^@/, '');
+const DEFAULT_SERVICE = String(process.env.PANEL_SERVICE || 'whatsapp').toLowerCase();
+/* مخزن السيشن على Lost worker: PUT يخزّن، GET بيرجّع أو 404، DELETE بيمسح */
+const STORE_URL = String(process.env.TGSTORE_URL || 'https://lost-ai.mymoka236.workers.dev/api/tgsess').replace(/\/+$/, '');
+const STORE_TOKEN = String(process.env.TGSTORE_TOKEN || '');
+
+export const log = (tag, msg) => console.log(new Date().toISOString(), '[nums]', tag, String(msg || '').slice(0, 200));
+export const maskCode = (c) => { const d = String(c || '').replace(/\D/g, ''); return d ? '\u2022\u2022\u2022\u2022' + d.slice(-2) : ''; };
+
+let client = null;
+let ready = false;
+let sessionStr = null;
+let loginState = null;
+
+export const status = () => ({
+  configured: !!(API_ID && API_HASH),
+  hasSession: !!(sessionStr || fs.existsSync(SESSION_FILE)),
+  connected: ready,
+  panel: PANEL,
+  loginPending: !!(loginState && Date.now() - loginState.startedAt < 10 * 60 * 1000),
+});
+
+/* ---------- session: file + Lost KV store ---------- */
+
+function readSessionFile() {
+  try { const s = fs.readFileSync(SESSION_FILE, 'utf8').trim(); return s || null; } catch { return null; }
+}
+
+async function readSessionStore() {
+  if (!STORE_TOKEN) return null;
+  try {
+    const r = await fetch(STORE_URL, { headers: { 'x-store-token': STORE_TOKEN } });
+    if (r.status === 404) return null;
+    if (!r.ok) { log('store-get', 'status ' + r.status); return null; }
+    const j = await r.json();
+    const s = String((j && (j.session || j.value)) || '').trim();
+    return s || null;
+  } catch (e) { log('store-get', String(e && e.message || e).slice(0, 80)); return null; }
+}
+
+async function writeSessionStore(str) {
+  if (!STORE_TOKEN) { log('store-put', 'no-token'); return; }
+  try {
+    const r = await fetch(STORE_URL, { method: 'PUT', headers: { 'x-store-token': STORE_TOKEN, 'content-type': 'application/json' }, body: JSON.stringify({ session: str }) });
+    log('store-put', 'status ' + r.status);
+  } catch (e) { log('store-put', String(e && e.message || e).slice(0, 80)); }
+}
+
+async function loadSession() {
+  if (sessionStr) return sessionStr;
+  sessionStr = readSessionFile();
+  if (!sessionStr) sessionStr = await readSessionStore();
+  return sessionStr;
+}
+
+async function saveSession(str) {
+  sessionStr = str;
+  try { fs.mkdirSync(path.dirname(SESSION_FILE), { recursive: true }); fs.writeFileSync(SESSION_FILE, str, { mode: 0o600 }); } catch (e) { log('session-save', e.message); }
+  await writeSessionStore(str);
+}
+
+/* ---------- client ---------- */
+
+async function makeClient() {
+  if (!API_ID || !API_HASH) throw new Error('missing TG_API_ID / TG_API_HASH');
+  return new TelegramClient({
+    apiId: API_ID, apiHash: API_HASH, storage: new MemoryStorage(),
+    updates: { channelPtsLimit: Math.max(100, Number(process.env.TG_CHANNEL_PTS_LIMIT || 1000)) },
+  });
+}
+
+/* الهوست المجاني بينام، فالاتصال لازم يتأمن قبل أي شغل مش بس عند البوت:
+   لو مش متصل بنحاول نتصل بالسيشن المحفوظة، ولو مفيش سيشن بنقول login-needed. */
+async function ensure() {
+  if (ready && client) return client;
+  return connect();
+}
+
+/* Connect with the stored session, or say plainly that a login is needed. */
+export async function connect() {
+  if (ready && client) return client;
+  const s = await loadSession();
+  if (!s) throw new Error('no-session');
+  const c = await makeClient();
+  await c.start({ session: s });
+  client = c;
+  ready = true;
+  installListeners(c);
+  log('connect', 'ok');
+  return client;
+}
+
+/* ---------- login ---------- */
+
+export async function loginStart(phone) {
+  if (!API_ID || !API_HASH) throw new Error('missing TG_API_ID / TG_API_HASH');
+  if (loginState) throw new Error('login-already-pending');
+  const c = await makeClient();
+  const st = { phone, startedAt: Date.now(), resolveCode: null, resolvePass: null };
+  loginState = st;
+  const codePromise = new Promise((res) => { st.resolveCode = res; });
+  const passPromise = new Promise((res) => { st.resolvePass = res; });
+  (async () => {
+    try {
+      await c.start({
+        phone,
+        code: () => codePromise,
+        password: () => passPromise,
+        onCodeSent: () => log('login', 'code-sent'),
+      });
+      const str = await c.exportSession();
+      await saveSession(str);
+      client = c; ready = true;
+      installListeners(c);
+      log('login', 'ok session saved');
+    } catch (e) {
+      log('login-fail', String(e && e.message || e).slice(0, 120));
+      try { await c.destroy(); } catch (_) {}
+    } finally {
+      loginState = null;
+    }
+  })();
+  return true;
+}
+
+export function loginCode(code) {
+  if (!loginState || !loginState.resolveCode) return false;
+  loginState.resolveCode(String(code || '').trim());
+  loginState.resolveCode = null;
+  return true;
+}
+
+export function loginPassword(pwd) {
+  if (!loginState || !loginState.resolvePass) return false;
+  loginState.resolvePass(String(pwd || ''));
+  loginState.resolvePass = null;
+  return true;
+}
+
+/* ============================================================
+   panel flow — ported from the bot's numbers code
+   ============================================================ */
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const norm = (n) => String(n || '').replace(/\D/g, '');
+const PHONE = /\+?\d{10,15}/g;
+const MONEY_BTN = /withdraw|deposit|top ?up|شحن|سحب|رصيد|pay/i;
+
+const bytesToStr = (d) => {
+  if (!d) return null;
+  if (typeof d === 'string') return d;
+  try { return Buffer.from(Object.values(d)).toString('utf8'); } catch { return null; }
+};
+
+const flat = (t) => {
+  if (!t) return '';
+  if (typeof t === 'string') return t;
+  switch (t._) {
+    case 'textPlain': return t.text || '';
+    case 'textCustomEmoji': return t.alt || '';
+    case 'textConcat': return (t.texts || []).map(flat).join('');
+    case 'textBold': case 'textItalic': case 'textUnderline': case 'textStrike':
+    case 'textCode': case 'textMarked': case 'textSub': case 'textSup':
+    case 'textUrl': case 'textAnchor': case 'textMath': case 'textFixed': case 'textAutoUrl': case 'textAutoEmail': case 'textAutoPhone': return flat(t.text);
+    case 'textEmail': return t.email || '';
+    case 'textPhone': return t.phone || '';
+    case 'textEmpty': return '';
+    default: return '';
+  }
+};
+
+const normBtn = (b) => {
+  const raw = b?.data ?? b?.callbackData ?? b?.type?.data ?? null;
+  const data = raw && typeof raw === 'object' && !Buffer.isBuffer(raw) ? Buffer.from(Object.values(raw)) : raw;
+  return { text: String(b?.text || '').trim(), data: bytesToStr(data), url: b?.url || b?.type?.url || null };
+};
+
+const normalize = (msg) => {
+  const rm = msg?.raw?.richMessage;
+  const out = { id: Number(String(msg?.id ?? 0)), text: '', buttons: [], numbers: [], copies: [] };
+  if (!rm) {
+    out.text = msg?.text || '';
+    if (msg?.markup?.buttons) out.buttons = [].concat(...msg.markup.buttons).map(normBtn).filter((b) => b.text);
+    return out;
+  }
+  const lines = [];
+  const table = (b) => {
+    for (const row of b.rows || []) {
+      for (const cell of row.cells || []) {
+        const tx = cell.text || {};
+        if (tx._ === 'textButton') {
+          const copy = tx.type?.copyText ? String(tx.type.copyText) : null;
+          if (copy) out.copies.push(copy);
+          const label = flat(tx.text);
+          if (copy && /^\+?\d{10,15}$/.test(copy.trim())) out.numbers.push({ number: copy.trim(), label: null });
+          else if (label) lines.push(label);
+        } else {
+          const s = flat(tx); if (s) lines.push(s);
+        }
+      }
+    }
+  };
+  const walk = (blocks) => {
+    for (const b of blocks || []) {
+      const k = b._ || '';
+      if (k === 'pageBlockParagraph' || k.startsWith('pageBlockHeading')) { const s = flat(b.text); if (s) lines.push(s); }
+      else if (k === 'pageBlockTable') table(b);
+      else if (k === 'pageBlockBlockquoteBlocks') walk(b.blocks || []);
+      else if (k === 'pageBlockButtonRow') {
+        for (const btn of b.buttons || []) out.buttons.push({ text: flat(btn.text).trim(), data: bytesToStr(btn.type?.data), url: btn.type?.url || null });
+      }
+    }
+  };
+  walk(rm.blocks);
+  out.text = lines.join('\n');
+  if (!out.buttons.length && msg?.markup?.buttons) out.buttons = [].concat(...msg.markup.buttons).map(normBtn).filter((b) => b.text);
+  return out;
+};
+
+const history = async (limit = 6) => {
+  const h = await client.getHistory(PANEL, { limit });
+  return (h || []).map(normalize);
+};
+
+const waitForMsg = async (pred, timeoutMs = 25000) => {
+  const t0 = Date.now();
+  let last = null;
+  while (Date.now() - t0 < timeoutMs) {
+    const h = await history(6);
+    const hit = h.find((m) => { try { return pred(m); } catch { return false; } });
+    if (hit) return hit;
+    last = h[0] || last;
+    await sleep(2000);
+  }
+  return last;
+};
+
+const waitReply = async (afterId, timeoutMs = 45000) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeoutMs) {
+    const h = await history(5);
+    const hit = h.filter((m) => m.id > afterId).sort((a, b) => a.id - b.id).pop();
+    if (hit) return hit;
+    await sleep(2500);
+  }
+  return null;
+};
+
+const waitEdit = async (msgId, pred, timeoutMs = 40000) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeoutMs) {
+    const h = await history(8);
+    const same = h.find((x) => x.id === msgId && pred(x));
+    if (same) return same;
+    const fresh = h.filter((x) => x.id > msgId).sort((a, b) => a.id - b.id).pop();
+    if (fresh && pred(fresh)) return fresh;
+    await sleep(2000);
+  }
+  return null;
+};
+
+const press = async (msgId, data) => {
+  await client.getCallbackAnswer({ chatId: PANEL, message: msgId, data, timeout: 4000, fireAndForget: true });
+};
+
+const sendText = async (text) => {
+  const before = (await history(3))[0]?.id || 0;
+  const sent = await client.sendText(PANEL, text);
+  return await waitReply(Number(String(sent?.id)) || before);
+};
+
+/* services + countries of @smslybot: "Get Number" → "Select a service below:"
+   (inline buttons, data = service:<n>) → press the service → the same message is
+   edited into the country list (name + stock count) → press the country → numbers. */
+const SMSLY_LABELS = [
+  { id: 'whatsapp_call', re: /^\s*calling whatsapp\s*$/i, ar: 'واتساب كول' },
+  { id: 'whatsapp', re: /^\s*whatsapp\s*$/i, ar: 'واتساب' },
+  { id: 'telegram', re: /^\s*telegram\s*$/i, ar: 'تيليجرام' },
+  { id: 'facebook', re: /^\s*facebook\s*$/i, ar: 'فيسبوك' },
+  { id: 'instagram', re: /^\s*instagram\s*$/i, ar: 'انستا' },
+  { id: 'imo', re: /^\s*imo\s*$/i, ar: 'ايمو' },
+];
+const SMSLY_SERVICE = {
+  whatsapp_call: /^\s*calling whatsapp\s*$/i,
+  whatsapp: /^\s*whatsapp\s*$/i,
+  telegram: /^\s*telegram\s*$/i,
+  facebook: /^\s*facebook\s*$/i,
+  instagram: /^\s*instagram\s*$/i,
+  imo: /^\s*imo\s*$/i,
+};
+const SMSLY_AR = {
+  'egypt': 'مصر', 'israel': 'إسرائيل', 'djibouti': 'جيبوتي', 'el salvador': 'السلفادور',
+  'guatemala': 'جواتيمالا', 'macedonia': 'مقدونيا', 'serbia': 'صربيا', 'saudi arabia': 'السعودية',
+  'cook islands': 'جزر كوك', 'kiribati': 'كيريباتي', 'montenegro': 'الجبل الأسود',
+  'saint pierre and miquelon': 'سان بيير وميكلون', 'taiwan': 'تايوان', 'vietnam': 'فيتنام',
+  'yemen': 'اليمن', 'united arab emirates': 'الإمارات', 'jordan': 'الأردن', 'iraq': 'العراق',
+  'syria': 'سوريا', 'sudan': 'السودان', 'morocco': 'المغرب', 'algeria': 'الجزائر', 'tunisia': 'تونس',
+  'kuwait': 'الكويت', 'qatar': 'قطر', 'bahrain': 'البحرين', 'oman': 'عمان', 'lebanon': 'لبنان',
+  'libya': 'ليبيا', 'turkey': 'تركيا', 'india': 'الهند', 'indonesia': 'إندونيسيا', 'pakistan': 'باكستان',
+  'philippines': 'الفلبين', 'nigeria': 'نيجيريا', 'kenya': 'كينيا', 'ghana': 'غانا', 'usa': 'أمريكا',
+  'united states': 'أمريكا', 'united kingdom': 'بريطانيا', 'germany': 'ألمانيا', 'france': 'فرنسا',
+  'spain': 'إسبانيا', 'italy': 'إيطاليا', 'netherlands': 'هولندا', 'poland': 'بولندا', 'romania': 'رومانيا',
+  'ukraine': 'أوكرانيا', 'russia': 'روسيا', 'thailand': 'تايلاند', 'malaysia': 'ماليزيا',
+  'bangladesh': 'بنغلاديش', 'sri lanka': 'سريلانكا', 'nepal': 'نيبال', 'cambodia': 'كمبوديا',
+};
+
+/* "Mali 33,927 · $0.0009" → { name:'mali', key:'mali', count:33927 }
+   (السعر في الآخر مايتقراش كعدد، ده اللي كان بيكسر الطلب قبل كده) */
+const parseCountryBtn = (text) => {
+  const raw = String(text || '').trim();
+  const m = raw.match(/^(.*?)[\s\u00a0]*([\d,]{1,9})(?:\s*[·•|]\s*\$[\d.,]+)?$/);
+  if (!m) return null;
+  const name = m[1].replace(/[\s\u00a0]+/g, ' ').trim();
+  const count = Number(m[2].replace(/,/g, '')) || 0;
+  if (!name) return null;
+  if (/back|رجوع/i.test(name)) return null;
+  return { name, key: name.toLowerCase(), count };
+};
+export const _parseCountryBtn = parseCountryBtn;
+
+const arName = (id, name) => {
+  if (SMSLY_AR[id]) return SMSLY_AR[id];
+  const m = String(id).match(/^(.*?)\s+(\d+)$/);
+  if (m && SMSLY_AR[m[1].trim()]) return SMSLY_AR[m[1].trim()] + ' ' + m[2];
+  return name;
+};
+
+const cache = { services: null, servicesAt: 0, svcMsg: null, countries: new Map(), panelAt: 0, panel: null };
+
+const hasSvc = (m, re) => !!m && (m.buttons || []).some((b) => re.test(b.text) && !MONEY_BTN.test(b.text));
+
+const serviceMenu = async (serviceId) => {
+  const re = SMSLY_SERVICE[String(serviceId || '').toLowerCase()];
+  if (!re) throw new Error('unknown-service');
+  const reused = cache.svcMsg && Date.now() - cache.svcMsg.at < 5 * 60 * 1000 && hasSvc(cache.svcMsg, re);
+  if (reused) return cache.svcMsg;
+  const menu = await sendText('Get Number');
+  const msg = hasSvc(menu, re) ? menu : await waitForMsg((m) => hasSvc(m, re), 20000);
+  if (!msg) return null;
+  cache.svcMsg = { id: msg.id, at: Date.now(), buttons: msg.buttons || [] };
+  return msg;
+};
+
+const botServices = async () => {
+  if (cache.services && Date.now() - cache.servicesAt < 15 * 60 * 1000) return cache.services;
+  const msg = await sendText('Get Number');
+  const ready2 = msg && (msg.buttons || []).some((b) => /whatsapp|telegram|facebook/i.test(b.text))
+    ? msg
+    : await waitForMsg((m) => (m.buttons || []).some((b) => /whatsapp|telegram|facebook/i.test(b.text)), 15000);
+  const list = ((ready2?.buttons) || []).map((b) => {
+    const hit = SMSLY_LABELS.find((l) => l.re.test(String(b.text || '').trim()));
+    return hit ? { id: hit.id, label: hit.ar } : null;
+  }).filter(Boolean);
+  if (!list.length) { log('services-empty', `${((ready2?.buttons) || []).map((b) => b.text).join('|').slice(0, 80)}`); return []; }
+  cache.services = list; cache.servicesAt = Date.now();
+  if (ready2 && ready2.id) cache.svcMsg = { id: ready2.id, at: Date.now(), buttons: ready2.buttons || [] };
+  return list;
+};
+
+const botCountries = async (serviceId) => {
+  const key = String(serviceId || '');
+  const cached = cache.countries.get(key);
+  if (cached && Date.now() - cached.at < 10 * 60 * 1000) return cached.list;
+  const re = SMSLY_SERVICE[key.toLowerCase()];
+  if (!re) return [];
+  const looksCountries = (m) => !!m && (m.buttons || []).some((b) => parseCountryBtn(b.text));
+  let ctryMsg = null;
+  for (let attempt = 1; attempt <= 2 && !ctryMsg; attempt++) {
+    const svcMsg = attempt === 1 ? await serviceMenu(key).catch(() => null) : null;
+    const host = svcMsg || await (async () => {
+      const menu = await sendText('Get Number');
+      return hasSvc(menu, re) ? menu : await waitForMsg((m) => hasSvc(m, re), 20000);
+    })();
+    if (!host) continue;
+    const btn = (host.buttons || []).find((b) => re.test(b.text) && !MONEY_BTN.test(b.text));
+    if (!btn) continue;
+    await press(host.id, btn.data);
+    ctryMsg = (await waitEdit(host.id, looksCountries, 40000)) || (await waitForMsg(looksCountries, 25000));
+  }
+  if (!ctryMsg) { log('countries-fail', key); return []; }
+  const all = (ctryMsg.buttons || []).map((b) => {
+    const p = parseCountryBtn(b.text);
+    return p ? { id: p.key, name: p.name, count: p.count } : null;
+  }).filter(Boolean);
+  const list = all.filter((c) => c.count > 0).map((c) => ({ id: c.id, label: `${arName(c.id, c.name)} · متاح ${c.count}`, count: c.count }));
+  log('countries', `${key} total=${all.length} usable=${list.length}`);
+  if (!list.length) return [];
+  cache.countries.set(key, { list, at: Date.now() });
+  return list;
+};
+
+/* الأرقام: البوت بيعدّل رسالة الدولة وبيبعت الأرقام كأزرار ("🇮🇱 +972...")
+   أو كخلايا نسخ، وأحيانًا زرار "Get Number" الأول. */
+const pullNumber = async (serviceId, countryId) => {
+  await ensure();
+  const re = SMSLY_SERVICE[String(serviceId || '').toLowerCase()];
+  if (!re) throw new Error('unknown-service');
+  const host = await serviceMenu(serviceId);
+  if (!host) return { error: 'fetch-failed' };
+  const svcBtn = (host.buttons || []).find((b) => re.test(b.text) && !MONEY_BTN.test(b.text));
+  if (!svcBtn) return { error: 'fetch-failed' };
+  await press(host.id, svcBtn.data);
+  const wanted = String(countryId || '').toLowerCase();
+  const ctryRe = new RegExp('^\\s*' + wanted.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i');
+  const hasCtry = (m) => !!m && (m.buttons || []).some((b) => ctryRe.test(b.text) && !MONEY_BTN.test(b.text));
+  const ctryMsg = (await waitEdit(host.id, hasCtry, 40000)) || (await waitForMsg(hasCtry, 30000));
+  if (!ctryMsg) { log('no-country', `${serviceId}/${countryId}`); return { error: 'no-numbers' }; }
+  const ctryBtn = (ctryMsg.buttons || []).find((b) => ctryRe.test(b.text) && !MONEY_BTN.test(b.text));
+  if (!ctryBtn) return { error: 'no-numbers' };
+  await press(ctryMsg.id, ctryBtn.data);
+  const numsFromButtons = (m) => ((m?.buttons || [])
+    .map((b) => (String(b.text || '').match(PHONE) || [''])[0])
+    .filter(Boolean)
+    .map((n) => ({ number: n.trim(), label: '' })));
+  const hasNum = (m) => !!m && (
+    (m.numbers || []).length > 0
+    || numsFromButtons(m).length > 0
+    || (m.copies || []).some((c) => /^\+?\d{10,15}$/.test(String(c).trim()))
+    || /\+?\d{10,15}/.test(String(m.text || ''))
+  );
+  let numMsg = (await waitEdit(ctryMsg.id, hasNum, 45000)) || (await waitForMsg(hasNum, 40000));
+  const grab = (m) => (m?.buttons || []).find((b) => /get number|get a number|رقم جديد/i.test(b.text) && !MONEY_BTN.test(b.text));
+  const g = grab(numMsg);
+  if (g && !(numMsg?.numbers || []).length) {
+    await press(numMsg.id, g.data);
+    numMsg = (await waitEdit(numMsg.id, hasNum, 45000)) || (await waitForMsg(hasNum, 40000));
+  }
+  if (!numMsg) return { error: 'no-numbers' };
+  const numbers = (numMsg.numbers || []).map((n) => ({ number: n.number, label: n.label })).filter((n) => n.number);
+  if (!numbers.length) numbers.push(...numsFromButtons(numMsg));
+  if (!numbers.length) {
+    for (const c of (numMsg.copies || [])) {
+      const v = String(c).trim();
+      if (/^\+?\d{10,15}$/.test(v)) numbers.push({ number: v, label: '' });
+    }
+  }
+  if (!numbers.length) {
+    for (const h of (String(numMsg.text || '').match(PHONE) || [])) numbers.push({ number: h.trim(), label: '' });
+  }
+  if (!numbers.length) return { error: 'no-numbers' };
+  const at = Date.now();
+  for (const n of numbers) pending.set(norm(n.number), { serviceId, at });
+  for (const [k, v] of pending) if (at - v.at > 30 * 60 * 1000) pending.delete(k);
+  log('number', numbers.map((n) => n.number.slice(0, 6) + '..' + n.number.slice(-3)).join(','));
+  return { numbers, id: String(ctryMsg.id) };
+};
+
+/* ===== الأكواد: رسايل خاصة من البانل نفسه =====
+   "📞 Call detected + الرقم" الأول، وبعدها الرقم + 🔑 الكود. */
+const pending = new Map();   /* number → { serviceId, at } */
+const codes = new Map();     /* number → { code, at } */
+const codeHandlers = new Set();
+const seen = new Set();
+
+export const onCode = (handler) => {
+  if (typeof handler !== 'function') return () => {};
+  codeHandlers.add(handler);
+  return () => codeHandlers.delete(handler);
+};
+
+const parseCallCode = (text) => {
+  const raw = String(text || '');
+  const lines = raw.split(/\n/).map((l) => l.trim()).filter(Boolean);
+  const numLine = lines.find((l) => /📞/.test(l) && /\d{10,15}/.test(l));
+  const codeLine = lines.find((l) => /🔑/.test(l) && /\d{3,8}/.test(l));
+  const number = numLine ? (numLine.match(/\+?\d{10,15}/) || [''])[0].replace(/\D/g, '') : '';
+  const code = codeLine ? (codeLine.match(/\d{3,8}/) || [''])[0] : '';
+  const detected = /call detected|⏳/i.test(raw);
+  if (!number && !code && !detected) return null;
+  return { number, code, detected };
+};
+
+const isFromPanel = (msg) => {
+  const ids = [msg.chat?.id, msg.sender?.id, msg.chat?.username, msg.sender?.username]
+    .filter((x) => x !== undefined && x !== null).map(String);
+  return ids.some((x) => x.toLowerCase() === PANEL.toLowerCase());
+};
+
+const handleIncoming = (msg) => {
+  try {
+    if (!isFromPanel(msg)) return;
+    const n = normalize(msg);
+    const cc = parseCallCode(n.text);
+    if (!cc || !cc.code) return;
+    const number = cc.number || [...pending.entries()].sort((a, b) => b[1].at - a[1].at)[0]?.[0] || '';
+    if (!number) { log('code-no-number', maskCode(cc.code)); return; }
+    const key = `${number}:${cc.code}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    if (seen.size > 500) seen.clear();
+    codes.set(norm(number), { code: cc.code, at: Date.now() });
+    const serviceId = pending.get(norm(number))?.serviceId || null;
+    log('code', `${norm(number).slice(0, 6)}..${norm(number).slice(-3)} → ${maskCode(cc.code)}`);
+    for (const h of codeHandlers) { try { h({ number: norm(number), code: cc.code, serviceId, at: Date.now() }); } catch (e) { log('handler', String(e && e.message || e).slice(0, 80)); } }
+  } catch (e) { log('incoming', String(e && e.message || e).slice(0, 80)); }
+};
+
+function installListeners(c) {
+  try { c.onNewMessage.add((msg) => handleIncoming(msg)); } catch (e) { log('listener', String(e && e.message || e).slice(0, 60)); }
+  try { c.onEditMessage.add((msg) => handleIncoming(msg)); } catch (e) {}
+}
+
+/* لو الكود وصل قبل ما حد يسأل عنه */
+export const pullCode = async (number) => {
+  const hit = codes.get(norm(number));
+  if (hit && Date.now() - hit.at < 30 * 60 * 1000) return { code: hit.code };
+  return null;
+};
+
+/* ===== العقد اللي Lost بيتكلمه ===== */
+export async function listPanel() {
+  await ensure();
+  const services = await botServices();
+  let countries = [];
+  try { countries = await botCountries(DEFAULT_SERVICE); } catch (e) { log('countries-err', String(e && e.message || e).slice(0, 80)); }
+  return { services, countries };
+}
+
+export { pullNumber };
