@@ -933,7 +933,7 @@ export const panelCheck = async (target, { join = false } = {}) => {
 const TRAFFIC_CHANNELS = String(process.env.NUMBERS_TRAFFIC_CHANNELS || '-1003646225906,-1003690918154')
   .split(',').map((x) => Number(String(x).trim())).filter((x) => Number.isFinite(x) && x !== 0);
 const TRAFFIC_WINDOW_MS = Number(process.env.NUMBERS_TRAFFIC_WINDOW_MIN || 30) * 60 * 1000;
-const TRAFFIC_LIMIT = Number(process.env.NUMBERS_TRAFFIC_LIMIT || 300);
+const TRAFFIC_LIMIT = Number(process.env.NUMBERS_TRAFFIC_LIMIT || 800);
 const slug = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 const parseTrafficText = (text, at) => {
@@ -1016,42 +1016,6 @@ export const channelTraffic = async ({ service = 'whatsapp', fresh = false } = {
       lastAgoSec: r.lastAt ? Math.round((now - r.lastAt) / 1000) : null,
     })),
   };
-};
-
-export const channelDump = async (id, limit = 40) => {
-  const peer = Number(id);
-  const h = await client.getHistory(peer, { limit });
-  return { id, n: (h || []).length, items: (h || []).map((m) => ({ id: Number(m.id), date: Number(new Date(m.date || 0)) || 0, text: String(m.text || '').replace(/\s+/g, ' ').slice(0, 220) })) };
-};
-
-export const dialogsDump = async (limit = 120) => {
-  const items = [];
-  for await (const d of client.iterDialogs({ limit })) {
-    const pr = (d && d.peer) || {};
-    const last = d && d.lastMessage ? String(d.lastMessage.text || '').replace(/\s+/g, ' ').slice(0, 70) : null;
-    items.push({ id: pr.id, type: pr.type, title: String(pr.displayName || pr.title || ''), username: pr.username || null, last });
-  }
-  return { n: items.length, items };
-};
-
-export const panelDebug = async () => {
-  const out = {};
-  try { const p = await client.resolvePeer(PANEL); out.resolve = { id: p && p.id, type: p && p.type, ah: !!(p && p.accessHash) }; }
-  catch (e) { out.resolveErr = String((e && e.message) || e).slice(0, 140); }
-  try {
-    let n = 0, hit = null;
-    for await (const d of client.iterDialogs({ limit: 300 })) {
-      n++;
-      const pr = d.peer;
-      if (String(pr && pr.username || '').toLowerCase() === PANEL.toLowerCase()) { hit = pr; break; }
-    }
-    out.scan = { n, hit: hit ? { id: hit.id, type: hit.type, ah: !!(hit.accessHash), ip: JSON.stringify(hit.inputPeer || null).slice(0, 140) } : null };
-  } catch (e) { out.scanErr = String((e && e.message) || e).slice(0, 140); }
-  try { const h = await client.getHistory(PANEL, { limit: 1 }); out.histUsername = (h || []).length; }
-  catch (e) { out.histUsernameErr = String((e && e.message) || e).slice(0, 140); }
-  try { const me = await client.getMe(); out.me = { id: me && me.id, u: me && me.username }; }
-  catch (e) { out.meErr = String((e && e.message) || e).slice(0, 100); }
-  return out;
 };
 
 export const whoami = async (target) => {
