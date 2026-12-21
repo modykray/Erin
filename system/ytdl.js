@@ -238,6 +238,25 @@ export const fetchMedia = async (url, kind) => {
   }
   /* بعض فيديوهات يوتيوب بترفض صيغة mp4 المحددة («Requested format is not available»)
      وكانت بترجع فشل تام؛ بنجرب مرة أخيرة بـ«أي صيغة متاحة» */
+  /* نفس المشكلة للصوت: بعض فيديوهات يوتيوب مش فيها m4a، والطلب بـbestaudio
+     بيرجع «Requested format is not available». بنجرب أي صوت متاح، وبعده أي
+     صيغة متاحة خالص (صوت جوّه mp4 مقبول) قبل ما نفشل. */
+  if (lastErr && kind === 'audio' && /format is not available|Requested format|no such format/i.test(String(lastErr.message || ''))) {
+    for (const alt of ['bestaudio/best', 'bestaudio*', 'best']) {
+      const left2 = deadline - Date.now();
+      if (left2 < 5000) break;
+      try {
+        const argsAlt = args.map((a) => (a === fmt ? alt : a));
+        stdout = await run(bin, [...ck, ...argsAlt], { timeout: Math.min(60000, left2) });
+        lastErr = null;
+        console.log('[ERIN-YT] audio format fallback ok:', alt);
+        break;
+      } catch (e) {
+        lastErr = e;
+        console.error('[ERIN-ERR] yt-dlp audio-alt', alt, String(e.message || '').replace(/\s+/g, ' ').slice(0, 160));
+      }
+    }
+  }
   if (lastErr && kind === 'video' && /format is not available|Requested format/i.test(String(lastErr.message || ''))) {
     try {
       const argsBest = args.map((a) => (a === fmt ? 'best' : a));

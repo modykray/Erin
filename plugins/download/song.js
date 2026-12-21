@@ -495,8 +495,17 @@ const song = async (m, { conn, command, text }) => {
       mentions: [m.sender],
       newsletter: { name: 'إيرن ييغر', jid: globalThis.CH_JID },
     };
-    if (media) await conn.sendButtonNormal(m.chat, { ...payload, media, mediaType: 'image' }, m);
-    else await conn.sendButtonNormal(m.chat, payload, m);
+    /* الكارت ممكن يفشل لأسباب من السوكيت (حصل: group metadata response ناقص)،
+       ووقتها الطلب كله كان بيقع والمستخدم مبياخدش حاجة. بنقع على رسالة نصية
+       فيها نفس الاختيارات بالأوامر، فالأغنية تفضل متاحة. */
+    try {
+      if (media) await conn.sendButtonNormal(m.chat, { ...payload, media, mediaType: 'image' }, m);
+      else await conn.sendButtonNormal(m.chat, payload, m);
+    } catch (e) {
+      ERR('card-send', e);
+      const plain = [`*🎵 ${title}*`, sub ? `> ${sub}` : '', '', 'اختار:', `🎧 الصوت: ${audioId}`, `🎬 الفيديو: ${videoId}`, `📝 الكلمات: ${lyricsId}`].filter((x) => x !== '').join('\n');
+      await conn.sendMessage(m.chat, { text: plain }, { quoted: m });
+    }
     try { m.react('✅'); } catch {}
   } catch (e) {
     ERR('main', e);
