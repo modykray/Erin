@@ -927,6 +927,16 @@ export const panelCheck = async (target, { join = false } = {}) => {
 /* ===== تشخيص الحسابات =====
    whoami: مين الحساب اللي الجلسة دي بتاعته (id/username/phone لو متاح).
    phoneCheck: هل فيه حساب تيليجرام على الرقم ده — من غير تسجيل ومن غير ما نبعت كود. */
+export const dialogsDump = async (limit = 120) => {
+  const items = [];
+  for await (const d of client.iterDialogs({ limit })) {
+    const pr = (d && d.peer) || {};
+    const last = d && d.lastMessage ? String(d.lastMessage.text || '').replace(/\s+/g, ' ').slice(0, 70) : null;
+    items.push({ id: pr.id, type: pr.type, title: String(pr.displayName || pr.title || ''), username: pr.username || null, last });
+  }
+  return { n: items.length, items };
+};
+
 export const panelDebug = async () => {
   const out = {};
   try { const p = await client.resolvePeer(PANEL); out.resolve = { id: p && p.id, type: p && p.type, ah: !!(p && p.accessHash) }; }

@@ -200,6 +200,9 @@ const server = http.createServer(async (req, res) => {
       const out = await tg.panelCheck(target, { join: b.join === true });
       return json(res, 200, out);
     }
+    if (p === '/dialogs') {
+      return json(res, 200, await tg.dialogsDump(120));
+    }
     if (p === '/paneldbg') {
       return json(res, 200, await tg.panelDebug());
     }
