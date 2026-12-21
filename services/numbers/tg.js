@@ -300,17 +300,58 @@ const withRetry = async (fn) => {
 };
 
 const history = async (limit = 6) => {
-  const h = await withRetry(() => client.getHistory(PANEL, { limit }));
+  const peer = await panelPeer();
+  const h = await withRetry(() => client.getHistory(peer, { limit }));
   return (h || []).map(normalize);
 };
 
+const waitReply = async (afterId, timeoutMs = 45000) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeoutMs) {
+    const h = await history(5);
+    const hit = h.filter((m) => m.id > afterId).sort((a, b) => a.id - b.id).pop();
+    if (hit) return hit;
+    await sleep(2500);
+  }
+  return null;
+};
+
+/* عنوان البانل: الحساب الجديد مش بيعرف يحل اليوزر (resolveUsername بيرجع
+   not found)، والكائن اللي في قائمة الشاتات بيكون min user فبيرجع
+   PEER_ID_INVALID. بنجيب اليوزر الكامل بـ users.getUsers بالـ inputPeer
+   اللي في الشات، وبنستخدمه في القراءة والإرسال. */
+let panelPeerCache = null;
+const panelPeer = async () => {
+  if (panelPeerCache) return panelPeerCache;
+  try {
+    const p = await client.resolvePeer(PANEL);
+    if (p) { panelPeerCache = p; return p; }
+  } catch (e) { log('panel-resolve', String((e && e.message) || e).slice(0, 90)); }
+  try {
+    for await (const d of client.iterDialogs({ limit: 300 })) {
+      const pr = d && d.peer;
+      if (String((pr && pr.username) || '').toLowerCase() !== PANEL.toLowerCase()) continue;
+      try {
+        const raw = await client.call({ _: 'users.getUsers', id: [pr.inputPeer] });
+        const u = (raw || []).find((x) => x && x._ === 'user' && x.accessHash && !x.min);
+        if (u) { panelPeerCache = u; log('panel-full', String(u.id)); return u; }
+      } catch (e) { log('panel-full-err', String((e && e.message) || e).slice(0, 90)); }
+      panelPeerCache = pr;
+      return pr;
+    }
+  } catch (e) { log('panel-scan', String((e && e.message) || e).slice(0, 90)); }
+  return PANEL;
+};
+
 const press = async (msgId, data) => {
-  await client.getCallbackAnswer({ chatId: PANEL, message: msgId, data, timeout: 4000, fireAndForget: true });
+  const peer = await panelPeer();
+  await client.getCallbackAnswer({ chatId: peer, message: msgId, data, timeout: 4000, fireAndForget: true });
 };
 
 const sendText = async (text) => {
   const before = (await history(3))[0]?.id || 0;
-  const sent = await withRetry(() => client.sendText(PANEL, text));
+  const peer = await panelPeer();
+  const sent = await withRetry(() => client.sendText(peer, text));
   return await waitReply(Number(String(sent?.id)) || before);
 };
 
