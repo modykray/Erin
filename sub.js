@@ -199,13 +199,9 @@ async function sub(client) {
           console.log('[ERIN-WATCH] reconnect-no-fn', JSON.stringify({ uid: String(uid).slice(0, 8), has: b ? Object.keys(b).slice(0, 12) : null, start: typeof b?.start, restart: typeof b?.restart }));
           throw new Error('no-reconnect-fn');
         }
-        /* إعادة تهيئة كاملة: stop ثم start. الاتصال القديم بيفضل "شبه مفتوح" بعد ٥٠٠
-           (الـping بيرد والمكتبة بتقول متصل) وهو مش بيستقبل، فإعادة التشغيل الكاملة
-           هي اللي بتنضّف الحالة فعلاً. */
-        try {
-          if (typeof b.stop === 'function') await b.stop();
-        } catch (e) { console.log('[ERIN-WATCH] stop-threw', String(e?.message || e).slice(0, 80)); }
-        await new Promise((r) => setTimeout(r, 1200));
+        /* إعادة التوصيل بس — من غير stop قبلها. stop ثم start بيفتح اتصالين
+           بنفس الجلسة في نفس اللحظة، وواتساب بيرد بـ401 conflict ويلغي الجهاز
+           (حصل فعلًا 21/12 وضاع رقم كامل). فبنسيب المكتبة تدير الدورة بنفسها. */
         await fn.call(b, true);
       },
       reasonOf: (uid) => {
