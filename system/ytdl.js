@@ -172,14 +172,17 @@ export const searchYTM = async (q, n = 10) => {
 /* وصف الفيديو نفسه (كلمات الأغنية كتير بتتكتب في الوصف، خصوصًا المهرجانات) */
 export const ytDescription = async (url) => {
   const bin = await ensureBin();
-  /* الكوكيز لازمة: يوتيوب بيرفض الاستخراج من غيرها من IP السيرفر */
-  const out = await run(bin, [...cookieArgs(), '--no-warnings', '--skip-download', '--print', '%(description)s', url], { timeout: 30000 });
+  /* الكوكيز لازمة: يوتيوب بيرفض الاستخراج من غيرها من IP السيرفر.
+     و«--ignore-no-formats-error» مهم: إحنا عايزين الوصف بس، وبعض الفيديوهات
+     مش فيها فورمات متاح للـIP بتاعنا فكانت بترجع «Requested format is not
+     available» وتضيّع الكلمات. */
+  const out = await run(bin, [...cookieArgs(), '--no-warnings', '--skip-download', '--ignore-no-formats-error', '--print', '%(description)s', url], { timeout: 30000 });
   return String(out || '');
 };
 
 export const ytMeta = async (url) => {
   const bin = await ensureBin();
-  const out = await run(bin, ['--no-warnings', '--skip-download', '--print',
+  const out = await run(bin, ['--no-warnings', '--skip-download', '--ignore-no-formats-error', '--print',
     '%(title)s\t%(channel)s\t%(duration)s\t%(view_count)s', url], { timeout: 30000 });
   const p = out.trim().split('\n').pop().split('\t');
   return { title: p[0] || '', author: p[1] || '', seconds: Number(p[2]) || 0, views: Number(p[3]) || 0 };
