@@ -80,9 +80,18 @@ async function saveSession(str) {
 
 async function makeClient() {
   if (!API_ID || !API_HASH) throw new Error('missing TG_API_ID / TG_API_HASH');
+  /* catch-up بعد الغياب: مبنطلبش catch-up كامل (catchUp:false) عشان ما نسحبش
+     تاريخ كامل عند كل قيام، وحد القنوات صغّرناه: القناة اللي وراها أكتر من
+     الحد بترجع «differenceTooLong» فبتتخطى للحالة الحالية بدل ما تتنزّل كلها.
+     ده بيخلّي طابور التحديثات يتصرّف أسرع من غير أي لمس لحساب مودي نفسه —
+     مفيش شات بيتقفل ولا جروب بيتساب. رسايل البانل جاية من بوت (شات عادي)،
+     فمش متأثرة بحد القنوات. */
   return new TelegramClient({
     apiId: API_ID, apiHash: API_HASH, storage: new MemoryStorage(),
-    updates: { channelPtsLimit: Math.max(100, Number(process.env.TG_CHANNEL_PTS_LIMIT || 1000)) },
+    updates: {
+      catchUp: false,
+      channelPtsLimit: Math.max(1, Number(process.env.TG_CHANNEL_PTS_LIMIT || 20)),
+    },
   });
 }
 
