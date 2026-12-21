@@ -196,7 +196,8 @@ const server = http.createServer(async (req, res) => {
     if (p === '/panel-check' && req.method === 'POST') {
       const target = loginTarget(url);
       if (!target) return json(res, 400, { ok: false, error: 'target-required' });
-      const out = await tg.panelCheck(target);
+      const b = await readBody(req);
+      const out = await tg.panelCheck(target, { join: b.join === true });
       return json(res, 200, out);
     }
     if (p === '/services') {

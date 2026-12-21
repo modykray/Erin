@@ -806,27 +806,53 @@ export const cleanupAccount = async (target, { dry = true, confirm = '' } = {}) 
 /* ===== فحص بوت البانل على حساب معيّن =====
    بيفتح جلسة الحساب، يبعت «Get Number» لبوت البانل، ويقرا الرد.
    الغرض: نتأكد إن الحساب ده يقدر يشوف البانل ويكلّمه قبل ما نعتمد عليه. */
-export const panelCheck = async (target) => {
+const readPanel = async (c, peer, rounds = 6) => {
+  let msgs = [];
+  for (let i = 0; i < rounds; i++) {
+    await sleep(2500);
+    const h = await c.getHistory(peer, { limit: 6 });
+    msgs = (h || []).map((m) => ({
+      id: Number(String(m.id != null ? m.id : 0)),
+      text: String((m.text || '')).slice(0, 160),
+      buttons: ((m.markup && m.markup.buttons) || []).flat().map((b) => ({ text: String(b.text || ''), url: b.url || null, hasData: !!(b.data || b.callbackData || (b.type && b.type.data)) })).filter((b) => b.text).slice(0, 12),
+    }));
+    if (msgs.some((m) => m.buttons.length)) break;
+  }
+  return msgs;
+};
+
+/* join=true: لو البانل طالب الانضمام لقنواته، ننضم للقنوات (مش أي حاجة مدفوعة)
+   وبعدها ندوس Verify ونعيد Get Number. */
+export const panelCheck = async (target, { join = false } = {}) => {
   const { client: c } = await openTargetClient(target);
   try {
     let peer = null;
     try { peer = await c.resolvePeer(PANEL); } catch (e) { peer = await c.getChat(PANEL); }
     if (!peer) throw new Error('no-panel-peer');
     const sent = await c.sendText(peer, 'Get Number');
-    let msgs = [];
-    for (let i = 0; i < 6; i++) {
-      await sleep(2500);
-      const h = await c.getHistory(peer, { limit: 6 });
-      msgs = (h || []).map((m) => ({
-        id: Number(String(m.id != null ? m.id : 0)),
-        text: String((m.text || '')).slice(0, 140),
-        buttons: ((m.markup && m.markup.buttons) || []).flat().map((b) => String(b.text || '')).filter(Boolean).slice(0, 12),
-      }));
-      if (msgs.some((m) => m.buttons.length)) break;
+    let msgs = await readPanel(c, peer);
+    const joined = [];
+    const gate = msgs.find((m) => m.buttons.some((b) => /verify|تحقق/i.test(b.text)));
+    if (gate && join) {
+      for (const b of gate.buttons) {
+        if (!/tg tech|support|number/i.test(b.text)) continue;  /* مش بنلمس أي حاجة مدفوعة */
+        const uname = String(b.url || '').replace(/^https?:\/\/t\.me\//i, '').replace(/^@/, '').split('/')[0].replace(/\?.*$/, '');
+        if (!uname) continue;
+        try { await c.joinChat(uname); joined.push(uname); } catch (e) { joined.push(uname + ':' + String((e && e.message) || e).slice(0, 40)); }
+        await sleep(1200);
+      }
+      const vb = gate.buttons.find((b) => /verify|تحقق/i.test(b.text));
+      if (vb && vb.hasData) {
+        try { await c.getCallbackAnswer({ chatId: peer, message: gate.id, data: vb.text, timeout: 5000, fireAndForget: true }); } catch {}
+      }
+      await sleep(1500);
+      await c.sendText(peer, 'Get Number');
+      msgs = await readPanel(c, peer, 8);
     }
     const answered = msgs.some((m) => m.buttons.length || /service|choose|اختار|select/i.test(m.text));
-    log('panel-check', `${target} peer=${peer.id} answered=${answered}`);
-    return { ok: true, target, panel: PANEL, peer: String(peer.id != null ? peer.id : ''), sentId: String(sent && sent.id != null ? sent.id : ''), answered, msgs };
+    const blocked = msgs.some((m) => /join our channels/i.test(m.text));
+    log('panel-check', `${target} answered=${answered} blocked=${blocked} joined=${joined.length}`);
+    return { ok: true, target, panel: PANEL, peer: String(peer.id != null ? peer.id : ''), sentId: String(sent && sent.id != null ? sent.id : ''), answered, blocked, joined, msgs };
   } finally { try { await c.destroy(); } catch {} }
 };
 
