@@ -21,9 +21,9 @@ const json = (res, code, obj) => {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(body);
 };
-const readBody = (req) => new Promise((resolve) => {
+const readBody = (req, limit = 1e6) => new Promise((resolve) => {
   let b = '';
-  req.on('data', (c) => { b += c; if (b.length > 1e6) req.destroy(); });
+  req.on('data', (c) => { b += c; if (b.length > limit) req.destroy(); });
   req.on('end', () => { try { resolve(JSON.parse(b || '{}')); } catch (e) { resolve({}); } });
 });
 const same = (a, b) => {
@@ -138,6 +138,32 @@ const server = http.createServer(async (req, res) => {
       /* الإجمالي بتاع الاتنين للبوت بس (تشخيص)، والموقع بيشوف نفسه دايمًا */
       const scope = caller === 'bot' && asked === 'all' ? 'all' : caller;
       return json(res, 200, tg.workingCountries(scope));
+    }
+    if (p === '/separate' && req.method === 'POST') {
+      /* .عزل: الملف بيوصل base64 (سقف ٣٠ ميجا بايت ≈ ٢٢ ميجا ملف) والناتج ملفين
+         غنا/موسيقى base64. الشغل كله على جلسة الخدمة — البوت مش بيفتح عميل. */
+      const b = await readBody(req, 30 * 1024 * 1024);
+      const data = String(b.data || '');
+      if (!data) return json(res, 400, { ok: false, error: 'file-required' });
+      let buffer = null;
+      try { buffer = Buffer.from(data, 'base64'); } catch (e) { buffer = null; }
+      if (!buffer || !buffer.length) return json(res, 400, { ok: false, error: 'bad-file' });
+      const out = await tg.separate({
+        bot: String(b.bot || 's7_E7_Eqxen_bot').slice(0, 60),
+        buffer,
+        filename: String(b.filename || 'audio.wav').slice(0, 120),
+        mime: String(b.mime || 'audio/wav').slice(0, 80),
+        timeoutMs: Math.min(300000, Math.max(30000, Number(b.timeoutMs || 240000))),
+      });
+      log('separate', `caller=${caller} ok=${out.ok} reason=${out.reason} files=${(out.files || []).length} ${Math.round((out.tookMs || 0) / 1000)}s`);
+      return json(res, 200, {
+        ok: out.ok,
+        reason: out.reason,
+        caller,
+        tookMs: out.tookMs,
+        texts: out.texts || [],
+        files: (out.files || []).map((f) => ({ name: f.name || '', type: f.type || '', mime: f.mime || '', size: f.size || 0, bytes: f.bytes || 0, data: f.buffer ? f.buffer.toString('base64') : null, error: f.error || null })),
+      });
     }
     if (p === '/services') {
       const data = await tg.listPanel();

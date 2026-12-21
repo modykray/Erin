@@ -9,7 +9,8 @@
    .فصل نفس الأمر.
    ============================================================ */
 
-import { tgSeparate } from '../../lib/numbers/telegram.js';
+/* العزل بقى بيمشي على خدمة الأرقام — مفيش عميل تيليجرام جوه البوت خالص */
+import { tgSeparate } from '../../lib/numbers/sep_client.js';
 import { pickParts, checkLimits } from '../../lib/voice/parts.js';
 
 const LOG = (t, m) => console.log('[ERIN-AZL]', t, String(m || '').slice(0, 200));
@@ -85,7 +86,12 @@ const azl = async (m, ctx) => {
     r = await sep({ buffer, filename: nameFor(mime, 'input'), mime, timeoutMs: 240000 });
   } catch (e) {
     ERR('separate', e);
-    const msg = /not ready|tg not ready/i.test(String(e?.message || '')) ? '⚠️ خدمة العزل مش متاحة دلوقتي (الاتصال بتلجرام مش جاهز). جرّب بعد شوية.' : '❌ حصلت مشكلة عند البوت. جرّب تاني.';
+    const code = String((e && (e.code || e.message)) || '');
+    const msg = /numbers-service/.test(code)
+      ? '⚠️ خدمة العزل مش متاحة دلوقتي (خدمة الأرقام مش بترد). جرّب بعد شوية.'
+      : /not ready|tg not ready/i.test(code)
+        ? '⚠️ خدمة العزل مش متاحة دلوقتي (الاتصال بتلجرام مش جاهز). جرّب بعد شوية.'
+        : '❌ حصلت مشكلة عند البوت. جرّب تاني.';
     return m.reply(msg);
   }
 

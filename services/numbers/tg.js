@@ -4,8 +4,9 @@
    touches the bot. */
 import fs from 'node:fs';
 import path from 'node:path';
-import { TelegramClient } from '@mtcute/node';
+import { TelegramClient, InputMedia } from '@mtcute/node';
 import * as owners from './owners.js';
+import { matchSepFiles, decideSepFiles, sepInflight } from '../../lib/numbers/sep_match.js';
 import { MemoryStorage } from '@mtcute/core';
 
 /* الكريدنشالز ممكن تيجي منفصلة (TG_API_ID + TG_API_HASH) أو كقيمة واحدة
@@ -582,5 +583,61 @@ export async function listPanel() {
   try { countries = await botCountries(DEFAULT_SERVICE); } catch (e) { log('countries-err', String(e && e.message || e).slice(0, 80)); }
   return { services, countries };
 }
+
+/* ===== العزل (فصل الغنا عن الموسيقى) عبر البوت @s7_E7_Eqxen_bot =====
+   نفس منطق البوت القديم بالظبط (نفس التوكن والمطابقة)، بس من جلسة الخدمة —
+   عشان البوت مايفتحش عميل تيليجرام خاص بيه لما حد يستخدم .عزل. */
+export const separate = async ({ bot = 's7_E7_Eqxen_bot', buffer, filename = 'audio.wav', mime = 'audio/wav', timeoutMs = 240000 } = {}) => {
+  await ensure();
+  const name = String(bot || '').trim().replace(/^https?:\/\/t\.me\//i, '').replace(/^@/, '').replace(/\/.*$/, '');
+  if (!name) throw new Error('no-bot');
+  if (!buffer || !buffer.length) throw new Error('no-file');
+  let peer = null;
+  try { peer = await client.resolvePeer(name); } catch (e) { peer = await client.getChat(name); }
+  if (!peer) throw new Error('no-peer');
+  const t0 = Date.now();
+  const token = 'q' + t0.toString(36) + Math.random().toString(36).slice(2, 6);
+  sepInflight.set(token, { t0, bot: name });
+  const ext = String(filename || 'audio.mp3').split('.').pop() || 'mp3';
+  const inName = `erin-${token}.${ext}`;
+  await client.sendMedia(peer, InputMedia.document(Buffer.from(buffer), { fileName: inName, fileMimeType: mime, caption: '' }));
+  log('separate-sent', `${name} ${inName} ${Math.round((buffer.length || 0) / 1024)}KB`);
+  const texts = [];
+  let found = [];
+  const seenIds = new Set();
+  let ambiguous = false;
+  while (Date.now() - t0 < timeoutMs) {
+    await sleep(3000);
+    let h = [];
+    try { h = await client.getHistory(peer, { limit: 12 }); } catch { continue; }
+    const items = [];
+    for (const raw of h || []) {
+      const id = Number(String(raw && raw.id != null ? raw.id : 0));
+      const txt = String((raw && raw.text) || '').trim();
+      if (txt && !seenIds.has(id)) texts.push({ id, text: txt.slice(0, 400) });
+      if (!seenIds.has(id)) seenIds.add(id);
+      items.push({ id, date: Number(new Date((raw && raw.date) || 0)) || 0, isOutgoing: !!(raw && raw.isOutgoing), media: (raw && raw.media) || null, raw });
+    }
+    const { matched, fresh } = matchSepFiles({ items, t0, token });
+    const hasNewer = [...sepInflight.values()].some((r) => Number(r && r.t0 || 0) > t0);
+    const verdict = decideSepFiles({ matched, fresh, hasNewer, waitedMs: Date.now() - t0 });
+    if (verdict.take.length) { found = verdict.take; if (found.length >= 2) break; }
+    if (verdict.ambiguous) { ambiguous = true; break; }
+    if (found.length >= 1 && Date.now() - t0 > 90000) break;
+  }
+  sepInflight.delete(token);
+  const files = [];
+  for (const f of found.slice(0, 3)) {
+    const rec = { id: f.id, type: f.type, name: f.name, size: f.size, mime: f.mime, bytes: 0, buffer: null };
+    try {
+      const b = Buffer.from(await client.downloadAsBuffer(f.raw.media));
+      rec.bytes = b.length;
+      rec.buffer = b;
+    } catch (e) { rec.error = String((e && e.message) || e).slice(0, 80); }
+    files.push(rec);
+  }
+  log('separate', `${name} tok=${token} files=${files.map((f) => (f.name || f.type) + ':' + Math.round((f.bytes || 0) / 1024) + 'KB').join(',') || '-'} ${Math.round((Date.now() - t0) / 1000)}s`);
+  return { ok: files.length > 0, reason: ambiguous ? 'ambiguous' : (files.length ? 'ok' : 'no-match'), bot: name, token, tookMs: Date.now() - t0, texts, files };
+};
 
 export { pullNumber };
