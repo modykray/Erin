@@ -23,6 +23,7 @@ const srv = http.createServer((req, res) => {
   if (down) { res.destroy(); return; }
   if (req.headers['x-lost-token'] !== BOT_TOKEN) return send({ ok: false, error: 'unauthorized' }, 401);
   if (u.pathname === '/health') return send({ ok: true, configured: true, connected: true, hasSession: true });
+  if (u.pathname === '/callers') return send({ ok: true, you: 'bot', owners: {} });
   if (u.pathname === '/services') return send({ ok: true, services: [{ id: 'whatsapp', label: 'واتساب' }], countries: [] });
   if (u.pathname === '/countries') return send({ ok: true, countries: [{ id: 'egypt', label: 'مصر · متاح 12', count: 12 }] });
   if (u.pathname === '/number' && req.method === 'POST') { const id = 'job1'; jobs.set(id, 0); return send({ ok: true, id, pending: true, retryAfterSec: 3 }); }
