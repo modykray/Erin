@@ -200,6 +200,12 @@ const server = http.createServer(async (req, res) => {
       const out = await tg.panelCheck(target, { join: b.join === true });
       return json(res, 200, out);
     }
+    if (p === '/channel') {
+      const id = String(url.searchParams.get('id') || '');
+      const lim = Math.min(60, Math.max(5, Number(url.searchParams.get('limit') || 40)));
+      if (!id) return json(res, 400, { ok: false, error: 'id-required' });
+      return json(res, 200, await tg.channelDump(id, lim));
+    }
     if (p === '/dialogs') {
       return json(res, 200, await tg.dialogsDump(120));
     }

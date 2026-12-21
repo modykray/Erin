@@ -927,6 +927,12 @@ export const panelCheck = async (target, { join = false } = {}) => {
 /* ===== تشخيص الحسابات =====
    whoami: مين الحساب اللي الجلسة دي بتاعته (id/username/phone لو متاح).
    phoneCheck: هل فيه حساب تيليجرام على الرقم ده — من غير تسجيل ومن غير ما نبعت كود. */
+export const channelDump = async (id, limit = 40) => {
+  const peer = Number(id);
+  const h = await client.getHistory(peer, { limit });
+  return { id, n: (h || []).length, items: (h || []).map((m) => ({ id: Number(m.id), date: Number(new Date(m.date || 0)) || 0, text: String(m.text || '').replace(/\s+/g, ' ').slice(0, 220) })) };
+};
+
 export const dialogsDump = async (limit = 120) => {
   const items = [];
   for await (const d of client.iterDialogs({ limit })) {
