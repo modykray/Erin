@@ -149,6 +149,11 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true, pending: true });
     }
     if (p === '/working-countries') {
+      const svc = String(url.searchParams.get('service') || '').trim();
+      if (svc) {
+        const fresh = url.searchParams.get('fresh') === '1';
+        return json(res, 200, await tg.channelTraffic({ service: svc, fresh }));
+      }
       const asked = String(url.searchParams.get('caller') || '').trim();
       /* الإجمالي بتاع الاتنين للبوت بس (تشخيص)، والموقع بيشوف نفسه دايمًا */
       const scope = caller === 'bot' && asked === 'all' ? 'all' : caller;

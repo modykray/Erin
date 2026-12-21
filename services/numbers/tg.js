@@ -927,6 +927,97 @@ export const panelCheck = async (target, { join = false } = {}) => {
 /* ===== تشخيص الحسابات =====
    whoami: مين الحساب اللي الجلسة دي بتاعته (id/username/phone لو متاح).
    phoneCheck: هل فيه حساب تيليجرام على الرقم ده — من غير تسجيل ومن غير ما نبعت كود. */
+/* ===== ترافيك قنوات الأوتو-بوت =====
+   البانل بينشر كل حدث في قنواته: الدولة + الخدمة + الرقم، و🔑 لو الكود وصل.
+   بنقرأ القنوات دي ونعد تكرار الدولة لكل خدمة، والنسبة بتطلع من التكرار نفسه. */
+const TRAFFIC_CHANNELS = String(process.env.NUMBERS_TRAFFIC_CHANNELS || '-1003646225906,-1003690918154')
+  .split(',').map((x) => Number(String(x).trim())).filter((x) => Number.isFinite(x) && x !== 0);
+const TRAFFIC_WINDOW_MS = Number(process.env.NUMBERS_TRAFFIC_WINDOW_MIN || 30) * 60 * 1000;
+const TRAFFIC_LIMIT = Number(process.env.NUMBERS_TRAFFIC_LIMIT || 300);
+const slug = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+const parseTrafficText = (text, at) => {
+  const out = [];
+  const parts = String(text || '').split(/(?=[\u{1F1E6}-\u{1F1FF}]{2})/u);
+  for (const part of parts) {
+    const m = part.match(/^([\u{1F1E6}-\u{1F1FF}]{2})\s*([A-Za-z][A-Za-z .'\-]{2,30}?)\s*\|/u);
+    if (!m) continue;
+    const country = m[2].trim();
+    const label = part.match(/📱\s*([A-Za-z][A-Za-z /]{2,24}?)\s*📞/);
+    const kind = part.includes('🔑') ? 'code' : (part.includes('📞') || /call/i.test(part) ? 'call' : null);
+    if (!kind) continue;
+    out.push({ country, id: slug(country), service: label ? slug(label[1]) : null, kind, at });
+  }
+  return out;
+};
+
+let trafficCache = { at: 0, events: [], channels: [] };
+const trafficEvents = async (fresh) => {
+  if (!fresh && trafficCache.at && Date.now() - trafficCache.at < 60000) return trafficCache;
+  const events = [];
+  const used = [];
+  for (const id of TRAFFIC_CHANNELS) {
+    try {
+      const h = await client.getHistory(id, { limit: TRAFFIC_LIMIT });
+      let n = 0;
+      for (const m of h || []) {
+        const at = Number(new Date((m && m.date) || 0)) || 0;
+        if (!at || Date.now() - at > TRAFFIC_WINDOW_MS) continue;
+        const parsed = parseTrafficText(m && m.text, at);
+        if (parsed.length) { events.push(...parsed); n += parsed.length; }
+      }
+      used.push({ id, events: n });
+    } catch (e) { used.push({ id, error: String((e && e.message) || e).slice(0, 70) }); }
+  }
+  trafficCache = { at: Date.now(), events, channels: used };
+  log('traffic', used.map((u) => `${u.id}:${u.events != null ? u.events : 'err'}`).join(' ') + ` total=${events.length}`);
+  return trafficCache;
+};
+
+const SERVICE_LABEL = { whatsapp: 'whatsapp', telegram: 'telegram', facebook: 'facebook' };
+const CALLING_SERVICES = new Set(['whatsapp_call', 'telegram_call']);
+
+export const channelTraffic = async ({ service = 'whatsapp', fresh = false } = {}) => {
+  const snap = await trafficEvents(fresh);
+  const svc = slug(service);
+  const wantKind = CALLING_SERVICES.has(svc) ? 'call' : 'code';
+  const wantLabel = SERVICE_LABEL[svc] || null;
+  const scope = snap.events.filter((e) => {
+    if (e.kind !== wantKind) return false;
+    if (!wantLabel) return true;
+    return e.service ? e.service === wantLabel : false;
+  });
+  const by = new Map();
+  for (const e of scope) {
+    let r = by.get(e.id);
+    if (!r) { r = { id: e.id, label: e.country, calls: 0, codes: 0, total: 0, lastAt: 0 }; by.set(e.id, r); }
+    if (e.kind === 'call') r.calls++; else r.codes++;
+    r.total++;
+    r.lastAt = Math.max(r.lastAt, e.at);
+  }
+  const list = [...by.values()].sort((a, b) => b.total - a.total || b.lastAt - a.lastAt);
+  const all = list.reduce((n, r) => n + r.total, 0);
+  const now = Date.now();
+  return {
+    ok: true,
+    windowSec: Math.round(TRAFFIC_WINDOW_MS / 1000),
+    source: 'panel-channels',
+    service: svc,
+    kind: wantKind,
+    channels: snap.channels,
+    events: all,
+    countries: list.map((r) => ({
+      id: r.id,
+      label: r.label,
+      calls: r.calls,
+      codes: r.codes,
+      total: r.total,
+      share: all ? Math.round((r.total / all) * 1000) / 1000 : 0,
+      lastAgoSec: r.lastAt ? Math.round((now - r.lastAt) / 1000) : null,
+    })),
+  };
+};
+
 export const channelDump = async (id, limit = 40) => {
   const peer = Number(id);
   const h = await client.getHistory(peer, { limit });
