@@ -818,7 +818,7 @@ const readPanel = async (c, peer, rounds = 6) => {
         const bt = (b && b.type) || null;
         const url = (b && b.url) || (bt && bt.url) || (bt && bt.type && bt.type.url) || null;
         const data = (b && b.data) || (bt && bt.data) || (bt && bt.callbackData) || null;
-        return { text: String((b && b.text) || ''), url: url || null, hasData: !!data, kind: typeof bt === 'string' ? bt : (bt && (bt._ || bt.type)) || null, raw: JSON.stringify(b).slice(0, 220) };
+        return { text: String((b && b.text) || ''), url: url || null, data: data ? bytesToStr(data) : null, hasData: !!data, kind: typeof bt === 'string' ? bt : (bt && (bt._ || bt.type)) || null };
       }).filter((b) => b.text).slice(0, 12),
     }));
     if (msgs.some((m) => m.buttons.length)) break;
@@ -847,8 +847,8 @@ export const panelCheck = async (target, { join = false } = {}) => {
         await sleep(1200);
       }
       const vb = gate.buttons.find((b) => /verify|تحقق/i.test(b.text));
-      if (vb && vb.hasData) {
-        try { await c.getCallbackAnswer({ chatId: peer, message: gate.id, data: vb.text, timeout: 5000, fireAndForget: true }); } catch {}
+      if (vb && vb.data) {
+        try { await c.getCallbackAnswer({ chatId: peer, message: gate.id, data: vb.data, timeout: 6000, fireAndForget: true }); } catch (e) { joined.push('verify:' + String((e && e.message) || e).slice(0, 40)); }
       }
       await sleep(1500);
       await c.sendText(peer, 'Get Number');
