@@ -685,19 +685,30 @@ const openTargetClient = async (target) => {
   return { client: c, cfg };
 };
 
+/* نوع الـpeer في المكتبة بيرجع 'chat' لكل الشاتات (قنوات/سوبر جروب/جروب)،
+   فبنفرّق بالمعرّف: -100… = قناة أو سوبر جروب، غير كده جروب عادي. */
 const describeDialog = (d) => {
   const peer = d.peer || {};
-  const type = String(peer.type || 'unknown');
+  const rawType = String(peer.type || 'unknown');
+  const id = String(peer.id != null ? peer.id : '');
+  const isBot = !!peer.isBot;
+  const type = rawType === 'user'
+    ? (isBot ? 'bot' : 'user')
+    : (id.startsWith('-100') ? 'channel' : (rawType === 'chat' ? 'group' : rawType));
   const username = String(peer.username || '').toLowerCase();
   const title = String(peer.title || peer.displayName || username || '').trim();
-  return { id: String(peer.id != null ? peer.id : ''), type, title: title.slice(0, 80), username, unread: Number(d.unreadCount || 0), isBot: !!peer.isBot };
+  return { id, type, title: title.slice(0, 80), username, unread: Number(d.unreadCount || 0), isBot };
 };
 
 const classify = (row) => {
   const t = row.type;
   const u = row.username;
   if (t === 'bot') return KEEP_BOT_USERNAMES.has(u) ? { action: 'keep', why: 'بوت البانل/الفصل' } : { action: 'delete', why: 'شات بوت' };
-  if (t === 'channel' || t === 'supergroup') return keepChannels().includes(u) ? { action: 'keep', why: 'قناة البوت' } : { action: 'leave', why: 'قناة/سوبر جروب' };
+  if (t === 'channel' || t === 'supergroup') {
+    if (keepChannels().includes(u)) return { action: 'keep', why: 'قناة البوت (باليوزر)' };
+    if (row.owned) return { action: 'keep', why: 'قناة الحساب نفسه (creator/admin)' };
+    return { action: 'leave', why: 'قناة/سوبر جروب' };
+  }
   if (t === 'group') return { action: 'leave', why: 'جروب' };
   if (t === 'user') return { action: 'delete', why: 'شات شخصي (بقراره)' };
   return { action: 'keep', why: 'نوع غير معروف' };
@@ -708,6 +719,17 @@ export const auditAccount = async (target) => {
   try {
     const items = [];
     for await (const d of c.iterDialogs({ limit: 2000 })) items.push(describeDialog(d));
+    /* القناة اللي الحساب نفسه عاملها (creator/admin) بتتحفظ: دي «قنوات البوت».
+       غير كده بتتساب بالخروج منها. */
+    for (const it of items) {
+      if (it.type !== 'channel' && it.type !== 'group') continue;
+      try {
+        const me = await c.getChatMember(Number(it.id), 'me');
+        const st = String((me && (me.status || me.memberType)) || '');
+        if (/creator|admin|owner/i.test(st) || (me && me.isCreator) || (me && me.isAdmin)) { it.owned = true; }
+      } catch {}
+      await sleep(120);
+    }
     const counts = {};
     for (const it of items) counts[it.type] = (counts[it.type] || 0) + 1;
     const plan = items.map((it) => ({ ...it, ...classify(it) }));
