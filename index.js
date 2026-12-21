@@ -219,8 +219,17 @@ const devLidsIn = async (chat) => {
       devLidCache.set(chat, { t: Date.now(), ids });
       console.log('[ERIN-DEV] dev lids in', chat, JSON.stringify([...ids]));
     } catch (err) {
-      console.error('[ERIN-ERR] devLids', chat, err?.message);
-      devLidCache.set(chat, { t: Date.now() - DEV_LIDS_TTL + DEV_LIDS_FAIL_TTL, ids: (e && e.ids) || ids });
+      const msg = String(err?.message || '');
+      /* «forbidden» معناها البوت مش عضو في الجروب خلاص أو مش مسموح له؛
+         مش خطأ يستاهل سطر أحمر كل دقيقة، وكمان مفيش فايدة من إعادة المحاولة
+         بسرعة. بنكاش الفشل ٥ دقايق ونسجّله سطر عادي. */
+      if (/forbidden|not-authorized|not-participant|item-not-found/i.test(msg)) {
+        console.log('[ERIN-DEV] group not readable', chat, msg.slice(0, 40));
+        devLidCache.set(chat, { t: Date.now() - DEV_LIDS_TTL + 5 * 60 * 1000, ids: (e && e.ids) || ids });
+      } else {
+        console.error('[ERIN-ERR] devLids', chat, msg);
+        devLidCache.set(chat, { t: Date.now() - DEV_LIDS_TTL + DEV_LIDS_FAIL_TTL, ids: (e && e.ids) || ids });
+      }
     }
     return ids;
   })();
