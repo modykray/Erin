@@ -455,7 +455,7 @@ const pullNumber = async (serviceId, countryId) => {
   }
   if (!numbers.length) return { error: 'no-numbers' };
   const at = Date.now();
-  for (const n of numbers) pending.set(norm(n.number), { serviceId, at });
+  for (const n of numbers) { pending.set(norm(n.number), { serviceId, at }); numCountry.set(norm(n.number), { country: String(countryId || ''), at }); }
   for (const [k, v] of pending) if (at - v.at > 30 * 60 * 1000) pending.delete(k);
   log('number', numbers.map((n) => n.number.slice(0, 6) + '..' + n.number.slice(-3)).join(','));
   return { numbers, id: String(ctryMsg.id) };
@@ -465,6 +465,25 @@ const pullNumber = async (serviceId, countryId) => {
    "📞 Call detected + الرقم" الأول، وبعدها الرقم + 🔑 الكود. */
 const pending = new Map();   /* number → { serviceId, at } */
 const codes = new Map();     /* number → { code, at } */
+/* ===== إشارة «شغال دلوقتي» من التدفق الحقيقي =====
+   بنسجّل لكل رقم الدولة اللي اتسحب ليها، وأي «📞 Call detected» أو «🔑 كود»
+   بييجي للرقم ده بيتحسب على دولته. الحصة = نصيب الدولة من أحداث النافذة.
+   ملاحظة أمانة: ده تدفّق الخدمة نفسها (الأرقام اللي اتسحبت من خلالها)، مش السوق كله. */
+const TRAFFIC_WINDOW_MS = Math.max(5 * 60 * 1000, Number(process.env.TRAFFIC_WINDOW_MS || 60 * 60 * 1000));
+const numCountry = new Map();   /* number → { country, at } */
+const events = [];              /* { country, kind: 'call'|'code', at } */
+const pruneEvents = () => { const cut = Date.now() - TRAFFIC_WINDOW_MS; while (events.length && events[0].at < cut) events.shift(); };
+const noteEvent = (country, kind) => {
+  if (!country) return;
+  events.push({ country: String(country), kind, at: Date.now() });
+  pruneEvents();
+};
+const countryOf = (number) => {
+  const hit = numCountry.get(norm(number));
+  if (!hit) return null;
+  if (Date.now() - hit.at > 24 * 60 * 60 * 1000) return null;
+  return hit.country || null;
+};
 const codeHandlers = new Set();
 const seen = new Set();
 
@@ -497,7 +516,14 @@ const handleIncoming = (msg) => {
     if (!isFromPanel(msg)) return;
     const n = normalize(msg);
     const cc = parseCallCode(n.text);
-    if (!cc || !cc.code) return;
+    if (!cc) return;
+    /* «call detected» = الرقم بيتكلم دلوقتي: إشارة حياة للدولة قبل ما الكود يوصل */
+    if (cc.detected && !cc.code) {
+      const num = cc.number || [...pending.entries()].sort((a, b) => b[1].at - a[1].at)[0]?.[0] || '';
+      noteEvent(countryOf(num), 'call');
+      return;
+    }
+    if (!cc.code) return;
     const number = cc.number || [...pending.entries()].sort((a, b) => b[1].at - a[1].at)[0]?.[0] || '';
     if (!number) { log('code-no-number', maskCode(cc.code)); return; }
     const key = `${number}:${cc.code}`;
@@ -506,6 +532,7 @@ const handleIncoming = (msg) => {
     if (seen.size > 500) seen.clear();
     codes.set(norm(number), { code: cc.code, at: Date.now() });
     const serviceId = pending.get(norm(number))?.serviceId || null;
+    noteEvent(countryOf(number), 'code');
     log('code', `${norm(number).slice(0, 6)}..${norm(number).slice(-3)} → ${maskCode(cc.code)}`);
     for (const h of codeHandlers) { try { h({ number: norm(number), code: cc.code, serviceId, at: Date.now() }); } catch (e) { log('handler', String(e && e.message || e).slice(0, 80)); } }
   } catch (e) { log('incoming', String(e && e.message || e).slice(0, 80)); }
@@ -524,6 +551,41 @@ export const pullCode = async (number) => {
 };
 
 /* ===== العقد اللي Lost بيتكلمه ===== */
+/* إيه الدول اللي شغالة دلوقتي؟ من التدفق الحقيقي اللي الخدمة شافته في النافذة. */
+export const workingCountries = () => {
+  pruneEvents();
+  const by = new Map();
+  for (const e of events) {
+    const k = e.country || 'unknown';
+    let r = by.get(k);
+    if (!r) { r = { id: k, label: k === 'unknown' ? 'غير معروف' : arName(k, k), calls: 0, codes: 0, lastCallAt: 0, lastCodeAt: 0, total: 0 }; by.set(k, r); }
+    if (e.kind === 'call') { r.calls++; r.lastCallAt = Math.max(r.lastCallAt, e.at); }
+    else { r.codes++; r.lastCodeAt = Math.max(r.lastCodeAt, e.at); }
+    r.total++;
+  }
+  const list = [...by.values()].sort((a, b) => b.total - a.total);
+  const all = list.reduce((n, r) => n + r.total, 0);
+  const now = Date.now();
+  const countries = list.map((r) => ({
+    id: r.id,
+    label: r.label,
+    calls: r.calls,
+    codes: r.codes,
+    total: r.total,
+    share: all ? Math.round((r.total / all) * 1000) / 1000 : 0,
+    lastCallAgoSec: r.lastCallAt ? Math.round((now - r.lastCallAt) / 1000) : null,
+    lastCodeAgoSec: r.lastCodeAt ? Math.round((now - r.lastCodeAt) / 1000) : null,
+  }));
+  return {
+    ok: true,
+    windowSec: Math.round(TRAFFIC_WINDOW_MS / 1000),
+    source: 'service-traffic',
+    note: 'الحصص محسوبة من الأحداث اللي الخدمة شافتها بنفسها في النافذة (call detected + كود)، مش من مخزون البانل ولا من السوق كله. الدولة اللي مالهاش أحداث في النافذة مش موجودة في الليستة.',
+    events: all,
+    countries,
+  };
+};
+
 export async function listPanel() {
   await ensure();
   const services = await botServices();

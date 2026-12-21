@@ -72,6 +72,9 @@ const server = http.createServer(async (req, res) => {
       const ok = tg.loginPassword(b.password);
       return json(res, ok ? 200 : 409, { ok, accepted: ok });
     }
+    if (p === '/working-countries') {
+      return json(res, 200, tg.workingCountries());
+    }
     if (p === '/services') {
       const data = await tg.listPanel();
       noteOk();

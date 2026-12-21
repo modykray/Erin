@@ -46,6 +46,20 @@ await check('child requires the token on data routes', async () => {
   assert.equal(r.status, 401, 'expected 401 without token');
 });
 
+await check('working-countries answers with the honest shape', async () => {
+  const r = await fetch(`http://127.0.0.1:${process.env.NUMBERS_PORT}/working-countries`, { headers: { 'x-lost-token': 'test-token' }, signal: AbortSignal.timeout(5000) });
+  assert.equal(r.status, 200, 'expected 200');
+  const j = await r.json();
+  assert.equal(j.ok, true, 'not ok');
+  assert.equal(j.source, 'service-traffic', 'wrong source');
+  assert.ok(j.windowSec >= 300, 'window too small');
+  assert.ok(Array.isArray(j.countries), 'countries not an array');
+  assert.equal(typeof j.events, 'number', 'events not a number');
+  for (const c of j.countries) {
+    assert.ok(typeof c.id === 'string' && typeof c.share === 'number', 'bad country row');
+  }
+});
+
 S.stop();
 await new Promise((r) => setTimeout(r, 1500));
 console.log(`${pass} passed, ${fail} failed`);
