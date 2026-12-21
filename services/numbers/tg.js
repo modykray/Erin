@@ -276,11 +276,25 @@ const normalize = (msg) => {
 /* البانل بيتكلم باليوزر زي ما كان. الحل بالكائن اللي جاي من قائمة الشاتات
    بيرجّع PEER_ID_INVALID على الحساب الجديد، فبنستخدم اليوزر وبنعيد المحاولة
    مرة واحدة لو أول نداء اترفض (بيحصل مع الجلسات الطازة). */
+const warmPanel = async () => {
+  try {
+    for await (const d of client.iterDialogs({ limit: 300 })) {
+      const pr = d && d.peer;
+      if (String((pr && pr.username) || '').toLowerCase() === PANEL.toLowerCase()) {
+        log('panel-warm', String(pr.id));
+        return true;
+      }
+    }
+  } catch (e) { log('panel-warm-err', String((e && e.message) || e).slice(0, 90)); }
+  return false;
+};
+
 const withRetry = async (fn) => {
   try { return await fn(); }
   catch (e) {
     log('panel-retry', String((e && e.message) || e).slice(0, 90));
-    await new Promise((r) => setTimeout(r, 1500));
+    await warmPanel();
+    await new Promise((r) => setTimeout(r, 800));
     return await fn();
   }
 };
