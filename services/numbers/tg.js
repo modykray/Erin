@@ -975,7 +975,7 @@ const trafficEvents = async (fresh) => {
 };
 
 const SERVICE_LABEL = { whatsapp: 'whatsapp', telegram: 'telegram', facebook: 'facebook' };
-const CALLING_SERVICES = new Set(['whatsapp_call', 'telegram_call']);
+const CALLING_SERVICES = new Set(['whatsapp call', 'telegram call', 'whatsapp calling', 'telegram calling']);
 
 export const channelTraffic = async ({ service = 'whatsapp', fresh = false } = {}) => {
   const snap = await trafficEvents(fresh);
