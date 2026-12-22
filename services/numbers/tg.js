@@ -513,6 +513,10 @@ const botCountries = async (serviceId) => {
   if (cached && Date.now() - cached.at < 10 * 60 * 1000) return cached.list;
   const re = SMSLY_SERVICE[key.toLowerCase()];
   if (!re) return [];
+  /* نفس سبب السحب: الرسالة المحفوظة ممكن تكون واقفة على شاشة الأرقام،
+     وقتها بنقرا الأرقام كأنها دول. قايمة الدول بتتبني من منيو جديد. */
+  cache.svcMsgs.delete(key);
+  cache.svcWarm.delete(key);
   const looksCountries = (m) => !!m && (m.buttons || []).some((b) => parseCountryBtn(b.text));
   let ctryMsg = null;
   for (let attempt = 1; attempt <= 2 && !ctryMsg; attempt++) {
