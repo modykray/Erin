@@ -73,9 +73,25 @@ const card = async (conn, m, payload) => {
 };
 
 /* ===== قائمة الخدمات ===== */
+/* المنيو ثابت: مبنستناش نداء للمصدر عشان نبعته. القايمة الحقيقية بتتجاب في
+   الخلفية، فأول .رقم بعد اي نشر مبيستناش نداء البانل اللي ممكن ياخد ثواني. */
+let liveServices = null;
+let refreshing = false;
+const refreshServices = () => {
+  if (refreshing) return;
+  refreshing = true;
+  Promise.resolve()
+    .then(() => adapter.listServices())
+    .then((l) => { if (Array.isArray(l) && l.length) liveServices = l; })
+    .catch(() => {})
+    .finally(() => { refreshing = false; });
+};
+try { const t = setTimeout(refreshServices, 3000); t.unref?.(); } catch {}
+
 const sendServices = async (conn, m, chat) => {
-  const list = await adapter.listServices();
+  const list = (liveServices && liveServices.length) ? liveServices : adapter.services();
   state.set(chat, { services: list, serviceId: null, countryId: null, numbers: [] });
+  if (!liveServices) refreshServices();
   const lines = list.map((s, i) => `${i + 1}) ${s.label}`);
   const body = ['📱 *اختار الخدمة*', '', lines.join('\n'), '', '> دوس على الزرار تحت أو اكتب رقم الخدمة'].join('\n');
   const buttons = list.slice(0, 6).map((s, i) => btn(s.label, `.رقم خ س ${i + 1}`));

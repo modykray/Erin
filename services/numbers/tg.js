@@ -545,8 +545,10 @@ const pullNumber = async (serviceId, countryId, caller) => {
   /* فشل سريع: البانل عادةً بيرد في ٢-٦ ثواني. الانتظار الطويل كان بيخلّي المستخدم
      يستنى دقيقة على رسالة «المصدر مردش في الوقت» — الأفضل نقول بسرعة ونجرّب تاني. */
   const c0 = Date.now();
-  const ctryMsg = (await waitEdit(host.id, hasCtry, Number(process.env.PANEL_COUNTRY_MS || 15000)))
-    || (await waitForMsg(hasCtry, Number(process.env.PANEL_COUNTRY_MS2 || 12000)));
+  /* البانل بيعدل نفس الرسالة، فمفيش داعي نقبل اي رسالة جديدة: waitForMsg كان
+     بيلقط رسالة سحب تاني ويقرا منها الارقام — ده اللي خلّى طلب
+     whatsapp_call/greece يرجع ارقام مالي (+223). */
+  const ctryMsg = await waitEdit(host.id, hasCtry, Number(process.env.PANEL_COUNTRY_MS || 15000));
   T.countryMs = Date.now() - c0;
   if (!ctryMsg) { log('no-country', `${serviceId}/${countryId} ${T.countryMs}ms`); warmMenu(serviceId); return { error: 'slow', stage: 'country', ms: T.countryMs }; }
   const ctryBtn = (ctryMsg.buttons || []).find((b) => ctryRe.test(b.text) && !MONEY_BTN.test(b.text));
@@ -563,14 +565,14 @@ const pullNumber = async (serviceId, countryId, caller) => {
     || /\+?\d{10,15}/.test(String(m.text || ''))
   );
   const n0 = Date.now();
-  let numMsg = (await waitEdit(ctryMsg.id, hasNum, Number(process.env.PANEL_NUM_MS || 20000)))
-    || (await waitForMsg(hasNum, Number(process.env.PANEL_NUM_MS2 || 15000)));
+  /* الارقام لازم تيجي من تعديل رسالة البلد اللي ضغطناها، مش من اي رسالة جديدة. */
+  let numMsg = await waitEdit(ctryMsg.id, hasNum, Number(process.env.PANEL_NUM_MS || 20000));
   T.numMs = Date.now() - n0;
   const grab = (m) => (m?.buttons || []).find((b) => /get number|get a number|رقم جديد/i.test(b.text) && !MONEY_BTN.test(b.text));
   const g = grab(numMsg);
   if (g && !(numMsg?.numbers || []).length) {
     await press(numMsg.id, g.data);
-    numMsg = (await waitEdit(numMsg.id, hasNum, 20000)) || (await waitForMsg(hasNum, 15000));
+    numMsg = await waitEdit(numMsg.id, hasNum, 20000);
   }
   if (!numMsg) return { error: 'no-numbers' };
   const numbers = (numMsg.numbers || []).map((n) => ({ number: n.number, label: n.label })).filter((n) => n.number);
