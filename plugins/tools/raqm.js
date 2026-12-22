@@ -493,6 +493,52 @@ const BTN_TEXT = new Map([
   ['➡️ دول تانية', '.رقم_خ ص'],
   ['🟢 اونلاين', '.رقم_خ ن'],
 ]);
+/* تنفيذ أمر جاي من آيدي زرار: بنلاقي البلجن في جدول الأوامر وبنشغّله بنفس الشكل
+   اللي بيتشغل بيه لما الأمر يتكتب في الشات (m + ctx فيه args و conn). */
+const findButtonCommand = (client, name) => {
+  try {
+    const all = (typeof client?.getAllCommands === 'function' ? client.getAllCommands() : null) || {};
+    const list = Array.isArray(all) ? all : Object.values(all || {});
+    const want = String(name || '').toLowerCase();
+    for (const c of list) {
+      if (!c) continue;
+      const names = (Array.isArray(c.command) ? c.command : [c.command]).filter(Boolean).map((x) => String(x).toLowerCase());
+      if (names.includes(want)) return c;
+      if (String(c.name || '').toLowerCase() === want) return c;
+    }
+  } catch (e) { ERR('btn-find', e); }
+  return null;
+};
+
+const runButtonCommand = async (m, id) => {
+  try {
+    const client = (typeof m.client === 'function') ? await m.client() : (globalThis.erinClient || null);
+    const conn = client?.sock || null;
+    if (!client || !conn) return false;
+    const clean = String(id).replace(/^[.!\/]/, '').trim();
+    if (!clean) return false;
+    const parts = clean.split(/\s+/);
+    const name = parts[0];
+    const args = parts.slice(1);
+    const cmd = findButtonCommand(client, name);
+    if (!cmd) return false;
+    const ctx = {
+      args, conn, client, command: name, text: clean, prefix: '.',
+      chat: m.chat, sender: m.sender,
+      mentionedJid: m.mentionedJid || [], quotedMessage: m.quoted || null,
+    };
+    const run = async (fn) => { await fn.call(cmd, m, ctx, client); return true; };
+    if (typeof cmd.execute === 'function') {
+      try { return await run(cmd.execute); } catch (e) { ERR('btn-exec', e); }
+    }
+    for (const key of ['handler', 'run']) {
+      if (typeof cmd[key] === 'function') return await run(cmd[key]);
+    }
+    if (typeof cmd === 'function') return await run(cmd);
+    return false;
+  } catch (e) { ERR('btn-run', e); return false; }
+};
+
 export const buttonHook = async (m) => {
   try {
     const msg = (m && m.message) || {};
@@ -531,6 +577,16 @@ export const buttonHook = async (m) => {
         }
       } catch (e) { ERR('button-run', e); }
       return false;
+    }
+    /* أي زرار تاني في البوت (تفعيل/إيقاف، أقسام المنيو، تأكيد مسح، بند جروب) الآيدي
+       بتاعه أمر بوت. قبل كده الضغطة كانت بتتبلع هنا من غير تنفيذ خالص، فالكارت
+       ما كانش بيتغير والحالة ما كانش بتتغير — ده كان سبب «منع الروابط» وهو مقفول. */
+    const looksCmd = !!id && id.length <= 60 && !/^https?:/i.test(id) && /^[.]?[^\s]{1,40}(\s|$)/.test(id);
+    if (looksCmd) {
+      const ran = await runButtonCommand(m, id);
+      if (ran) { LOG('button-cmd', id.slice(0, 48)); return true; }
+      LOG('button-cmd-miss', id.slice(0, 48));
+      return true;
     }
     LOG('button-foreign', (id || shown).slice(0, 40));
     return true;
