@@ -513,11 +513,13 @@ const findButtonCommand = async (client, name) => {
   return null;
 };
 
-const runButtonCommand = async (m, id) => {
+const runButtonCommand = async (m, id, clientArg = null) => {
   try {
-    const client = (typeof m.client === 'function') ? await m.client() : (globalThis.erinClient || null);
+    /* العميل بييجي من التسجيل في index.js. قبل كده كنا بندور على globalThis.erinClient
+       اللي مش موجود في الكود خالص، فكل ضغطة كانت بترجع miss من غير ما تدور أصلاً. */
+    const client = clientArg || (typeof m.client === 'function' ? await m.client() : null);
     const conn = client?.sock || null;
-    if (!client || !conn) return false;
+    if (!client || !conn) { ERR('btn-no-client', !!client, !!conn); return false; }
     const clean = String(id).replace(/^[.!\/]/, '').trim();
     if (!clean) return false;
     const parts = clean.split(/\s+/);
@@ -542,7 +544,7 @@ const runButtonCommand = async (m, id) => {
   } catch (e) { ERR('btn-run', e); return false; }
 };
 
-export const buttonHook = async (m) => {
+export const buttonHook = async (m, _ctx = null, clientArg = null) => {
   try {
     const msg = (m && m.message) || {};
     const br = msg.buttonsResponseMessage || msg.templateButtonReplyMessage || msg.interactiveResponseMessage || null;
@@ -592,7 +594,7 @@ export const buttonHook = async (m) => {
        ما كانش بيتغير والحالة ما كانش بتتغير — ده كان سبب «منع الروابط» وهو مقفول. */
     const looksCmd = !!id && id.length <= 60 && !/^https?:/i.test(id) && /^[.]?[^\s]{1,40}(\s|$)/.test(id);
     if (looksCmd) {
-      const ran = await runButtonCommand(m, id);
+      const ran = await runButtonCommand(m, id, clientArg);
       if (ran) { LOG('button-cmd', id.slice(0, 48)); return true; }
       LOG('button-cmd-miss', id.slice(0, 48));
       return true;

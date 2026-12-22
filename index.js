@@ -780,7 +780,9 @@ const powerTimer = setInterval(() => {
   clearInterval(powerTimer);
   cs.beforeHandlers.unshift(powerHook);
   cs.beforeHandlers.unshift(async (m, a) => { try { if (!m.isOwner && isOwnerMsg(m)) { m.isOwner = true; if (a) a.isOwner = true; } } catch {} return false; });
-  cs.beforeHandlers.unshift(buttonHook);
+  /* بنمرر العميل للهوك: من غيره الهوك مالوش وصول لجدول الأوامر ولا للسوكت،
+     فكان بيبلع الضغطة من غير تنفيذ. */
+  cs.beforeHandlers.unshift((m, a) => buttonHook(m, a, client));
   cs.beforeHandlers.push(stickerHook);
   cs.beforeHandlers.push(s7CaptureHook);
   cs.beforeHandlers.push(jarbou3Hook);
