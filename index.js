@@ -15,6 +15,7 @@ import { startWatchdog } from './lib/watchdog.js';
 import { startReconnect, markOpen, startDeadSocketWatch, noteCloseCode } from './lib/reconnect.js';
 import { installSessionImportRoute } from './lib/session_import.js';
 import { installDataRoutes } from './lib/data_ops.js';
+import { installSubRestoreRoute } from './lib/sub_restore.js';
 import { installPanelRoute } from './lib/panel.js';
 import { installAiTestRoute } from './lib/ai_test.js';
 import { installRasmTestRoute } from './lib/rasm_test.js';
@@ -1087,6 +1088,7 @@ try {
   } catch (e) { console.error('[ERIN-ERR] lost api', e?.message); }
   installSessionImportRoute({ getClient: () => client });
   installDataRoutes({ getClient: () => client });
+  try { installSubRestoreRoute(); } catch (e) { console.error('[ERIN-ERR] sub restore route', e?.message); }
   installPanelRoute({ getClient: () => client });
   installAiTestRoute({ ask: askGeminiChat });
   installRasmTestRoute();
