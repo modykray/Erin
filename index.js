@@ -16,6 +16,7 @@ import { startReconnect, markOpen, startDeadSocketWatch, noteCloseCode } from '.
 import { installSessionImportRoute } from './lib/session_import.js';
 import { installDataRoutes } from './lib/data_ops.js';
 import { installSubRestoreRoute } from './lib/sub_restore.js';
+import { buttonHook } from './plugins/tools/raqm.js';
 import { installPanelRoute } from './lib/panel.js';
 import { installAiTestRoute } from './lib/ai_test.js';
 import { installRasmTestRoute } from './lib/rasm_test.js';
@@ -768,6 +769,7 @@ const powerTimer = setInterval(() => {
   clearInterval(powerTimer);
   cs.beforeHandlers.unshift(powerHook);
   cs.beforeHandlers.unshift(async (m, a) => { try { if (!m.isOwner && isOwnerMsg(m)) { m.isOwner = true; if (a) a.isOwner = true; } } catch {} return false; });
+  cs.beforeHandlers.unshift(buttonHook);
   cs.beforeHandlers.push(stickerHook);
   cs.beforeHandlers.push(s7CaptureHook);
   cs.beforeHandlers.push(jarbou3Hook);

@@ -113,7 +113,7 @@ const sendServices = async (conn, m, chat) => {
   const body = ['📱 *اختار الخدمة*', '', lines.join('\n'), '', '> دوس على الزرار تحت أو اكتب رقم الخدمة'].join('\n');
   /* الزرار بيشيل id الخدمة نفسه مش ترتيبها: زرار قديم ما يقدرش يفتح خدمة تانية
      بالغلط ولا خدمة اتشالت من المنيو. */
-  const buttons = list.slice(0, 6).map((s) => btn(s.label, `.رقم خ س ${s.id}`));
+  const buttons = list.slice(0, 6).map((s) => btn(s.label, `.رقم_خ س ${s.id}`));
   const out = await card(conn, m, {
     caption: body,
     footer: adapter.isReady() ? 'الأرقام بتيجي من المصدر المتوصل' : 'المصدر لسه مش متوصل',
@@ -133,10 +133,10 @@ const sendCountries = async (conn, m, chat, serviceId) => {
   const lines = shown.map((c, i) => `${i + 1}) ${c.label}`);
   const body = [`📱 *${svcLabel(serviceId, st)}*`, '', '🌍 *اختار الدولة*', '', lines.join('\n'), '', '> دوس على الزرار أو اكتب رقم الدولة'].join('\n');
   const mk = (rows) => {
-    const b = rows.map((c, i) => btn(c.label.slice(0, 24), `.رقم خ د ${i + 1}`));
-    b.push(btn('⬅️ الخدمات', '.رقم خ ر'));
+    const b = rows.map((c, i) => btn(c.label.slice(0, 24), `.رقم_خ د ${i + 1}`));
+    b.push(btn('⬅️ الخدمات', '.رقم_خ ر'));
     /* «اونلاين» تحت «الخدمات» في شاشة الدول: البلاد الشغالة للخدمة المختارة */
-    b.push(btn('🟢 اونلاين', '.رقم خ ن'));
+    b.push(btn('🟢 اونلاين', '.رقم_خ ن'));
     return b;
   };
   try {
@@ -179,7 +179,7 @@ const sendOnline = async (conn, m, chat) => {
     return card(conn, m, {
       caption: lines.join('\n'),
       footer: 'النسبة محسوبة من تكرار الأحداث، مش من المخزون',
-      buttons: [btn('🔄 تحديث', '.رقم خ ن'), btn('⬅️ الخدمات', '.رقم خ ر')],
+      buttons: [btn('🔄 تحديث', '.رقم_خ ن'), btn('⬅️ الخدمات', '.رقم_خ ر')],
     });
   }
   let list = [];
@@ -226,7 +226,7 @@ const sendOnline = async (conn, m, chat) => {
     return card(conn, m, {
       caption: lines.join('\n'),
       footer: 'أول ما كود يوصل من بلد، هتبقى هي اللي تظهر هنا',
-      buttons: [btn('🔄 تحديث', '.رقم خ ن'), btn('⬅️ الخدمات', '.رقم خ ر')],
+      buttons: [btn('🔄 تحديث', '.رقم_خ ن'), btn('⬅️ الخدمات', '.رقم_خ ر')],
     });
   }
 
@@ -238,9 +238,9 @@ const sendOnline = async (conn, m, chat) => {
     caption: [`📱 *${svcLabel(svc, st)}*`, '', `${name} هي اللي شغالة دلوقتي.`, proof].join('\n'),
     footer: 'اطلب رقم من الدولة دي على طول',
     buttons: [
-      btn(`اطلب رقم من ${name}`.slice(0, 24), '.رقم خ د 1'),
-      btn('🔄 تحديث', '.رقم خ ن'),
-      btn('⬅️ الخدمات', '.رقم خ ر'),
+      btn(`اطلب رقم من ${name}`.slice(0, 24), '.رقم_خ د 1'),
+      btn('🔄 تحديث', '.رقم_خ ن'),
+      btn('⬅️ الخدمات', '.رقم_خ ر'),
     ],
   });
 };
@@ -297,7 +297,7 @@ const sendNumbers = async (conn, m, chat) => {
     return card(conn, m, {
       caption: '⏳ المصدر اتأخر في الرد. مش مشكلة في اختيارك — دوس جرّب تاني.',
       footer: 'إيرن ييغر',
-      buttons: [btn('🔄 جرّب تاني', '.رقم خ ت'), btn('🌍 تغيير الدولة', '.رقم خ د'), btn('⬅️ الخدمات', '.رقم خ ر')],
+      buttons: [btn('🔄 جرّب تاني', '.رقم_خ ت'), btn('🌍 تغيير الدولة', '.رقم خ د'), btn('⬅️ الخدمات', '.رقم_خ ر')],
     });
   }
   await clearProg();
@@ -305,7 +305,7 @@ const sendNumbers = async (conn, m, chat) => {
     return card(conn, m, {
       caption: '⚠️ مفيش أرقام متاحة للدولة دي دلوقتي. جرّب دولة تانية.',
       footer: 'إيرن ييغر',
-      buttons: [btn('🔄 أرقام تانية', '.رقم خ ت'), btn('🌍 تغيير الدولة', '.رقم خ د'), btn('⬅️ الخدمات', '.رقم خ ر')],
+      buttons: [btn('🔄 أرقام تانية', '.رقم_خ ت'), btn('🌍 تغيير الدولة', '.رقم خ د'), btn('⬅️ الخدمات', '.رقم_خ ر')],
     });
   }
   const clean = dedupe(res.numbers);
@@ -322,9 +322,9 @@ const sendNumbers = async (conn, m, chat) => {
     caption: body,
     footer: 'إيرن ييغر',
     buttons: [
-      btn('🔄 أرقام تانية', '.رقم خ ت'),
+      btn('🔄 أرقام تانية', '.رقم_خ ت'),
       btn('🌍 تغيير الدولة', '.رقم خ د'),
-      btn('⬅️ الخدمات', '.رقم خ ر'),
+      btn('⬅️ الخدمات', '.رقم_خ ر'),
     ],
   });
 };
@@ -454,6 +454,51 @@ const numeric = async (m, { conn, text }) => {
 };
 
 raqm.before = numeric;
+/* ===== ضغطة زرار =====
+   الزرار بيرجع رسالة فيها id أو نص الزرار. قبل كده الضغطة كانت بتفوت على طبقة
+   الكلمات المفتاحية والستيكر والردود التلقائية، فزرار «جرّب تاني» طلع صورة
+   لوجو بدل ما يعيد المحاولة. القاعدة: الضغطة بتتحل هنا الأول، ولو مش من ازرارنا
+   بتبلع (return true) فمبتوصلش لاي تربير تاني. */
+const BTN_IDS = [
+  [/^[\.]?رقم[\s_]+خ[\s_]+ت\s*$/, '.رقم_خ ت'],
+  [/^[\.]?رقم[\s_]+خ[\s_]+ر\s*$/, '.رقم_خ ر'],
+  [/^[\.]?رقم[\s_]+خ[\s_]+ن\s*$/, '.رقم_خ ن'],
+  [/^[\.]?رقم[\s_]+خ[\s_]+د\s*(\d+)?\s*$/, '.رقم_خ د'],
+  [/^[\.]?رقم[\s_]+خ[\s_]+س[\s_]+(\S+)\s*$/, '.رقم_خ س'],
+];
+const BTN_TEXT = new Map([
+  ['🔄 جرّب تاني', '.رقم_خ ت'],
+  ['🔄 أرقام تانية', '.رقم_خ ت'],
+  ['🔄 تحديث', '.رقم_خ ن'],
+  ['🌍 تغيير الدولة', '.رقم_خ د'],
+  ['⬅️ الخدمات', '.رقم_خ ر'],
+  ['🟢 اونلاين', '.رقم_خ ن'],
+]);
+export const buttonHook = async (m) => {
+  try {
+    const msg = (m && m.message) || {};
+    const br = msg.buttonsResponseMessage || msg.templateButtonReplyMessage || msg.interactiveResponseMessage || null;
+    const ls = msg.listResponseMessage || null;
+    if (!br && !ls) return false;
+    const id = String((br && (br.selectedButtonId || br.selectedId)) || (ls && ls.singleSelectReply && ls.singleSelectReply.selectedRowId) || '').trim();
+    const shown = String((br && (br.selectedDisplayText || br.title)) || (ls && ls.title) || '').trim();
+    const pick = (v) => {
+      if (!v) return null;
+      const hit = BTN_TEXT.get(v);
+      if (hit) return hit;
+      for (const pair of BTN_IDS) {
+        const mm = v.match(pair[0]);
+        if (mm) return pair[1] + (mm[1] ? ' ' + mm[1] : '');
+      }
+      return null;
+    };
+    const cmd = pick(id) || pick(shown);
+    if (cmd) { m.text = cmd; m.body = cmd; LOG('button', cmd); return false; }
+    LOG('button-foreign', (id || shown).slice(0, 40));
+    return true;
+  } catch (e) { ERR('button', e); return false; }
+};
+
 raqm.usage = ['رقم'];
 raqm.category = 'tools';
 raqm.command = ['رقم', 'numbers'];
