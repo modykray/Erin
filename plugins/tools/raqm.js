@@ -589,18 +589,22 @@ export const buttonHook = async (m, _ctx = null, clientArg = null) => {
     })();
     if (cmd) {
       m.text = cmd; m.body = cmd; LOG('button', cmd);
-      /* الضغطة بتتنفذ هنا على طول. قبل كده كنا بنحط النص ونسيب الديسپاتشر
-         ياخده — بس الديسپاتشر بيكون خلص شغله قبل الهوك، فالضغطة كانت بتضيع
-         من غير أي رد. */
+      /* الضغطة بتتنفذ هنا على طول. الديسپاتشر خلص شغله قبل الهوك، فمجرد ما نحط النص
+         مفيش حاجة بتقراه — لازم ننفّذ بنفسنا. ده كان سبب إن أزرار الأقسام
+         (.اوامر 1) ما كانتش بتبعت القايمة. */
       try {
-        const conn = (typeof m.client === 'function') ? await m.client() : null;
+        const client0 = clientArg || (typeof m.client === 'function' ? await m.client() : null);
+        const conn = client0?.sock || null;
         if (conn && /^[.]?رقم_خ/.test(cmd)) {
           const rest = cmd.replace(/^[.]/, '').replace(/^رقم_خ\s*/, '').trim();
           LOG('button-run', rest);
           await choice(m, { conn, text: rest });
           return true;
         }
-      } catch (e) { ERR('button-run', e); }
+        const ran = await runButtonCommand(m, cmd, client0);
+        LOG('button-cmd', cmd.slice(0, 48), ran ? 'ok' : 'miss');
+        return ran ? true : false;
+      } catch (e) { ERR('button-run', e); BTN_T(6, { via: 'choice', ok: false, err: String(e?.message || e).slice(0, 90) }); }
       return false;
     }
     /* أي زرار تاني في البوت (تفعيل/إيقاف، أقسام المنيو، تأكيد مسح، بند جروب) الآيدي
