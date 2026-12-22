@@ -223,7 +223,13 @@ const devLidsIn = async (chat) => {
       /* «forbidden» معناها البوت مش عضو في الجروب خلاص أو مش مسموح له؛
          مش خطأ يستاهل سطر أحمر كل دقيقة، وكمان مفيش فايدة من إعادة المحاولة
          بسرعة. بنكاش الفشل ٥ دقايق ونسجّله سطر عادي. */
-      if (/forbidden|not-authorized|not-participant|item-not-found/i.test(msg)) {
+      if (/rate-overlimit|rate.?limit|429|too many/i.test(msg)) {
+        /* rate-overlimit معناها واتساب رافض groupMetadata للجروب ده (غالبًا نفس سبب
+           الـforbidden: البوت مش عضو). مكانها مش [ERIN-ERR]، والكاش القديم كان
+           ١٠ ثواني فكان بيعيد النداء كل ١٥ ثانية ويزوّد الضغط — بقى ٣٠ دقيقة. */
+        console.log('[ERIN-DEV] devLids rate-limited', chat, msg.slice(0, 40));
+        devLidCache.set(chat, { t: Date.now() - DEV_LIDS_TTL + 30 * 60 * 1000, ids: (e && e.ids) || ids });
+      } else if (/forbidden|not-authorized|not-participant|item-not-found/i.test(msg)) {
         console.log('[ERIN-DEV] group not readable', chat, msg.slice(0, 40));
         devLidCache.set(chat, { t: Date.now() - DEV_LIDS_TTL + 5 * 60 * 1000, ids: (e && e.ids) || ids });
       } else {
@@ -1436,7 +1442,10 @@ const nomentionHook = async (m, a) => {
     }
     for (const mm of (m.text || m.body || '').matchAll(/@(\d{6,})/g)) ments.push(mm[1]);
     if (ments.length) console.log('[ERIN-NOMENTION] mentions', JSON.stringify(ments), 'chat', chat);
-    const devLids = await devLidsIn(chat);
+    if (!ments.length) return false;
+    /* النداء مش محتاجينه غير لو فيه منشن مش معروف بالرقم. قبل كده كل رسالة في
+       الجروب كانت بتضرب groupMetadata حتى لو مفيش منشن خالص. */
+    const devLids = ments.some(x => DEV_IDS.has(x)) ? new Set() : await devLidsIn(chat);
     if (!ments.some(x => DEV_IDS.has(x) || devLids.has(x))) return false;
     const senders = [m.sender, m.key?.participant, m.key?.participantAlt].filter(Boolean).map(numOf);
     if (senders.some(x => DEV_IDS.has(x) || devLids.has(x))) { console.log('[ERIN-NOMENTION] skip: dev self-mention'); return false; }
