@@ -548,7 +548,8 @@ const pullNumber = async (serviceId, countryId, caller) => {
   /* البانل بيعدل نفس الرسالة، فمفيش داعي نقبل اي رسالة جديدة: waitForMsg كان
      بيلقط رسالة سحب تاني ويقرا منها الارقام — ده اللي خلّى طلب
      whatsapp_call/greece يرجع ارقام مالي (+223). */
-  const ctryMsg = await waitEdit(host.id, hasCtry, Number(process.env.PANEL_COUNTRY_MS || 25000));
+  const ctryMsg = (await waitEdit(host.id, hasCtry, Number(process.env.PANEL_COUNTRY_MS || 25000)))
+    || (await waitForMsg(hasCtry, Number(process.env.PANEL_COUNTRY_MS2 || 15000)));
   T.countryMs = Date.now() - c0;
   if (!ctryMsg) { log('no-country', `${serviceId}/${countryId} ${T.countryMs}ms`); warmMenu(serviceId); return { error: 'slow', stage: 'country', ms: T.countryMs }; }
   const ctryBtn = (ctryMsg.buttons || []).find((b) => ctryRe.test(b.text) && !MONEY_BTN.test(b.text));

@@ -77,12 +77,12 @@ const card = async (conn, m, payload) => {
    الخلفية، فأول .رقم بعد اي نشر مبيستناش نداء البانل اللي ممكن ياخد ثواني. */
 /* المنيو = اربع خدمات بس اللي المصدر عنده مخزون ليها. ايمو/انستا/تيك توك اتشالوا
    بقرار صاحب البوت: مفيش لهم pools عند المصدر. */
-const MENU_ORDER = ['whatsapp', 'whatsapp_call', 'facebook', 'telegram'];
+const MENU_ORDER = ['whatsapp_call', 'telegram', 'facebook', 'whatsapp'];
 const STATIC_SERVICES = [
-  { id: 'whatsapp', label: 'واتساب' },
   { id: 'whatsapp_call', label: 'واتساب كول' },
-  { id: 'facebook', label: 'فيسبوك' },
   { id: 'telegram', label: 'تليجرام' },
+  { id: 'facebook', label: 'فيسبوك' },
+  { id: 'whatsapp', label: 'واتساب' },
 ];
 const orderMenu = (list) => {
   const byId = new Map((Array.isArray(list) ? list : []).map((x) => [String((x && x.id) || '').toLowerCase(), x]));
