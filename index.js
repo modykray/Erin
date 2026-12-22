@@ -69,8 +69,14 @@ import { guardHook as erinGuardHook, setGuardApi as erinGuardApi } from './lib/g
 
 installDecoder();
 
-/* Channel jid: starts from the old id, then resolved from the invite link once connected */
-globalThis.CH_JID = '120363434971453417@newsletter';
+/* قناة اللابل: آخر id اتحل بنجاح بيتحفظ على الفوليوم، وبنبدأ بيه من أول لحظة.
+   قبل كده كان البوت بيبدأ بـ120363434971453417 (قناة قديمة) لحد ما التحقق يخلص بعد
+   ~20-40 ثانية، فأي رسالة بتتبعت في أول ثواني بعد أي ريستارت كان لابلها بيفتح
+   القناة القديمة — وده اللي كان بيحصل مع «إيرين بوت». الافتراضي بقى القناة اللي
+   لينكات البوت نفسها بتشاور عليها (0029Vb9ug... → 120363432836905065). */
+const CH_FILE = (process.env.SESSION_PATH ? process.env.SESSION_PATH.replace(/\/[^/]*$/, '') : '/data') + '/erin_channel_id.json';
+const CH_LAST = (() => { try { return String(JSON.parse(fs.readFileSync(CH_FILE, 'utf8'))?.id || '').trim(); } catch { return ''; } })();
+globalThis.CH_JID = CH_LAST || '120363432836905065@newsletter';
 
 /* ===== متسيبش أي rejection/exception يوقّع البوت كله ===== */
 process.on('unhandledRejection', (e) => { console.error('[ERIN-UNHANDLED]', e?.message || e); });
@@ -157,7 +163,10 @@ const chTimer = setInterval(async () => {
     if (meta?.id) {
       globalThis.CH_JID = meta.id;
       client.config.info.idChannel = meta.id;
-      console.log('✅ Channel resolved:', meta.id);
+      try { fs.writeFileSync(CH_FILE, JSON.stringify({ id: meta.id, at: new Date().toISOString() })); } catch {}
+      /* الاسم مع الـid: اللابل اللي بيتفتح بيه هو القناة دي، وبنطبعها عشان نتأكد
+         إن اللي بيتفتح هو القناة اللي لينكات البوت بتشاور عليها مش قناة قديمة. */
+      console.log('[ERIN-CHANNEL] resolved', JSON.stringify({ id: meta.id, name: meta.name || null, invite: CH_INVITE, boot: CH_LAST || null }));
       clearInterval(chTimer);
     }
   } catch (e) { console.log('channel resolve failed:', e?.message); }
