@@ -8,6 +8,20 @@ import { startSubWatch } from "./lib/sub_watch.js";
 import { makeStoreLock } from "./lib/store_lock.js";
 import { PAIR_CODE } from "./lib/paircode.js";
 
+/* كام نسخة نحتفظ بها. 6 نسخ تغطي آخر ساعة تقريبًا بمعدل النشر/الريستارت الحالي. */
+const SNAP_KEEP = Number(process.env.SUB_SNAP_KEEP || 6);
+
+/* نسخة قبل أي إعادة تشغيل ذاتية: الريستارت بييجي والبوت واقع، فلو النسخة فشلت
+   بنكمل الريستارت (الوضع أسوأ من غيره) بس بنسجّل سطر أحمر واضح. */
+const snapBeforeRestart = (why) => {
+  try {
+    const r = snapshotStore({ keep: SNAP_KEEP });
+    if (r?.ok) console.log('[ERIN-SNAP] pre-restart ' + JSON.stringify({ why, dir: r.dir, copied: r.copied }));
+    else console.error('[ERIN-ERR] sub snapshot before restart failed', JSON.stringify({ why, ...r }));
+    return r;
+  } catch (e) { console.error('[ERIN-ERR] sub snapshot before restart', String(e?.message || e).slice(0, 100)); return { ok: false }; }
+};
+
 async function sub(client) {
   /* الحارس بيتعمل بعد load — بنعلنه هنا عشان مستمعي ready يستخدموه من غير ترتيب */
   let subWatch = null;
@@ -15,6 +29,14 @@ async function sub(client) {
   /* جلسات البوتات الفرعية بتتخزن على مسار نسبي جوّه الحاوية، فبتتمسح مع كل نشر.
      بنحولها للفوليوم قبل أي load عشان الجلسات تفضل. */
   ensureSubStore({ log: (...a) => console.log(...a) });
+
+  /* نسخة أمان من المخزن قبل أي حاجة تلمسه (قبل الدكتور وقبل التحميل) — كل نشر بياخد
+     نسخة زي ما لقى المخزن. ده اللي بيضمن إن فيه نسخة قريبة دايمًا لو التحميل رجع صفر. */
+  try {
+    const snap = snapshotStore({ keep: SNAP_KEEP });
+    console.log('[ERIN-SNAP] boot ' + JSON.stringify(snap));
+    if (!snap?.ok) console.error('[ERIN-ERR] sub snapshot at boot failed', JSON.stringify(snap));
+  } catch (e) { console.error('[ERIN-ERR] sub snapshot at boot', e?.message); }
 
   /* دكتور المخزن: لازم يشتغل **قبل** أي فتح للمخزن (قبل new SubBots وقبل setConfig)،
      وأي شارد مش بيفتح بيتنقل لجانب بدل ما البوت يقع بـ"Database failed to open".
@@ -200,6 +222,7 @@ async function sub(client) {
      والسوكت الميت (حتى اللي شكله مفتوح) بيرجع بنفس الجلسة — من غير لمس الكريدنشالز. */
   try {
     subWatch = startSubWatch({
+      beforeRestart: (why) => snapBeforeRestart(why || 'escalate'),
       list: () => (global.subBots?.list?.() || []).map((b) => b.id),
       getBot: (uid) => { try { return global.subBots?.get?.(uid) || null; } catch { return null; } },
       /* آخر كود/سبب قطع مسجّل من واتساب — بيتطبع قبل أي إغلاق قسري */
