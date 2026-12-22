@@ -493,7 +493,22 @@ export const buttonHook = async (m) => {
       const svc = adapter.services().find((x) => x.label === shown);
       return svc ? '.رقم_خ س ' + svc.id : null;
     })();
-    if (cmd) { m.text = cmd; m.body = cmd; LOG('button', cmd); return false; }
+    if (cmd) {
+      m.text = cmd; m.body = cmd; LOG('button', cmd);
+      /* الضغطة بتتنفذ هنا على طول. قبل كده كنا بنحط النص ونسيب الديسپاتشر
+         ياخده — بس الديسپاتشر بيكون خلص شغله قبل الهوك، فالضغطة كانت بتضيع
+         من غير أي رد. */
+      try {
+        const conn = (typeof m.client === 'function') ? await m.client() : null;
+        if (conn && /^[.]?رقم_خ/.test(cmd)) {
+          const rest = cmd.replace(/^[.]/, '').replace(/^رقم_خ\s*/, '').trim();
+          LOG('button-run', rest);
+          await choice(m, { conn, text: rest });
+          return true;
+        }
+      } catch (e) { ERR('button-run', e); }
+      return false;
+    }
     LOG('button-foreign', (id || shown).slice(0, 40));
     return true;
   } catch (e) { ERR('button', e); return false; }
