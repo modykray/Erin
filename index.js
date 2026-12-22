@@ -12,7 +12,9 @@ import { startAdhan, todayTimes, sendTest as adhanTest, nextPrayer, ADHAN_CHAT }
 import { startDhikr } from './system/dhikr.js';
 import { guardSession, sessionRegistered } from './lib/session_guard.js';
 import { startWatchdog } from './lib/watchdog.js';
-import { startReconnect, markOpen, startDeadSocketWatch, noteCloseCode } from './lib/reconnect.js';
+import { startReconnect, markOpen, startDeadSocketWatch, noteCloseCode, clearTerminal } from './lib/reconnect.js';
+import { vaultRestore, vaultSave, vaultArm } from './lib/session_vault.js';
+import { PAIR_CODE } from './lib/paircode.js';
 import { installSessionImportRoute } from './lib/session_import.js';
 import { installDataRoutes } from './lib/data_ops.js';
 import { installSubRestoreRoute } from './lib/sub_restore.js';
@@ -1889,9 +1891,25 @@ try {
   console.log('[ERIN-AUTH]', JSON.stringify({ session: sp, creds: ok, bytes: size }));
 } catch (e) { console.log('[ERIN-AUTH] check-failed', e?.message); }
 
-if (sessionRegistered() || process.env.ERIN_ALLOW_PAIR === '1') {
+/* ===== علامة pair mode =====
+   /pair-now بيكتب الملف ده ويمسح الجلسة. أول بوت بعده بيفتح سوكت من غير جلسة عشان
+   يطلب كود اقتران جديد، والعلامة بتتشال أول ما الاتصال ينجح. */
+const PAIR_DATA_DIR = process.env.SESSION_PATH ? process.env.SESSION_PATH.replace(/\/[^/]*$/, '') : '/data';
+const PAIR_MARK = PAIR_DATA_DIR + '/erin_pair_mode';
+const pairArmed = (() => { try { return fs.existsSync(PAIR_MARK); } catch { return false; } })();
+
+/* الفوليوم سقط قبل كده ورجع فاضي وضاعت الجلسة. لو مفيش creds مسجّلة، بنرجّع
+   النسخة المشفّرة من الريبو المستقل قبل أي قرار اتصال. */
+if (!sessionRegistered()) {
+  try {
+    const r = await vaultRestore();
+    if (r?.ok) console.log('[ERIN-BOOT] session restored from the off-volume vault before connect');
+  } catch (e) { console.error('[ERIN-ERR] vault restore', String(e?.message || e).slice(0, 120)); }
+}
+
+if (sessionRegistered() || process.env.ERIN_ALLOW_PAIR === '1' || pairArmed) {
   client.start();
-  if (process.env.ERIN_ALLOW_PAIR === '1' && !sessionRegistered()) console.log('[ERIN-BOOT] pair mode: opening a socket to request a pairing code');
+  if ((process.env.ERIN_ALLOW_PAIR === '1' || pairArmed) && !sessionRegistered()) console.log('[ERIN-BOOT] pair mode: opening a socket to request a pairing code');
 } else {
   console.log('[ERIN-BOOT] no registered session — connection NOT opened (pair from GitHub, /session-import will connect)');
   /* من غير جلسة، الأوامر ما بتتحمّلش، والبوتات الفرعية بتشارك نفس السجل فبتقعد
@@ -1904,6 +1922,9 @@ if (sessionRegistered() || process.env.ERIN_ALLOW_PAIR === '1') {
     } catch (e) { console.error('[ERIN-ERR] cmdload', String(e?.message || e).slice(0, 120)); }
   }, 6000);
 }
+
+/* نسخة الكريدز على الريبو المستقل: واحدة بعد الاتصال، وكل ساعة لو اتغيرت */
+try { if (vaultArm()) console.log('[ERIN-VAULT] armed'); } catch (e) { console.error('[ERIN-ERR] vault arm', e?.message); }
 
 /* LID -> phone-number JID for replies, plus send logging */
 /* ===== group activity counter (used by .ترتيب and the intro card) ===== */
@@ -1962,6 +1983,50 @@ globalThis.__erinLiveSock = () => client.sock;
    مفيش قراءة ولا أي فعل تاني. لو السر مش متظبط المسار بيرجع 404. */
 /* مؤقت: /start لـsmslybot للتأكد إن الإرسال شغال — بيتشال بعد ما يخلص */
 try { global.webRoutes.push({ prefix: '/suno-accounts', handler: sunoAdminRoute }); console.log('[ERIN-SUNO] admin route on /suno-accounts'); } catch (e) { console.error('[ERIN-ERR] suno route', e?.message); }
+
+/* ===== /pair-now: الاقتران بطلب واحد وقت ما يكون جاهز على شاشة الأجهزة المرتبطة =====
+   POST بس (بتوكن الأدمن زي باقي المسارات). بيعمل نسخة احتياطية للجلسة الحالية،
+   بيمسحها، بيكتب علامة pair mode، بيرجّع الكود والصلاحية، وبعدها بيخرج بكود فشل
+   عشان Railway يقوم الحاوية وأول اتصال يطلب الكود من واتساب. */
+try {
+  global.webRoutes.push({
+    prefix: '/pair-now',
+    handler: async (req, res) => {
+      const out = (code, obj) => {
+        res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+        res.end(JSON.stringify(obj));
+      };
+      if (String(req.method).toUpperCase() !== 'POST') return out(405, { ok: false, why: 'post-only' });
+      try {
+        const sp = String(process.env.SESSION_PATH || './session').replace(/\/+$/, '');
+        const number = String(process.env.ERIN_MAIN_NUMBER || process.env.BOT_NUMBER || '').replace(/\D/g, '');
+        const bak = PAIR_DATA_DIR + '/session_backup_' + Date.now();
+        if (fs.existsSync(sp)) { try { fs.cpSync(sp, bak, { recursive: true }); } catch {} }
+        try { fs.rmSync(sp, { recursive: true, force: true }); } catch {}
+        try { fs.mkdirSync(sp, { recursive: true }); } catch {}
+        fs.writeFileSync(PAIR_MARK, JSON.stringify({ at: new Date().toISOString(), number }));
+        try { clearTerminal(); } catch {}
+        try { setReconnectPaused(true); } catch {}
+        console.log('[ERIN-PAIR] armed', JSON.stringify({ number, backedUpTo: bak, codeSet: !!PAIR_CODE }));
+        out(200, {
+          ok: true,
+          armed: true,
+          number,
+          code: PAIR_CODE || null,
+          codeSet: !!PAIR_CODE,
+          validSec: 160,
+          readyInSec: 30,
+          note: 'container restarts now; the first socket asks WhatsApp for this code',
+        });
+        setTimeout(() => process.exit(1), 800)?.unref?.();
+      } catch (e) {
+        console.error('[ERIN-PAIR] failed', String(e?.message || e).slice(0, 120));
+        out(500, { ok: false, why: String(e?.message || e).slice(0, 120) });
+      }
+    },
+  });
+  console.log('[ERIN-PAIR] route on /pair-now');
+} catch (e) { console.error('[ERIN-ERR] pair route', e?.message); }
 
 /* خدمة الأرقام كـchild process جوه نفس الكونتينر — معزولة تمامًا عن سوكتات واتساب.
    البوت بيعرّضها على /lost/* بنفس توكنها، و/health بيوري حالتها. */
@@ -2022,7 +2087,19 @@ const wrapTimer = setInterval(() => {
     };
     console.log('[ERIN-SEND] queue on gap=' + SEND_GAP_MS + 'ms/chat global=' + SEND_GLOBAL_GAP_MS + 'ms stale=' + STALE_S + 's');
   } catch (e) { console.error('[ERIN-ERR] send queue wrap', e?.message); }
-  try { sock.ev.on('connection.update', (u) => { noteConnection(u); if (u?.connection === 'open') markOpen(); if (u?.connection === 'close') noteCloseCode(u?.lastDisconnect?.error?.output?.statusCode); guardSession(u, client).catch(() => {}); }); } catch {}
+  try { sock.ev.on('connection.update', (u) => {
+    noteConnection(u);
+    if (u?.connection === 'open') {
+      markOpen();
+      /* اتصال نجح: الحالة النهائية اتشالت، وعلامة pair mode اتشالت (اقتران خلص)،
+         وخدنا نسخة من الكريدز على الريبو المستقل. */
+      try { clearTerminal(); } catch {}
+      try { if (fs.existsSync(PAIR_MARK)) fs.rmSync(PAIR_MARK, { force: true }); } catch {}
+      try { vaultSave('open').catch(() => {}); } catch {}
+    }
+    if (u?.connection === 'close') noteCloseCode(u?.lastDisconnect?.error?.output?.statusCode);
+    guardSession(u, client).catch(() => {});
+  }); } catch {}
   try {
     sock.ev.on('messaging-history.set', (h) => {
       const arr = (h && h.messages) || [];
