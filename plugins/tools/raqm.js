@@ -75,6 +75,22 @@ const card = async (conn, m, payload) => {
 /* ===== قائمة الخدمات ===== */
 /* المنيو ثابت: مبنستناش نداء للمصدر عشان نبعته. القايمة الحقيقية بتتجاب في
    الخلفية، فأول .رقم بعد اي نشر مبيستناش نداء البانل اللي ممكن ياخد ثواني. */
+/* المنيو = اربع خدمات بس اللي المصدر عنده مخزون ليها. ايمو/انستا/تيك توك اتشالوا
+   بقرار صاحب البوت: مفيش لهم pools عند المصدر. */
+const MENU_ORDER = ['whatsapp', 'whatsapp_call', 'facebook', 'telegram'];
+const STATIC_SERVICES = [
+  { id: 'whatsapp', label: 'واتساب' },
+  { id: 'whatsapp_call', label: 'واتساب كول' },
+  { id: 'facebook', label: 'فيسبوك' },
+  { id: 'telegram', label: 'تليجرام' },
+];
+const orderMenu = (list) => {
+  const byId = new Map((Array.isArray(list) ? list : []).map((x) => [String((x && x.id) || '').toLowerCase(), x]));
+  const out = MENU_ORDER.map((id) => byId.get(id)).filter(Boolean).map((x) => ({ id: x.id, label: x.label }));
+  return out.length ? out : STATIC_SERVICES.slice();
+};
+const isMenuService = (id) => MENU_ORDER.includes(String(id || '').toLowerCase());
+
 let liveServices = null;
 let refreshing = false;
 const refreshServices = () => {
@@ -89,17 +105,22 @@ const refreshServices = () => {
 try { const t = setTimeout(refreshServices, 3000); t.unref?.(); } catch {}
 
 const sendServices = async (conn, m, chat) => {
-  const list = (liveServices && liveServices.length) ? liveServices : adapter.services();
+  const t0 = Date.now();
+  const list = orderMenu((liveServices && liveServices.length) ? liveServices : adapter.services());
   state.set(chat, { services: list, serviceId: null, countryId: null, numbers: [] });
   if (!liveServices) refreshServices();
   const lines = list.map((s, i) => `${i + 1}) ${s.label}`);
   const body = ['📱 *اختار الخدمة*', '', lines.join('\n'), '', '> دوس على الزرار تحت أو اكتب رقم الخدمة'].join('\n');
-  const buttons = list.slice(0, 6).map((s, i) => btn(s.label, `.رقم خ س ${i + 1}`));
-  return card(conn, m, {
+  /* الزرار بيشيل id الخدمة نفسه مش ترتيبها: زرار قديم ما يقدرش يفتح خدمة تانية
+     بالغلط ولا خدمة اتشالت من المنيو. */
+  const buttons = list.slice(0, 6).map((s) => btn(s.label, `.رقم خ س ${s.id}`));
+  const out = await card(conn, m, {
     caption: body,
     footer: adapter.isReady() ? 'الأرقام بتيجي من المصدر المتوصل' : 'المصدر لسه مش متوصل',
     buttons,
   });
+  LOG('menu-sent', `${chat} ${Date.now() - t0}ms n=${list.length}`);
+  return out;
 };
 
 /* ===== قائمة الدول ===== */
@@ -258,6 +279,7 @@ const numbersText = (st, nums) => {
 const sendNumbers = async (conn, m, chat) => {
   const st = state.get(chat);
   if (!st || !st.serviceId || !st.countryId) return sendServices(conn, m, chat);
+  if (!isMenuService(st.serviceId)) return sendServices(conn, m, chat);
   /* رسالة تقدّم فورية: السحب بياخد ثواني، ومفيش حاجة أسوأ من دقيقة صامتة.
      بنمسحها أول ما النتيجة توصل (أو أول ما نفشل) عشان الشات ما يبقاش فيه زحمة. */
   const prog = await conn.sendMessage(m.chat, { text: '⏳ بجيب الأرقام…' }, { quoted: m }).catch(() => null);
@@ -373,9 +395,11 @@ const choice = async (m, { conn, text }) => {
     if (action === 'ن') return sendOnline(conn, m, chat);
 
     if (action === 'س') {
-      const list = st.services || (await adapter.listServices());
-      const svc = list[arg - 1];
-      if (!svc) return m.reply('❌ اختار رقم خدمة من الليستة. اكتب .رقم من الأول.');
+      const list = orderMenu(st.services || (await adapter.listServices()));
+      const raw = String(argRaw || '').trim();
+      let svc = list.find((x) => String(x.id).toLowerCase() === raw.toLowerCase()) || null;
+      if (!svc && /^[0-9]+$/.test(raw)) svc = list[Number(raw) - 1] || null;
+      if (!svc || !isMenuService(svc.id)) return m.reply('❌ الخدمة دي مش متاحة. اكتب .رقم من الأول.');
       return sendCountries(conn, m, chat, svc.id);
     }
 
@@ -421,8 +445,8 @@ const numeric = async (m, { conn, text }) => {
     return true;
   }
   if (st.services && st.services.length && !st.serviceId) {
-    const svc = st.services[n - 1];
-    if (!svc) return false;
+    const svc = orderMenu(st.services)[n - 1];
+    if (!svc || !isMenuService(svc.id)) return false;
     await sendCountries(conn, m, chat, svc.id);
     return true;
   }
