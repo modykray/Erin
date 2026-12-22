@@ -2005,6 +2005,9 @@ globalThis.__erinLiveSock = () => client.sock;
 /* مؤقت: /start لـsmslybot للتأكد إن الإرسال شغال — بيتشال بعد ما يخلص */
 try { global.webRoutes.push({ prefix: '/suno-accounts', handler: sunoAdminRoute }); console.log('[ERIN-SUNO] admin route on /suno-accounts'); } catch (e) { console.error('[ERIN-ERR] suno route', e?.message); }
 
+/* اختبار الأزرار الذاتي: بيولّد ضغطة زي واتساب ويمرّرها على الهوك الحقيقي، وكل الإرسال بيتحوّل لسجل. */
+try { const { installButtonSelftestRoute } = await import('./lib/btn_selftest.js'); installButtonSelftestRoute(client); } catch (e) { console.error('[ERIN-ERR] btn-selftest route', e?.message); }
+
 /* ===== /pair-now: الاقتران بطلب واحد وقت ما يكون جاهز على شاشة الأجهزة المرتبطة =====
    POST بس (بتوكن الأدمن زي باقي المسارات). بيعمل نسخة احتياطية للجلسة الحالية،
    بيمسحها، بيكتب علامة pair mode، بيرجّع الكود والصلاحية، وبعدها بيخرج بكود فشل
