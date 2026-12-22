@@ -546,8 +546,18 @@ const runButtonCommand = async (m, id, clientArg = null) => {
       BTN_T(6, { via, ok: true, ms: Date.now() - t0 });
       return true;
     };
-    /* البلجن الخام الأول: بياخد (m, ctx, client). الغلاف cmd.execute بيقصر الوسيط
-       التالت، وmenu2 بتحتاجه (getAllCommands). */
+    /* البلجن الخام من ملفه: الغلاف cmd.execute بيقصر الوسيط التالت (menu2 بتقرا
+       bot.getAllCommands من الوسيط التالت فبتقع). بنستورد الملف وننادي default
+       بنفس توقيع المكتبة (m, ctx, client). */
+    if (cmd.__filePath) {
+      try {
+        const { pathToFileURL } = await import('node:url');
+        const mod = await import(pathToFileURL(String(cmd.__filePath)).href);
+        const fn = mod?.default;
+        if (typeof fn === 'function') return await run(fn, 'module');
+        BTN_T(5, { found: true, via: 'module-no-default' });
+      } catch (e) { ERR('btn-module', e); BTN_T(6, { via: 'module', ok: false, err: String(e?.message || e).slice(0, 90) }); }
+    }
     for (const key of ['handler', 'run']) {
       if (typeof cmd[key] === 'function') return await run(cmd[key], key);
     }
