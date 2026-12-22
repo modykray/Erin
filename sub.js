@@ -102,6 +102,20 @@ async function sub(client) {
   /* إعادة المحاولة على القطع العابر (500 / Stream Errored): الجلسة بتفضل، والبوت
      بيرجع لوحده بدل ما يحتاج ربط جديد. الخروج الحقيقي (401) بيتعامل معاه كموت فوري. */
   const sessionRetry = new SessionRetry({ log: (t, o) => console.log('[ERIN-RETRY] ' + t, JSON.stringify(o || {})) });
+  const retryLogMain = (t, o) => console.log('[ERIN-MAIN] ' + t, JSON.stringify(o || {}));
+  /* إعادة التوصيل الموحّدة لسلسلة الريتري: نفس اللي الواتش‑دوج بيعمله — start الأول
+     (هو اللي بيفتح سوكت جديد فعلًا)، وrestart كبديل لو مفيش start.
+     من غير stop قبلها: stop ثم start بيفتح اتصالين بنفس الجلسة وواتساب بيرد 401 conflict. */
+  const reconnectBot = async (uid) => {
+    const b = global.subBots?.get?.(uid) || null;
+    const fn = b && (typeof b.start === 'function' ? b.start : (typeof b.restart === 'function' ? b.restart : null));
+    if (!fn) {
+      console.log('[ERIN-RETRY] reconnect-no-fn', JSON.stringify({ uid: String(uid).slice(0, 8), start: typeof b?.start, restart: typeof b?.restart }));
+      throw new Error('no-reconnect-fn');
+    }
+    await fn.call(b, true);
+  };
+  const isConnected = (uid) => { try { const b = global.subBots?.get?.(uid); return !!(b && b.connected === true && b.sock && b.sock.user); } catch { return false; } };
 
   /* المستمعين بيتسجلوا **قبل** load: البوتات المحفوظة بتتصل جوّه load، والحدث كان
      بيضيع قبل ما المستمع يتسجل — فمفيش "Connected!" ولا نسخة احتياطية ولا متابعة
@@ -112,7 +126,7 @@ async function sub(client) {
     try {
       sessionRetry.reset(uid);
       const bot = global.subBots?.get?.(uid);
-      installNukeGuard({ uid, bot, codeOf: (u) => lastCode.get(u), rawOf: (u) => lastRaw.get(u), retry: sessionRetry, log: (t, o) => console.log('[ERIN-RETRY] ' + t, JSON.stringify(o || {})) });
+      installNukeGuard({ uid, bot, codeOf: (u) => lastCode.get(u), rawOf: (u) => lastRaw.get(u), retry: sessionRetry, log: (t, o) => console.log('[ERIN-RETRY] ' + t, JSON.stringify(o || {})), reconnect: reconnectBot, connected: isConnected, logMain: retryLogMain });
     } catch (e) { console.log('[ERIN-RETRY] guard-fail', String(e?.message || e).slice(0, 80)); }
     /* تشخيص الإرسال: بنلف sendMessage/relayMessage عشان نعرف كل رسالة خارجة نجحت ولا فشلت.
        من غير ده أي فشل في الإرسال بيعدي صامت (الأمر بيتنفذ والرد مبيوصلش). */
