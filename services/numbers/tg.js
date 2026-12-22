@@ -1004,7 +1004,9 @@ export const panelCheck = async (target, { join = false } = {}) => {
 /* ===== ترافيك قنوات الأوتو-بوت =====
    البانل بينشر كل حدث في قنواته: الدولة + الخدمة + الرقم، و🔑 لو الكود وصل.
    بنقرأ القنوات دي ونعد تكرار الدولة لكل خدمة، والنسبة بتطلع من التكرار نفسه. */
-const TRAFFIC_CHANNELS = String(process.env.NUMBERS_TRAFFIC_CHANNELS || '-1003646225906,-1003690918154')
+/* قناة واحدة بس: التانية (-1003690918154) بترجع CHANNEL_INVALID من ناحية تيليجرام،
+   وقراءتها كل طلب كانت بتضيع وقت وترجّع صفر. اللي مش موجود مش بنقراه. */
+const TRAFFIC_CHANNELS = String(process.env.NUMBERS_TRAFFIC_CHANNELS || '-1003646225906')
   .split(',').map((x) => Number(String(x).trim())).filter((x) => Number.isFinite(x) && x !== 0);
 const TRAFFIC_WINDOW_MS = Number(process.env.NUMBERS_TRAFFIC_WINDOW_MIN || 30) * 60 * 1000;
 const TRAFFIC_LIMIT = Number(process.env.NUMBERS_TRAFFIC_LIMIT || 800);
@@ -1026,11 +1028,15 @@ const parseTrafficText = (text, at) => {
 };
 
 let trafficCache = { at: 0, events: [], channels: [] };
+const deadChannels = new Set();
 const trafficEvents = async (fresh) => {
   if (!fresh && trafficCache.at && Date.now() - trafficCache.at < 60000) return trafficCache;
   const events = [];
   const used = [];
   for (const id of TRAFFIC_CHANNELS) {
+    /* قناة رجّعت خطأ قاتل (CHANNEL_INVALID / 400) بنسيبها لآخر العملية بدل ما
+       نعيد عليها كل طلب — القراءة الفاشلة مش بترجّع أرقام ولا بتنفع. */
+    if (deadChannels.has(id)) { used.push({ id, skipped: true }); continue; }
     try {
       const h = await client.getHistory(id, { limit: TRAFFIC_LIMIT });
       let n = 0;
@@ -1041,7 +1047,14 @@ const trafficEvents = async (fresh) => {
         if (parsed.length) { events.push(...parsed); n += parsed.length; }
       }
       used.push({ id, events: n });
-    } catch (e) { used.push({ id, error: String((e && e.message) || e).slice(0, 70) }); }
+    } catch (e) {
+      const why = String((e && e.message) || e).slice(0, 70);
+      if (/CHANNEL_INVALID|CHANNEL_PRIVATE|400/i.test(why)) {
+        deadChannels.add(id);
+        log('traffic-dead', `${id} ${why} — skipped from now on`);
+      }
+      used.push({ id, error: why });
+    }
   }
   trafficCache = { at: Date.now(), events, channels: used };
   log('traffic', used.map((u) => `${u.id}:${u.events != null ? u.events : 'err'}`).join(' ') + ` total=${events.length}`);
