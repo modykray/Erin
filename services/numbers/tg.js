@@ -442,14 +442,15 @@ const cache = { services: null, servicesAt: 0, svcMsg: null, countries: new Map(
 const hasSvc = (m, re) => !!m && (m.buttons || []).some((b) => re.test(b.text) && !MONEY_BTN.test(b.text));
 
 const serviceMenu = async (serviceId) => {
-  const re = SMSLY_SERVICE[String(serviceId || '').toLowerCase()];
+  const key = String(serviceId || '').toLowerCase();
+  const re = SMSLY_SERVICE[key];
   if (!re) throw new Error('unknown-service');
-  const reused = cache.svcMsg && Date.now() - cache.svcMsg.at < 5 * 60 * 1000 && hasSvc(cache.svcMsg, re);
+  const reused = cache.svcMsg && cache.svcMsg.svc === key && Date.now() - cache.svcMsg.at < 5 * 60 * 1000 && hasSvc(cache.svcMsg, re);
   if (reused) return cache.svcMsg;
   const menu = await sendText('Get Number');
   const msg = hasSvc(menu, re) ? menu : await waitForMsg((m) => hasSvc(m, re), 20000);
   if (!msg) return null;
-  cache.svcMsg = { id: msg.id, at: Date.now(), buttons: msg.buttons || [] };
+  cache.svcMsg = { id: msg.id, svc: key, at: Date.now(), buttons: msg.buttons || [] };
   return msg;
 };
 
@@ -465,7 +466,7 @@ const botServices = async () => {
   }).filter(Boolean);
   if (!list.length) { log('services-empty', `${((ready2?.buttons) || []).map((b) => b.text).join('|').slice(0, 80)}`); return []; }
   cache.services = list; cache.servicesAt = Date.now();
-  if (ready2 && ready2.id) cache.svcMsg = { id: ready2.id, at: Date.now(), buttons: ready2.buttons || [] };
+  if (ready2 && ready2.id) cache.svcMsg = { id: ready2.id, svc: null, at: Date.now(), buttons: ready2.buttons || [] };
   return list;
 };
 
