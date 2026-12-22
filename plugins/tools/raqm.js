@@ -124,9 +124,9 @@ const sendServices = async (conn, m, chat) => {
 };
 
 /* ===== قائمة الدول ===== */
-/* كارت الدول: واتساب بيرفض أي كارت أكتر من ١٠ زراير، والرفض معناه صمت تام.
-   فالصفحة ٧ دول + ٣ أزرار تنقّل = ١٠ بالظبط، والباقي بيتبقى في «دول تانية». */
-const CTRY_PAGE = 7;
+/* كارت الدول: صاحب البوت عايز ١٠ دول بالظبط في الكارت — لا أقل ولا أكتر.
+   ١٠ دول + زرارين تنقّل = ١٢ زرار، وده اللي كان شغال أيام السبت من غير مشاكل. */
+const CTRY_PAGE = 10;
 const sendCountries = async (conn, m, chat, serviceId, page = 0) => {
   const t0 = Date.now();
   LOG('tap-step', `1-enter ${chat} ${serviceId} p=${page}`);
@@ -141,12 +141,14 @@ const sendCountries = async (conn, m, chat, serviceId, page = 0) => {
   state.set(chat, { ...st, serviceId, countries: shown, ctryPage: pg, countryId: null, numbers: [] });
   const lines = shown.map((c, i) => `${i + 1}) ${c.label}`);
   const head = pages > 1 ? `🌍 *اختار الدولة* (${pg + 1}/${pages})` : '🌍 *اختار الدولة*';
-  const body = [`📱 *${svcLabel(serviceId, st)}*`, '', head, '', lines.join('\n'), '', '> دوس على الزرار أو اكتب رقم الدولة'].join('\n');
+  const tail = more ? '> دوس على الزرار أو اكتب رقم الدولة · 🟢 اونلاين: .رقم_خ ن' : '> دوس على الزرار أو اكتب رقم الدولة';
+  const body = [`📱 *${svcLabel(serviceId, st)}*`, '', head, '', lines.join('\n'), '', tail].join('\n');
+  /* ١٠ دول + زرارين بس. «اونلاين» بياخد مكان «دول تانية» في آخر صفحة،
+     وفي الصفحات اللي قبلها بيتكتب في السطر الأخير كأمر. */
   const mk = (rows) => {
     const b = rows.map((c, i) => btn(c.label.slice(0, 24), `.رقم_خ د ${i + 1}`));
     b.push(btn('⬅️ الخدمات', '.رقم_خ ر'));
-    b.push(btn('🟢 اونلاين', '.رقم_خ ن'));
-    if (more) b.push(btn('➡️ دول تانية', '.رقم_خ ص'));
+    b.push(more ? btn('➡️ دول تانية', '.رقم_خ ص') : btn('🟢 اونلاين', '.رقم_خ ن'));
     return b;
   };
   LOG('tap-step', `4-send-attempt ${serviceId} n=${mk(shown).length} p=${pg}`);
