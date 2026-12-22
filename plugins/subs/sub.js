@@ -1,4 +1,6 @@
 import { politeError } from "../../lib/err_reply.js";
+import { toPn } from "../../lib/member.js";
+import { pickPairNumber } from "../../lib/pair_number.js";
 import { isInstallChat, installLink } from "../../lib/install_group.js";
 
 /* رابط القناة: من الإعدادات العامة، ولو مش موجود بيرجع للرابط المعروف */
@@ -30,9 +32,17 @@ if (subBots.list().length >= 30) {
   }
 
   try {
-    const num = m.sender.split("@")[0].replace(/[+\s-]/g, '');
-
-    if (!/^\d+$/.test(num)) return m.reply("⚠️ رقم الهاتف غير صالح");
+    /* الرقم بييجي من هوية المرسل. m.sender ساعات بيكون LID (رقم داخلي مش رقم
+       تليفون) — وده اللي كان بيحفظ أرقام غلط ويطلب كود اقتران عليها. بنختار
+       هوية PN حقيقية، ولو مفيش بنحل الـLID، وبعدها نتحقق من الصيغة الدولية. */
+    let resolved = '';
+    try { resolved = await toPn(conn, m, m.sender); } catch {}
+    const picked = pickPairNumber({ sender: m.sender, key: m.key, resolved });
+    console.log('[ERIN-INSTALL] num', JSON.stringify({ ok: picked.ok, why: picked.why || null, from: picked.from, digits: String(picked.number || '').length, tail: String(picked.number || '').slice(-3) }));
+    if (!picked.ok) {
+      return m.reply("⚠️ مش قادر أقرا رقمك صح من الرسالة. ابعتهولي مكتوب بالصيغة الدولية (مثال: 201554302724) وأنا أكمّل.");
+    }
+    const num = picked.number;
 
     const sub = global.subBots;
     if (!sub) return m.reply("❌ نظام البوتات الفرعية غير متاح");
