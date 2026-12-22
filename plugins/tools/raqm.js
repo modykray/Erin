@@ -538,6 +538,8 @@ const runButtonCommand = async (m, id, clientArg = null) => {
       mentionedJid: m.mentionedJid || [], quotedMessage: m.quoted || null,
       getAllCommands: (...a) => client.getAllCommands(...a),
       commandSystem: client.commandSystem,
+      /* menu2 بيفكّ bot من الوسيط التاني (ctx)، مش التالت */
+      bot: client,
     };
     const t0 = Date.now();
     const run = async (fn, via) => {
