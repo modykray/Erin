@@ -495,7 +495,9 @@ const BTN_TEXT = new Map([
 ]);
 /* تنفيذ أمر جاي من آيدي زرار: بنلاقي البلجن في جدول الأوامر وبنشغّله بنفس الشكل
    اللي بيتشغل بيه لما الأمر يتكتب في الشات (m + ctx فيه args و conn). */
-const BTN_T = (step, obj) => { try { console.log('[BTN-T' + step + ']', JSON.stringify(obj)); } catch {} };
+/* التتبع مقفول افتراضيًا؛ يتفتح بـERIN_BTN_TRACE=1 لما نحتاج نفحص مسار زرار تاني. */
+const BTN_TRACE = String(process.env.ERIN_BTN_TRACE || '') === '1';
+const BTN_T = (step, obj) => { if (!BTN_TRACE) return; try { console.log('[BTN-T' + step + ']', JSON.stringify(obj)); } catch {} };
 
 const findButtonCommand = async (client, name) => {
   try {

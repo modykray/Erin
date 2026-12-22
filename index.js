@@ -793,7 +793,6 @@ const powerTimer = setInterval(() => {
   cs.beforeHandlers.push(khazHook);
   cs.beforeHandlers.push(gamedHook);
   cs.beforeHandlers.push(mtegyHook);
-  cs.beforeHandlers.push(botHook);
   cs.beforeHandlers.push(tafaulHook);
   cs.beforeHandlers.push(pvtHook);
   cs.beforeHandlers.push(notokHook);
@@ -1595,10 +1594,8 @@ const mtegyHook = async (m, a) => {
   } catch (e) { console.error('[ERIN-ERR] mtegy', e?.message); }
   return false;
 };
-/* ===== word بوت anywhere -> one of two funny lines ===== */
-const BOT_LINES = ["> *اسـمـي* ```ايــرن``` *يـاض* 🍷","> *يخلاثي كيوت🥹*","> *انا اهو موجود 🐦*","> *اديك بالشلوط🌚😋*"];
-const botLast = new Map();
-const BOT_TOKENS = new Set(['بوت']);
+/* كلمة «بوت» بقت بلا رد تلقائي: أي ذكر ليها بيمشي عادي، و`.بوت` بيروح لأمر
+   المحادثة (plugins/ai/chat.js) زي أي أمر. اتشال بناءً على طلبه. */
 /* سوكت الرد الصح: سوكت الرسالة نفسها (البوت الفرعي اللي جابتها) وإلا السوكيت الرئيسي.
    قبل كده الهوكس كانت بتنادي client.sock على طول، ولما الجلسة الأساسية تبقى مسجلة خروج
    client.sock بيبقى null فالرد بيقع: Cannot read properties of null (reading 'sendMessage'). */
@@ -1607,24 +1604,6 @@ const sockFor = (m, a) => {
     if (a && a.conn && typeof a.conn.sendMessage === 'function') return a.conn;
   } catch {}
   return globalThis.erinSock || client.sock;
-};
-
-const botHook = async (m, a) => {
-  const sock = sockFor(m, a);
-  try {
-    if (globalThis.erinOff || m.key?.fromMe) return false;
-    const chat = m.chat || m.key?.remoteJid || '';
-    if (!chat || chat.endsWith('@broadcast') || chat.endsWith('@newsletter')) return false;
-    const toks = normAr(m.text || m.body || '').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-    if (!toks.some(t => BOT_TOKENS.has(t))) return false;
-    const now = Date.now();
-    if (now - (botLast.get(chat) || 0) < 10000) return false;
-    botLast.set(chat, now);
-    const line = BOT_LINES[Math.floor(Math.random() * BOT_LINES.length)];
-    await sock.sendMessage(chat, { text: line }, { quoted: m });
-    console.log('[ERIN-BOT] replied in', chat);
-  } catch (e) { console.error('[ERIN-ERR] bot', e?.message); }
-  return false;
 };
 
 /* ===== exact word تفاعل -> random keyboard emoji as a text message ===== */
