@@ -495,14 +495,17 @@ const BTN_TEXT = new Map([
 ]);
 /* تنفيذ أمر جاي من آيدي زرار: بنلاقي البلجن في جدول الأوامر وبنشغّله بنفس الشكل
    اللي بيتشغل بيه لما الأمر يتكتب في الشات (m + ctx فيه args و conn). */
-const findButtonCommand = (client, name) => {
+const findButtonCommand = async (client, name) => {
   try {
-    const all = (typeof client?.getAllCommands === 'function' ? client.getAllCommands() : null) || {};
+    /* getAllCommands بيرجّع Promise في النسخة دي (menu2.js بيستناه بـawait)، فمن غير
+       await الجدول كان بيرجع Promise فاضي وكل ضغطة كانت بتفشل (button-cmd-miss). */
+    const all = (typeof client?.getAllCommands === 'function' ? await client.getAllCommands() : null) || {};
     const list = Array.isArray(all) ? all : Object.values(all || {});
     const want = String(name || '').toLowerCase();
     for (const c of list) {
       if (!c) continue;
-      const names = (Array.isArray(c.command) ? c.command : [c.command]).filter(Boolean).map((x) => String(x).toLowerCase());
+      const rawCmd = c.command ?? c.cmd ?? c.name;
+      const names = (Array.isArray(rawCmd) ? rawCmd : [rawCmd]).filter(Boolean).map((x) => String(x).toLowerCase());
       if (names.includes(want)) return c;
       if (String(c.name || '').toLowerCase() === want) return c;
     }
@@ -520,7 +523,7 @@ const runButtonCommand = async (m, id) => {
     const parts = clean.split(/\s+/);
     const name = parts[0];
     const args = parts.slice(1);
-    const cmd = findButtonCommand(client, name);
+    const cmd = await findButtonCommand(client, name);
     if (!cmd) return false;
     const ctx = {
       args, conn, client, command: name, text: clean, prefix: '.',
