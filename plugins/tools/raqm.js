@@ -388,7 +388,7 @@ const choice = async (m, { conn, text }) => {
     if (action === 'س') {
       const list = orderMenu(st.services || (await adapter.listServices()));
       const raw = String(argRaw || '').trim();
-      let svc = list.find((x) => String(x.id).toLowerCase() === raw.toLowerCase()) || null;
+      let svc = list.find((x) => String(x.id).toLowerCase() === raw.toLowerCase() || String(x.label) === raw) || null;
       if (!svc && /^[0-9]+$/.test(raw)) svc = list[Number(raw) - 1] || null;
       if (!svc || !isMenuService(svc.id)) return m.reply('❌ الخدمة دي مش متاحة. اكتب .رقم من الأول.');
       return sendCountries(conn, m, chat, svc.id);
@@ -483,7 +483,11 @@ export const buttonHook = async (m) => {
       }
       return null;
     };
-    const cmd = pick(id) || pick(shown);
+    const cmd = pick(id) || pick(shown) || (() => {
+      /* رسالة قديمة ضغطتها بتبعت نص الزرار بدل الـid: اسم خدمة معروف ينفع */
+      const svc = adapter.services().find((x) => x.label === shown);
+      return svc ? '.رقم_خ س ' + svc.id : null;
+    })();
     if (cmd) { m.text = cmd; m.body = cmd; LOG('button', cmd); return false; }
     LOG('button-foreign', (id || shown).slice(0, 40));
     return true;
