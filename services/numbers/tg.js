@@ -491,6 +491,22 @@ const botServices = async () => {
   return list;
 };
 
+/* تسخين قايمة الدول في الخلفية: أول ضغطة على خدمة كانت بتستنى البانل لحد ٦٥ ثانية
+   قبل ما تبعت أي حاجة، فالمستخدم كان بيشوف «مفيش رد» خالص. */
+export const warmCountries = (serviceId) => {
+  const key = String(serviceId || '');
+  const c = cache.countries.get(key);
+  if (c && Date.now() - c.at < 10 * 60 * 1000) return Promise.resolve(c.list);
+  cache.ctryBusy = cache.ctryBusy || new Map();
+  if (cache.ctryBusy.has(key)) return cache.ctryBusy.get(key);
+  const p = Promise.resolve()
+    .then(() => botCountries(key))
+    .catch(() => null)
+    .finally(() => { try { cache.ctryBusy.delete(key); } catch {} });
+  cache.ctryBusy.set(key, p);
+  return p;
+};
+
 const botCountries = async (serviceId) => {
   const key = String(serviceId || '');
   const cached = cache.countries.get(key);
@@ -509,7 +525,8 @@ const botCountries = async (serviceId) => {
     const btn = (host.buttons || []).find((b) => re.test(b.text) && !MONEY_BTN.test(b.text));
     if (!btn) continue;
     await press(host.id, btn.data);
-    ctryMsg = (await waitEdit(host.id, looksCountries, 40000)) || (await waitForMsg(looksCountries, 25000));
+    ctryMsg = (await waitEdit(host.id, looksCountries, Number(process.env.PANEL_CTRY_EDIT_MS || 12000)))
+      || (await waitForMsg(looksCountries, Number(process.env.PANEL_CTRY_NEW_MS || 8000)));
   }
   if (!ctryMsg) { log('countries-fail', key); return []; }
   const all = (ctryMsg.buttons || []).map((b) => {
@@ -700,11 +717,20 @@ export const codeFor = (number, caller) => owners.codeFor(number, caller);
    لكل ناحية لوحدها. */
 export const workingCountries = (caller) => owners.workingCountries(caller, (id) => (id === 'unknown' ? 'غير معروف' : arName(id, id)));
 
+/* الخدمات الاربعة اللي المنيو بيعرضها — بنسخّن دولها كلها عشان أي ضغطة ترد فورًا */
+const WARM_SERVICES = ['whatsapp_call', 'telegram', 'facebook', 'whatsapp'];
+export const warmAll = async () => {
+  for (const svc of WARM_SERVICES) {
+    try { await warmCountries(svc); } catch (e) { log('warm-ctry-err', `${svc} ${String(e && e.message || e).slice(0, 60)}`); }
+  }
+};
+
 export async function listPanel() {
   await ensure();
   const services = await botServices();
   let countries = [];
   try { countries = await botCountries(DEFAULT_SERVICE); } catch (e) { log('countries-err', String(e && e.message || e).slice(0, 80)); }
+  Promise.resolve().then(() => warmAll()).catch(() => {});
   return { services, countries };
 }
 

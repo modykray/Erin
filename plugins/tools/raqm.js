@@ -125,7 +125,21 @@ const sendServices = async (conn, m, chat) => {
 
 /* ===== قائمة الدول ===== */
 const sendCountries = async (conn, m, chat, serviceId) => {
-  const list = await adapter.listCountries(serviceId);
+  /* سقف زمني: الضغطة عمرها ما تخلص من غير رد. لو المصدر اتأخر بنقول سطر واحد
+     قصير بدل ما نسيب المستخدم مستني من غير أي رسالة. */
+  const cap = Number(process.env.NUM_COUNTRIES_CAP_MS || 15000);
+  const list = await Promise.race([
+    adapter.listCountries(serviceId).catch(() => []),
+    new Promise((r) => setTimeout(() => r(null), cap)),
+  ]);
+  if (!list) {
+    LOG('countries-timeout', `${chat} ${serviceId} ${cap}ms`);
+    return conn.sendMessage(m.chat, { text: '⚠️ الدول مش راجعة دلوقتي. جرّب تاني بعد شوية.' }, { quoted: m });
+  }
+  if (!Array.isArray(list) || !list.length) {
+    LOG('countries-empty', `${chat} ${serviceId}`);
+    return conn.sendMessage(m.chat, { text: '⚠️ مفيش دول متاحة للخدمة دي دلوقتي.' }, { quoted: m });
+  }
   const st = state.get(chat) || {};
   /* النص والزراير بنفس العدد بالظبط: ١٠ بالكتير، واللي بيتعرض في النص هو اللي ليه زرار */
   const shown = list.slice(0, 10);
