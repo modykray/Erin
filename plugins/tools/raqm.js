@@ -242,18 +242,33 @@ const numbersText = (st, nums) => {
 const sendNumbers = async (conn, m, chat) => {
   const st = state.get(chat);
   if (!st || !st.serviceId || !st.countryId) return sendServices(conn, m, chat);
+  /* رسالة تقدّم فورية: السحب بياخد ثواني، ومفيش حاجة أسوأ من دقيقة صامتة.
+     بنمسحها أول ما النتيجة توصل (أو أول ما نفشل) عشان الشات ما يبقاش فيه زحمة. */
+  const prog = await conn.sendMessage(m.chat, { text: '⏳ بجيب الأرقام…' }, { quoted: m }).catch(() => null);
+  const clearProg = async () => { try { if (prog?.key) await conn.sendMessage(m.chat, { delete: prog.key }); } catch {} };
   let res;
   try {
     res = await adapter.fetchNumbers({ serviceId: st.serviceId, countryId: st.countryId, count: 4 });
   } catch (e) {
+    await clearProg();
     if (e && e.code === adapter.NOT_READY) {
       return conn.sendMessage(m.chat, { text: NOT_READY_TEXT }, { quoted: m });
     }
     LOG('fetch-fail', (e && (e.detail || e.message)) || e);
-    return conn.sendMessage(m.chat, { text: '⏳ المصدر مردش في الوقت. جرّب تاني بعد لحظة.' }, { quoted: m });
+    /* فشل سريع + زرار محاولة تانية بدل انتظار طويل */
+    return card(conn, m, {
+      caption: '⏳ المصدر اتأخر في الرد. مش مشكلة في اختيارك — دوس جرّب تاني.',
+      footer: 'إيرن ييغر',
+      buttons: [btn('🔄 جرّب تاني', '.رقم خ ت'), btn('🌍 تغيير الدولة', '.رقم خ د'), btn('⬅️ الخدمات', '.رقم خ ر')],
+    });
   }
+  await clearProg();
   if (!res || !res.numbers || !res.numbers.length) {
-    return conn.sendMessage(m.chat, { text: '⚠️ مفيش أرقام متاحة للدولة دي دلوقتي. جرّب دولة تانية.' }, { quoted: m });
+    return card(conn, m, {
+      caption: '⚠️ مفيش أرقام متاحة للدولة دي دلوقتي. جرّب دولة تانية.',
+      footer: 'إيرن ييغر',
+      buttons: [btn('🔄 أرقام تانية', '.رقم خ ت'), btn('🌍 تغيير الدولة', '.رقم خ د'), btn('⬅️ الخدمات', '.رقم خ ر')],
+    });
   }
   const clean = dedupe(res.numbers);
   state.setNumbers(chat, clean);

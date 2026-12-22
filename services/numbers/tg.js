@@ -437,21 +437,42 @@ const arName = (id, name) => {
   return name;
 };
 
-const cache = { services: null, servicesAt: 0, svcMsg: null, countries: new Map(), panelAt: 0, panel: null };
+const cache = { services: null, servicesAt: 0, svcMsgs: new Map(), svcWarm: new Map(), countries: new Map(), panelAt: 0, panel: null };
 
 const hasSvc = (m, re) => !!m && (m.buttons || []).some((b) => re.test(b.text) && !MONEY_BTN.test(b.text));
 
-const serviceMenu = async (serviceId) => {
+const MENU_TTL = 4 * 60 * 1000;
+/* رسالة Get Number بتتحول لقايمة دول اول ما تتضغط خدمة، فمينفعش رسالة واحدة
+   تتشارك بين خدمتين — ولا ينفع نفتح واحدة جديدة كل طلب. الحل: رسالة متكاشة
+   لكل خدمة لوحدها، وبنسبق نجهزها في الخلفية بعد اي سحب ناجح. */
+const menuFresh = (key) => {
+  const e = cache.svcMsgs.get(key);
+  const re = SMSLY_SERVICE[key];
+  return e && re && Date.now() - e.at < MENU_TTL && hasSvc(e, re) ? e : null;
+};
+const serviceMenu = async (serviceId, t = null) => {
   const key = String(serviceId || '').toLowerCase();
   const re = SMSLY_SERVICE[key];
   if (!re) throw new Error('unknown-service');
-  const reused = cache.svcMsg && cache.svcMsg.svc === key && Date.now() - cache.svcMsg.at < 5 * 60 * 1000 && hasSvc(cache.svcMsg, re);
-  if (reused) return cache.svcMsg;
+  const hit = menuFresh(key);
+  if (hit) { if (t) t.menuMs = 0; return hit; }
+  const t0 = Date.now();
   const menu = await sendText('Get Number');
-  const msg = hasSvc(menu, re) ? menu : await waitForMsg((m) => hasSvc(m, re), 20000);
+  const msg = hasSvc(menu, re) ? menu : await waitForMsg((m) => hasSvc(m, re), 10000);
   if (!msg) return null;
-  cache.svcMsg = { id: msg.id, svc: key, at: Date.now(), buttons: msg.buttons || [] };
+  cache.svcMsgs.set(key, { id: msg.id, svc: key, at: Date.now(), buttons: msg.buttons || [] });
+  if (t) t.menuMs = Date.now() - t0;
   return msg;
+};
+const warmMenu = (serviceId) => {
+  const key = String(serviceId || '').toLowerCase();
+  if (!SMSLY_SERVICE[key]) return;
+  if (menuFresh(key)) return;
+  const last = cache.svcWarm.get(key) || 0;
+  if (Date.now() - last < 2 * 60 * 1000) return;
+  cache.svcWarm.set(key, Date.now());
+  const t = setTimeout(() => { serviceMenu(key).catch(() => {}); }, 50);
+  try { t.unref?.(); } catch {}
 };
 
 const botServices = async () => {
@@ -466,7 +487,7 @@ const botServices = async () => {
   }).filter(Boolean);
   if (!list.length) { log('services-empty', `${((ready2?.buttons) || []).map((b) => b.text).join('|').slice(0, 80)}`); return []; }
   cache.services = list; cache.servicesAt = Date.now();
-  if (ready2 && ready2.id) cache.svcMsg = { id: ready2.id, svc: null, at: Date.now(), buttons: ready2.buttons || [] };
+  /* المنيو المقروء هنا صالح كمرجع، بس مش بنكاشه كرسالة خدمة: الضغط عليه بيحوّله لقايمة دول خدمة واحدة. */
   return list;
 };
 
@@ -510,16 +531,24 @@ const pullNumber = async (serviceId, countryId, caller) => {
   await ensure();
   const re = SMSLY_SERVICE[String(serviceId || '').toLowerCase()];
   if (!re) throw new Error('unknown-service');
-  const host = await serviceMenu(serviceId);
-  if (!host) return { error: 'fetch-failed' };
+  const T = { at: Date.now(), menuMs: null, pressMs: 0, countryMs: 0, numMs: 0 };
+  const host = await serviceMenu(serviceId, T);
+  if (!host) { log('slow', `${serviceId} menu-timeout`); return { error: 'fetch-failed', stage: 'menu' }; }
   const svcBtn = (host.buttons || []).find((b) => re.test(b.text) && !MONEY_BTN.test(b.text));
-  if (!svcBtn) return { error: 'fetch-failed' };
+  if (!svcBtn) return { error: 'fetch-failed', stage: 'menu' };
+  const p0 = Date.now();
   await press(host.id, svcBtn.data);
+  T.pressMs = Date.now() - p0;
   const wanted = String(countryId || '').toLowerCase();
   const ctryRe = new RegExp('^\\s*' + wanted.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i');
   const hasCtry = (m) => !!m && (m.buttons || []).some((b) => ctryRe.test(b.text) && !MONEY_BTN.test(b.text));
-  const ctryMsg = (await waitEdit(host.id, hasCtry, 40000)) || (await waitForMsg(hasCtry, 30000));
-  if (!ctryMsg) { log('no-country', `${serviceId}/${countryId}`); return { error: 'no-numbers' }; }
+  /* فشل سريع: البانل عادةً بيرد في ٢-٦ ثواني. الانتظار الطويل كان بيخلّي المستخدم
+     يستنى دقيقة على رسالة «المصدر مردش في الوقت» — الأفضل نقول بسرعة ونجرّب تاني. */
+  const c0 = Date.now();
+  const ctryMsg = (await waitEdit(host.id, hasCtry, Number(process.env.PANEL_COUNTRY_MS || 15000)))
+    || (await waitForMsg(hasCtry, Number(process.env.PANEL_COUNTRY_MS2 || 12000)));
+  T.countryMs = Date.now() - c0;
+  if (!ctryMsg) { log('no-country', `${serviceId}/${countryId} ${T.countryMs}ms`); warmMenu(serviceId); return { error: 'slow', stage: 'country', ms: T.countryMs }; }
   const ctryBtn = (ctryMsg.buttons || []).find((b) => ctryRe.test(b.text) && !MONEY_BTN.test(b.text));
   if (!ctryBtn) return { error: 'no-numbers' };
   await press(ctryMsg.id, ctryBtn.data);
@@ -533,12 +562,15 @@ const pullNumber = async (serviceId, countryId, caller) => {
     || (m.copies || []).some((c) => /^\+?\d{10,15}$/.test(String(c).trim()))
     || /\+?\d{10,15}/.test(String(m.text || ''))
   );
-  let numMsg = (await waitEdit(ctryMsg.id, hasNum, 45000)) || (await waitForMsg(hasNum, 40000));
+  const n0 = Date.now();
+  let numMsg = (await waitEdit(ctryMsg.id, hasNum, Number(process.env.PANEL_NUM_MS || 20000)))
+    || (await waitForMsg(hasNum, Number(process.env.PANEL_NUM_MS2 || 15000)));
+  T.numMs = Date.now() - n0;
   const grab = (m) => (m?.buttons || []).find((b) => /get number|get a number|رقم جديد/i.test(b.text) && !MONEY_BTN.test(b.text));
   const g = grab(numMsg);
   if (g && !(numMsg?.numbers || []).length) {
     await press(numMsg.id, g.data);
-    numMsg = (await waitEdit(numMsg.id, hasNum, 45000)) || (await waitForMsg(hasNum, 40000));
+    numMsg = (await waitEdit(numMsg.id, hasNum, 20000)) || (await waitForMsg(hasNum, 15000));
   }
   if (!numMsg) return { error: 'no-numbers' };
   const numbers = (numMsg.numbers || []).map((n) => ({ number: n.number, label: n.label })).filter((n) => n.number);
@@ -552,7 +584,10 @@ const pullNumber = async (serviceId, countryId, caller) => {
   if (!numbers.length) {
     for (const h of (String(numMsg.text || '').match(PHONE) || [])) numbers.push({ number: h.trim(), label: '' });
   }
-  if (!numbers.length) return { error: 'no-numbers' };
+  if (!numbers.length) { warmMenu(serviceId); return { error: 'no-numbers', stage: 'numbers', ms: T.numMs }; }
+  T.totalMs = Date.now() - T.at;
+  log('pull-timing', `${serviceId}/${countryId} menu=${T.menuMs} press=${T.pressMs} country=${T.countryMs} nums=${T.numMs} total=${T.totalMs}`);
+  warmMenu(serviceId);
   const at = Date.now();
   for (const n of numbers) { pending.set(norm(n.number), { serviceId, at, caller: who }); }
   for (const [k, v] of pending) if (at - v.at > 30 * 60 * 1000) pending.delete(k);
