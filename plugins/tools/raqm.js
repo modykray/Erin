@@ -124,30 +124,47 @@ const sendServices = async (conn, m, chat) => {
 };
 
 /* ===== قائمة الدول ===== */
-const sendCountries = async (conn, m, chat, serviceId) => {
+/* كارت الدول: واتساب بيرفض أي كارت أكتر من ١٠ زراير، والرفض معناه صمت تام.
+   فالصفحة ٧ دول + ٣ أزرار تنقّل = ١٠ بالظبط، والباقي بيتبقى في «دول تانية». */
+const CTRY_PAGE = 7;
+const sendCountries = async (conn, m, chat, serviceId, page = 0) => {
   const t0 = Date.now();
-  LOG('tap-step', `1-enter ${chat} ${serviceId}`);
+  LOG('tap-step', `1-enter ${chat} ${serviceId} p=${page}`);
   const list = await adapter.listCountries(serviceId);
   LOG('tap-step', `3-response ${serviceId} ${Date.now() - t0}ms n=${Array.isArray(list) ? list.length : 'x'}`);
   const st = state.get(chat) || {};
-  /* النص والزراير بنفس العدد بالظبط: ١٠ بالكتير، واللي بيتعرض في النص هو اللي ليه زرار */
-  const shown = list.slice(0, 10);
-  state.set(chat, { ...st, serviceId, countries: shown, countryId: null, numbers: [] });
+  const all = Array.isArray(list) ? list : [];
+  const pages = Math.max(1, Math.ceil(all.length / CTRY_PAGE));
+  const pg = Math.max(0, Math.min(Number(page) || 0, pages - 1));
+  const shown = all.slice(pg * CTRY_PAGE, pg * CTRY_PAGE + CTRY_PAGE);
+  const more = (pg + 1) * CTRY_PAGE < all.length;
+  state.set(chat, { ...st, serviceId, countries: shown, ctryPage: pg, countryId: null, numbers: [] });
   const lines = shown.map((c, i) => `${i + 1}) ${c.label}`);
-  const body = [`📱 *${svcLabel(serviceId, st)}*`, '', '🌍 *اختار الدولة*', '', lines.join('\n'), '', '> دوس على الزرار أو اكتب رقم الدولة'].join('\n');
+  const head = pages > 1 ? `🌍 *اختار الدولة* (${pg + 1}/${pages})` : '🌍 *اختار الدولة*';
+  const body = [`📱 *${svcLabel(serviceId, st)}*`, '', head, '', lines.join('\n'), '', '> دوس على الزرار أو اكتب رقم الدولة'].join('\n');
   const mk = (rows) => {
     const b = rows.map((c, i) => btn(c.label.slice(0, 24), `.رقم_خ د ${i + 1}`));
     b.push(btn('⬅️ الخدمات', '.رقم_خ ر'));
-    /* «اونلاين» تحت «الخدمات» في شاشة الدول: البلاد الشغالة للخدمة المختارة */
     b.push(btn('🟢 اونلاين', '.رقم_خ ن'));
+    if (more) b.push(btn('➡️ دول تانية', '.رقم_خ ص'));
     return b;
   };
+  LOG('tap-step', `4-send-attempt ${serviceId} n=${mk(shown).length} p=${pg}`);
   try {
-    return await card(conn, m, { caption: body, footer: 'الدول اللي مش في القايمة مش متاحة دلوقتي', buttons: mk(shown) });
+    const out = await card(conn, m, { caption: body, footer: 'الدول اللي مش في القايمة مش متاحة دلوقتي', buttons: mk(shown) });
+    LOG('tap-step', `5-send-ok ${serviceId} ${Date.now() - t0}ms`);
+    return out;
   } catch (e) {
     ERR('countries-buttons', e);
-    /* لو واتساب رفض العدد، بننزل واحد ونكرر */
-    return card(conn, m, { caption: body, footer: 'الدول اللي مش في القايمة مش متاحة دلوقتي', buttons: mk(shown.slice(0, 9)) });
+    LOG('tap-step', `5-send-err ${serviceId} ${String(e && e.message || e).slice(0, 100)}`);
+    try {
+      const out = await card(conn, m, { caption: body, footer: 'الدول اللي مش في القايمة مش متاحة دلوقتي', buttons: mk(shown.slice(0, 4)) });
+      LOG('tap-step', `6-send-retry-ok ${serviceId}`);
+      return out;
+    } catch (e2) {
+      LOG('tap-step', `6-send-retry-err ${serviceId} ${String(e2 && e2.message || e2).slice(0, 100)}`);
+      return conn.sendMessage(m.chat, { text: body }, { quoted: m });
+    }
   }
 };
 
@@ -390,6 +407,8 @@ const choice = async (m, { conn, text }) => {
 
     if (action === 'ن') return sendOnline(conn, m, chat);
 
+    if (action === 'ص') return sendCountries(conn, m, chat, st.serviceId, (Number(st.ctryPage) || 0) + 1);
+
     if (action === 'س') {
       const list = orderMenu(st.services || (await adapter.listServices()));
       const raw = String(argRaw || '').trim();
@@ -461,6 +480,7 @@ const BTN_IDS = [
   [/^[\.]?رقم[\s_]+خ[\s_]+ن\s*$/, '.رقم_خ ن'],
   [/^[\.]?رقم[\s_]+خ[\s_]+د\s*(\d+)?\s*$/, '.رقم_خ د'],
   [/^[\.]?رقم[\s_]+خ[\s_]+س[\s_]+(\S+)\s*$/, '.رقم_خ س'],
+  [/^[\.]?رقم[\s_]+خ[\s_]+ص\s*$/, '.رقم_خ ص'],
 ];
 const BTN_TEXT = new Map([
   ['🔄 جرّب تاني', '.رقم_خ ت'],
@@ -468,6 +488,7 @@ const BTN_TEXT = new Map([
   ['🔄 تحديث', '.رقم_خ ن'],
   ['🌍 تغيير الدولة', '.رقم_خ د'],
   ['⬅️ الخدمات', '.رقم_خ ر'],
+  ['➡️ دول تانية', '.رقم_خ ص'],
   ['🟢 اونلاين', '.رقم_خ ن'],
 ]);
 export const buttonHook = async (m) => {
