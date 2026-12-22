@@ -536,6 +536,8 @@ const runButtonCommand = async (m, id, clientArg = null) => {
       args, conn, client, command: name, text: clean, prefix: '.',
       chat: m.chat, sender: m.sender,
       mentionedJid: m.mentionedJid || [], quotedMessage: m.quoted || null,
+      getAllCommands: (...a) => client.getAllCommands(...a),
+      commandSystem: client.commandSystem,
     };
     const t0 = Date.now();
     const run = async (fn, via) => {
@@ -544,11 +546,13 @@ const runButtonCommand = async (m, id, clientArg = null) => {
       BTN_T(6, { via, ok: true, ms: Date.now() - t0 });
       return true;
     };
-    if (typeof cmd.execute === 'function') {
-      try { return await run(cmd.execute, 'execute'); } catch (e) { ERR('btn-exec', e); BTN_T(6, { via: 'execute', ok: false, err: String(e?.message || e).slice(0, 90) }); }
-    }
+    /* البلجن الخام الأول: بياخد (m, ctx, client). الغلاف cmd.execute بيقصر الوسيط
+       التالت، وmenu2 بتحتاجه (getAllCommands). */
     for (const key of ['handler', 'run']) {
       if (typeof cmd[key] === 'function') return await run(cmd[key], key);
+    }
+    if (typeof cmd.execute === 'function') {
+      try { return await run(cmd.execute, 'execute'); } catch (e) { ERR('btn-exec', e); BTN_T(6, { via: 'execute', ok: false, err: String(e?.message || e).slice(0, 90) }); }
     }
     if (typeof cmd === 'function') return await run(cmd, 'callable');
     BTN_T(5, { found: true, via: 'none' });
@@ -579,7 +583,9 @@ export const buttonHook = async (m, _ctx = null, clientArg = null) => {
     /* بعض الضغطات بتوصل بآيدي فاضي وبس نص ظاهر (زي «١ ~ التحميل»)، فبنحوّل النص
        لأمر القسم. قبل كده كانت بتتبلع زي الباقي. */
     const fromShown = (v) => {
-      const mm = String(v || '').match(/^\s*(\d{1,2})\s*[~\-\u060C]\s*/);
+      /* الأرقام العربية-الهندية (١٢٣) مش رقم في \d، فبنحوّلها الأول */
+      const norm = String(v || '').replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+      const mm = norm.match(/^\s*(\d{1,2})\s*[~\-\u060C]\s*/);
       return mm ? '.اوامر ' + mm[1] : null;
     };
     const cmd = pick(id) || pick(shown) || fromShown(shown) || (() => {
