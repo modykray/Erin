@@ -125,30 +125,13 @@ const sendServices = async (conn, m, chat) => {
 
 /* ===== قائمة الدول ===== */
 const sendCountries = async (conn, m, chat, serviceId) => {
-  /* سقف زمني: الضغطة عمرها ما تخلص من غير رد. لو المصدر اتأخر بنقول سطر واحد
-     قصير بدل ما نسيب المستخدم مستني من غير أي رسالة. */
-  const cap = Number(process.env.NUM_COUNTRIES_CAP_MS || 15000);
   const t0 = Date.now();
   LOG('tap-step', `1-enter ${chat} ${serviceId}`);
-  LOG('tap-step', `2-request ${serviceId}`);
-  const list = await Promise.race([
-    adapter.listCountries(serviceId)
-      .then((r) => { LOG('tap-step', `3-response ${serviceId} ${Date.now() - t0}ms n=${Array.isArray(r) ? r.length : 'x'}`); return r; })
-      .catch((e) => { LOG('tap-step', `3-response-err ${serviceId} ${Date.now() - t0}ms ${String(e && e.message || e).slice(0, 120)}`); return []; }),
-    new Promise((r) => setTimeout(() => { LOG('tap-step', `3-response-timeout ${serviceId} ${cap}ms`); r(null); }, cap)),
-  ]);
-  if (!list) {
-    LOG('countries-timeout', `${chat} ${serviceId} ${cap}ms`);
-    return conn.sendMessage(m.chat, { text: '⚠️ الدول مش راجعة دلوقتي. جرّب تاني بعد شوية.' }, { quoted: m });
-  }
-  if (!Array.isArray(list) || !list.length) {
-    LOG('countries-empty', `${chat} ${serviceId}`);
-    return conn.sendMessage(m.chat, { text: '⚠️ مفيش دول متاحة للخدمة دي دلوقتي.' }, { quoted: m });
-  }
+  const list = await adapter.listCountries(serviceId);
+  LOG('tap-step', `3-response ${serviceId} ${Date.now() - t0}ms n=${Array.isArray(list) ? list.length : 'x'}`);
   const st = state.get(chat) || {};
-  /* واتساب بيسقّط أي كارت زرايره أكتر من ١٠ (٨ دول + زرارين تنقّل = ١٠).
-     قبل كده كان ١٠ دول + ٢ = ١٢، فالكارت كان بيترفض والرد عمره ما بيوصل. */
-  const shown = list.slice(0, 8);
+  /* النص والزراير بنفس العدد بالظبط: ١٠ بالكتير، واللي بيتعرض في النص هو اللي ليه زرار */
+  const shown = list.slice(0, 10);
   state.set(chat, { ...st, serviceId, countries: shown, countryId: null, numbers: [] });
   const lines = shown.map((c, i) => `${i + 1}) ${c.label}`);
   const body = [`📱 *${svcLabel(serviceId, st)}*`, '', '🌍 *اختار الدولة*', '', lines.join('\n'), '', '> دوس على الزرار أو اكتب رقم الدولة'].join('\n');
@@ -159,23 +142,12 @@ const sendCountries = async (conn, m, chat, serviceId) => {
     b.push(btn('🟢 اونلاين', '.رقم_خ ن'));
     return b;
   };
-  const tSend = Date.now();
-  LOG('tap-step', `4-send-attempt ${serviceId} n=${mk(shown).length}`);
   try {
-    const out = await card(conn, m, { caption: body, footer: 'الدول اللي مش في القايمة مش متاحة دلوقتي', buttons: mk(shown) });
-    LOG('tap-step', `5-send-ok ${serviceId} ${Date.now() - tSend}ms`);
-    return out;
+    return await card(conn, m, { caption: body, footer: 'الدول اللي مش في القايمة مش متاحة دلوقتي', buttons: mk(shown) });
   } catch (e) {
     ERR('countries-buttons', e);
-    LOG('tap-step', `5-send-err ${serviceId} ${Date.now() - tSend}ms ${String(e && e.message || e).slice(0, 120)}`);
-    /* آخر حل: سطر نصي بسيط — الضغطة لازم تاخد رد مهما حصل */
-    try {
-      const out = await conn.sendMessage(m.chat, { text: body }, { quoted: m });
-      LOG('tap-step', `6-text-fallback-ok ${serviceId}`);
-      return out;
-    } catch (e2) {
-      LOG('tap-step', `6-text-fallback-err ${serviceId} ${String(e2 && e2.message || e2).slice(0, 120)}`);
-    }
+    /* لو واتساب رفض العدد، بننزل واحد ونكرر */
+    return card(conn, m, { caption: body, footer: 'الدول اللي مش في القايمة مش متاحة دلوقتي', buttons: mk(shown.slice(0, 9)) });
   }
 };
 
@@ -315,15 +287,10 @@ const sendNumbers = async (conn, m, chat) => {
      بتوصل، يا اما سطر واحد قصير. اللي عايز يعيد المحاولة بيكرر الامر — مفيش زرار. */
   const t0 = Date.now();
   LOG('tap-step', `1-enter-nums ${chat} ${st.serviceId}/${st.countryId}`);
-  const pullCap = Number(process.env.NUM_PULL_CAP_MS || 30000);
   let res = null;
   try {
-    res = await Promise.race([
-      adapter.fetchNumbers({ serviceId: st.serviceId, countryId: st.countryId, count: 4 })
-        .then((r) => { LOG('tap-step', `3-response-nums ${Date.now() - t0}ms n=${(r && r.numbers || []).length}`); return r; }),
-      new Promise((r) => setTimeout(() => { LOG('tap-step', `3-response-nums-timeout ${pullCap}ms`); r(null); }, pullCap)),
-    ]);
-    if (!res) return conn.sendMessage(m.chat, { text: '⚠️ المصدر مردش في الوقت. جرّب تاني.' }, { quoted: m });
+    res = await adapter.fetchNumbers({ serviceId: st.serviceId, countryId: st.countryId, count: 4 });
+    LOG('tap-step', `3-response-nums ${Date.now() - t0}ms n=${(res && res.numbers || []).length}`);
   } catch (e) {
     if (e && e.code === adapter.NOT_READY) {
       return conn.sendMessage(m.chat, { text: NOT_READY_TEXT }, { quoted: m });

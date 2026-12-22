@@ -525,8 +525,7 @@ const botCountries = async (serviceId) => {
     const btn = (host.buttons || []).find((b) => re.test(b.text) && !MONEY_BTN.test(b.text));
     if (!btn) continue;
     await press(host.id, btn.data);
-    ctryMsg = (await waitEdit(host.id, looksCountries, Number(process.env.PANEL_CTRY_EDIT_MS || 12000)))
-      || (await waitForMsg(looksCountries, Number(process.env.PANEL_CTRY_NEW_MS || 8000)));
+    ctryMsg = (await waitEdit(host.id, looksCountries, 40000)) || (await waitForMsg(looksCountries, 25000));
   }
   if (!ctryMsg) { log('countries-fail', key); return []; }
   const all = (ctryMsg.buttons || []).map((b) => {
@@ -730,7 +729,6 @@ export async function listPanel() {
   const services = await botServices();
   let countries = [];
   try { countries = await botCountries(DEFAULT_SERVICE); } catch (e) { log('countries-err', String(e && e.message || e).slice(0, 80)); }
-  Promise.resolve().then(() => warmAll()).catch(() => {});
   return { services, countries };
 }
 
