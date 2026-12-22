@@ -557,7 +557,13 @@ export const buttonHook = async (m) => {
       }
       return null;
     };
-    const cmd = pick(id) || pick(shown) || (() => {
+    /* بعض الضغطات بتوصل بآيدي فاضي وبس نص ظاهر (زي «١ ~ التحميل»)، فبنحوّل النص
+       لأمر القسم. قبل كده كانت بتتبلع زي الباقي. */
+    const fromShown = (v) => {
+      const mm = String(v || '').match(/^\s*(\d{1,2})\s*[~\-\u060C]\s*/);
+      return mm ? '.اوامر ' + mm[1] : null;
+    };
+    const cmd = pick(id) || pick(shown) || fromShown(shown) || (() => {
       /* رسالة قديمة ضغطتها بتبعت نص الزرار بدل الـid: اسم خدمة معروف ينفع */
       const svc = adapter.services().find((x) => x.label === shown);
       return svc ? '.رقم_خ س ' + svc.id : null;
