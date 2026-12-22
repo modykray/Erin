@@ -12,7 +12,7 @@ import { publicBase } from '../../lib/web.js';
 
 /* صورة إيرين بتاعتنا من مجلد assets (بتتقدّم من /media) — مفيش لينك خارجي يموت */
 const HERO = () => String(process.env.ERIN_PING_IMAGE || `${publicBase()}/media/erin-bot.jpg`);
-const CHANNEL = () => String(process.env.ERIN_CHANNEL_LINK || globalThis.erinChannelUrl || 'https://whatsapp.com/channel/0029Vb9ugYq5fM5UhAa4oS2a');
+const CHANNEL = () => String(process.env.ERIN_CHANNEL_LINK || globalThis.erinChannelUrl || 'https://whatsapp.com/channel/0029Vb8xDV8A2pLCoK6KtH36');
 
 const ar = (n, one, two, few, many) => {
   if (n === 1) return one;

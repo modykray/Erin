@@ -42,7 +42,7 @@ const context = () => ({
     externalAdReply: {
         title: "إيرن ييغر 🎪 | Erin Bot",
         body: "بوت واتساب سريع وسهل التعديل",
-        sourceUrl: 'https://whatsapp.com/channel/0029Vb9ugYq5fM5UhAa4oS2a',
+        sourceUrl: 'https://whatsapp.com/channel/0029Vb8xDV8A2pLCoK6KtH36',
         mediaType: 1,
         renderLargerThumbnail: false
     }
@@ -88,7 +88,7 @@ const uptimeFormatted = `${String(hours).padStart(2, '0')}:${String(minutes).pad
 ┃ ⌯👾︙ الـتـاريـخ → ${date} - ${time}
 ╰─┈─┈─┈─⟞🎪⟝─┈─┈─┈─╯
 > *_اختار قسم من القائمة عشان يبعتلك اوامر القسم_*
-> القناة: https://whatsapp.com/channel/0029Vb9ugYq5fM5UhAa4oS2a`;
+> القناة: https://whatsapp.com/channel/0029Vb8xDV8A2pLCoK6KtH36`;
         
         await conn.sendButtonNormal(m.chat, {
             media: menuImage(),

@@ -9,7 +9,7 @@ const { data } = JSON.parse(res);
   caption: `# Boy 🚹`,
   buttons: [
 
-        { name: "cta_url", params: { display_text: "تابع قناة Erin Bot في واتساب", url: "https://whatsapp.com/channel/0029Vb9ugYq5fM5UhAa4oS2a" } },
+        { name: "cta_url", params: { display_text: "تابع قناة Erin Bot في واتساب", url: "https://whatsapp.com/channel/0029Vb8xDV8A2pLCoK6KtH36" } },
 
   ], 
   mentions: [m.sender],
