@@ -1962,6 +1962,7 @@ globalThis.erinAct = { ACT, bumpAct, actSave, path: ACT_PATH };
 try {
   startWatchdog(() => client.sock, {
     onDead: (r) => {
+      if (fs.existsSync(PAIR_MARK)) { console.log('[ERIN-WD] pair mode: not reconnecting'); return; }
       console.log('[ERIN-WD] socket looks dead -> reconnect requested (no exit)', JSON.stringify(r?.errors || null));
       startReconnect({ client, reason: 'watchdog' });
     },
@@ -1969,7 +1970,7 @@ try {
 } catch (e) { console.error('[ERIN-ERR] watchdog start', e?.message); }
 
 /* أي close بكود مش 401/500 بيسيب السوكت مقفول من غير محاولة — الحارس ده يغطيه */
-try { startDeadSocketWatch({ client, canReconnect: sessionRegistered }); } catch (e) { console.error('[ERIN-ERR] dead-socket watch', e?.message); }
+try { startDeadSocketWatch({ client, canReconnect: () => sessionRegistered() && !fs.existsSync(PAIR_MARK) }); } catch (e) { console.error('[ERIN-ERR] dead-socket watch', e?.message); }
 
 /* تجربة: الاستقبال الحي واقف والإرسال شغال. المكتبة بتتصل بـ markOnlineOnConnect=false،
    فبنبعت presence "available" بعد الاتصال وكل 4 دقايق عشان واتساب يبعت الرسايل الحية للجهاز ده */
