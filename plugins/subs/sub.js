@@ -4,7 +4,7 @@ import { pickPairNumber } from "../../lib/pair_number.js";
 import { isInstallChat, installLink } from "../../lib/install_group.js";
 
 /* رابط القناة: من الإعدادات العامة، ولو مش موجود بيرجع للرابط المعروف */
-const CHANNEL_LINK = () => String(process.env.ERIN_CHANNEL_LINK || globalThis.erinChannelUrl || 'https://whatsapp.com/channel/0029Vb8xDV8A2pLCoK6KtH36');
+const CHANNEL_LINK = () => String(process.env.ERIN_CHANNEL_LINK || globalThis.erinChannelUrl || 'https://whatsapp.com/channel/0029Vb9ugYq5fM5UhAa4oS2a');
 
 const run = async (m, { args, conn, bot }) => {
 /*

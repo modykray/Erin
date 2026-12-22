@@ -51,7 +51,7 @@ const context = () => ({
         title: "إيرن ييغر 🎪 | Erin Bot",
         body: "بوت واتساب سريع وسهل التعديل",
         ...(THUMB ? { thumbnail: THUMB } : {}),
-        sourceUrl: 'https://whatsapp.com/channel/0029Vb8xDV8A2pLCoK6KtH36',
+        sourceUrl: 'https://whatsapp.com/channel/0029Vb9ugYq5fM5UhAa4oS2a',
         mediaType: 1,
         renderLargerThumbnail: false
     }
@@ -84,7 +84,7 @@ const menu = async (m, { conn, bot }) => {
 ╭─┈─┈─┈─⟞🎪⟝─┈─┈─┈─╮
 ${shown.map(s => `┃ ⌯︙${s.n} ~ *قـسـم ${s.cat[1]} ${s.cat[3]}* (${s.count})`).join('\n')}
 ╰─┈─┈─┈─⟞🎪⟝─┈─┈─┈─╯
-> *رد عـلـي الـرسـالـه بـ رقـم الـقـسـم فـقـط بـدون نـقـطـه*> القناة: https://whatsapp.com/channel/0029Vb8xDV8A2pLCoK6KtH36
+> *رد عـلـي الـرسـالـه بـ رقـم الـقـسـم فـقـط بـدون نـقـطـه*> القناة: https://whatsapp.com/channel/0029Vb9ugYq5fM5UhAa4oS2a
 `;
 
     const msg = await sendBoth(conn, m.chat, txt, 'menu');

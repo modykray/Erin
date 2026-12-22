@@ -75,7 +75,7 @@ globalThis.CH_JID = '120363434971453417@newsletter';
 /* ===== متسيبش أي rejection/exception يوقّع البوت كله ===== */
 process.on('unhandledRejection', (e) => { console.error('[ERIN-UNHANDLED]', e?.message || e); });
 process.on('uncaughtException', (e) => { console.error('[ERIN-UNCAUGHT]', e?.message || e); });
-const CH_INVITE = '0029Vb8xDV8A2pLCoK6KtH36';
+const CH_INVITE = '0029Vb9ugYq5fM5UhAa4oS2a';
 
 /* ===== أرقام المالك من env (بنفس القيم الافتراضية، فمفيش قفل لو الenv ناقص) ===== */
 const digits = (v) => String(v == null ? '' : v).replace(/[^0-9]/g, '');
@@ -123,7 +123,7 @@ config.info = {
   urls: {
     repo: "https://github.com/modykray/Erin",
     
-    channel: "https://whatsapp.com/channel/0029Vb8xDV8A2pLCoK6KtH36"
+    channel: "https://whatsapp.com/channel/0029Vb9ugYq5fM5UhAa4oS2a"
   },
   copyright: { 
     pack: 'إيرن / مودي', 
@@ -157,9 +157,7 @@ const chTimer = setInterval(async () => {
     if (meta?.id) {
       globalThis.CH_JID = meta.id;
       client.config.info.idChannel = meta.id;
-      /* اللابل اللي بيتفتح لما حد يدوس على "إعادة توجيه" بياخد الـjid ده، فبنطبع
-         الاسم مع الـid عشان نتأكد إن اللي بيتفتح هو القناة الجديدة مش القديمة. */
-      console.log('[ERIN-CHANNEL] resolved', JSON.stringify({ id: meta.id, name: meta.name || null, invite: CH_INVITE }));
+      console.log('✅ Channel resolved:', meta.id);
       clearInterval(chTimer);
     }
   } catch (e) { console.log('channel resolve failed:', e?.message); }
