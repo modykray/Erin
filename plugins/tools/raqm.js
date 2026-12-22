@@ -495,6 +495,8 @@ const BTN_TEXT = new Map([
 ]);
 /* تنفيذ أمر جاي من آيدي زرار: بنلاقي البلجن في جدول الأوامر وبنشغّله بنفس الشكل
    اللي بيتشغل بيه لما الأمر يتكتب في الشات (m + ctx فيه args و conn). */
+const BTN_T = (step, obj) => { try { console.log('[BTN-T' + step + ']', JSON.stringify(obj)); } catch {} };
+
 const findButtonCommand = async (client, name) => {
   try {
     /* getAllCommands بيرجّع Promise في النسخة دي (menu2.js بيستناه بـawait)، فمن غير
@@ -502,6 +504,7 @@ const findButtonCommand = async (client, name) => {
     const all = (typeof client?.getAllCommands === 'function' ? await client.getAllCommands() : null) || {};
     const list = Array.isArray(all) ? all : Object.values(all || {});
     const want = String(name || '').toLowerCase();
+    BTN_T(4, { shape: Array.isArray(all) ? 'array' : typeof all, size: list.length, want, sample: list.slice(0, 3).map((c) => String((Array.isArray(c?.command) ? c.command[0] : c?.command) || c?.name || '?')) });
     for (const c of list) {
       if (!c) continue;
       const rawCmd = c.command ?? c.cmd ?? c.name;
@@ -520,26 +523,35 @@ const runButtonCommand = async (m, id, clientArg = null) => {
     const client = clientArg || (typeof m.client === 'function' ? await m.client() : null);
     const conn = client?.sock || null;
     if (!client || !conn) { ERR('btn-no-client', !!client, !!conn); return false; }
+    BTN_T(2, { client: !!client, sock: !!conn, hasTable: typeof client?.getAllCommands === 'function' });
     const clean = String(id).replace(/^[.!\/]/, '').trim();
-    if (!clean) return false;
+    if (!clean) { BTN_T(3, { empty: true }); return false; }
     const parts = clean.split(/\s+/);
     const name = parts[0];
     const args = parts.slice(1);
+    BTN_T(3, { clean: clean.slice(0, 40), name, args });
     const cmd = await findButtonCommand(client, name);
-    if (!cmd) return false;
+    if (!cmd) { BTN_T(5, { found: false }); return false; }
     const ctx = {
       args, conn, client, command: name, text: clean, prefix: '.',
       chat: m.chat, sender: m.sender,
       mentionedJid: m.mentionedJid || [], quotedMessage: m.quoted || null,
     };
-    const run = async (fn) => { await fn.call(cmd, m, ctx, client); return true; };
+    const t0 = Date.now();
+    const run = async (fn, via) => {
+      BTN_T(5, { found: true, via, ms0: Date.now() - t0 });
+      await fn.call(cmd, m, ctx, client);
+      BTN_T(6, { via, ok: true, ms: Date.now() - t0 });
+      return true;
+    };
     if (typeof cmd.execute === 'function') {
-      try { return await run(cmd.execute); } catch (e) { ERR('btn-exec', e); }
+      try { return await run(cmd.execute, 'execute'); } catch (e) { ERR('btn-exec', e); BTN_T(6, { via: 'execute', ok: false, err: String(e?.message || e).slice(0, 90) }); }
     }
     for (const key of ['handler', 'run']) {
-      if (typeof cmd[key] === 'function') return await run(cmd[key]);
+      if (typeof cmd[key] === 'function') return await run(cmd[key], key);
     }
-    if (typeof cmd === 'function') return await run(cmd);
+    if (typeof cmd === 'function') return await run(cmd, 'callable');
+    BTN_T(5, { found: true, via: 'none' });
     return false;
   } catch (e) { ERR('btn-run', e); return false; }
 };
@@ -552,6 +564,8 @@ export const buttonHook = async (m, _ctx = null, clientArg = null) => {
     if (!br && !ls) return false;
     const id = String((br && (br.selectedButtonId || br.selectedId)) || (ls && ls.singleSelectReply && ls.singleSelectReply.selectedRowId) || '').trim();
     const shown = String((br && (br.selectedDisplayText || br.title)) || (ls && ls.title) || '').trim();
+    /* تتبع مؤقت لكل خطوة في مسار الزرار — بيتشال بعد ما نثبت إن الضغطة بتوصل وتنفّذ. */
+    BTN_T(1, { id: id.slice(0, 40), shown: shown.slice(0, 30), msgKeys: Object.keys(msg).filter((k) => /Response|Reply|list/i.test(k)) });
     const pick = (v) => {
       if (!v) return null;
       const hit = BTN_TEXT.get(v);
