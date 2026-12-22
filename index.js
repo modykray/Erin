@@ -1900,7 +1900,16 @@ const pairArmed = (() => { try { return fs.existsSync(PAIR_MARK); } catch { retu
 
 /* الفوليوم سقط قبل كده ورجع فاضي وضاعت الجلسة. لو مفيش creds مسجّلة، بنرجّع
    النسخة المشفّرة من الريبو المستقل قبل أي قرار اتصال. */
-if (!sessionRegistered()) {
+/* وضع الاقتران بيتقدّم على الاسترجاع: لو علامة /pair-now موجودة، الجلسة لازم تفضل
+   فاضية عشان المكتبة تطلب كود اقتران. أول نسخة من المسار كانت بترجّع الكريدز الميتة
+   قبل الفحص، فالسوكيت قام مسجّل ومطلبش أي كود وواتساب رفض الكود (18:47). */
+if (pairArmed) {
+  try {
+    const cf = String(process.env.SESSION_PATH || './session').replace(/\/+$/, '') + '/creds.json';
+    if (fs.existsSync(cf)) { fs.rmSync(cf, { force: true }); console.log('[ERIN-PAIR] cleared creds for pair mode'); }
+  } catch (e) { console.error('[ERIN-ERR] pair clear', e?.message); }
+}
+if (!pairArmed && !sessionRegistered()) {
   try {
     const r = await vaultRestore();
     if (r?.ok) console.log('[ERIN-BOOT] session restored from the off-volume vault before connect');
