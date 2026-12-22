@@ -532,7 +532,9 @@ const botCountries = async (serviceId) => {
     const p = parseCountryBtn(b.text);
     return p ? { id: p.key, name: p.name, count: p.count } : null;
   }).filter(Boolean);
-  const list = all.filter((c) => c.count > 0).map((c) => ({ id: c.id, label: `${arName(c.id, c.name)} · متاح ${c.count}`, count: c.count }));
+  /* الرقم اللي البانل بيحطه جنب الدولة هو مخزون الخدمة كلها، مش المتاح للسحب
+     من الدولة دي — وعرضه كان بيوعد بحاجة مش حقيقية. بنعرض اسم الدولة بس. */
+  const list = all.filter((c) => c.count > 0).map((c) => ({ id: c.id, label: arName(c.id, c.name), count: c.count }));
   log('countries', `${key} total=${all.length} usable=${list.length}`);
   if (!list.length) return [];
   cache.countries.set(key, { list, at: Date.now() });
@@ -548,6 +550,11 @@ const pullNumber = async (serviceId, countryId, caller) => {
   const re = SMSLY_SERVICE[String(serviceId || '').toLowerCase()];
   if (!re) throw new Error('unknown-service');
   const T = { at: Date.now(), menuMs: null, pressMs: 0, countryMs: 0, numMs: 0 };
+  /* منيو البانل رسالة واحدة بتتعدّل باستمرار: بعد سحب، الرسالة المحفوظة بتبقى
+     على شاشة الأرقام مش على شاشة الخدمات، فالضغط عليها مش بيعمل حاجة ويرجع
+     no-numbers. كل سحب بيبدأ من منيو جديد. */
+  cache.svcMsgs.delete(String(serviceId || ''));
+  cache.svcWarm.delete(String(serviceId || ''));
   const host = await serviceMenu(serviceId, T);
   if (!host) { log('slow', `${serviceId} menu-timeout`); return { error: 'fetch-failed', stage: 'menu' }; }
   const svcBtn = (host.buttons || []).find((b) => re.test(b.text) && !MONEY_BTN.test(b.text));
