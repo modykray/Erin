@@ -353,7 +353,9 @@ const server = http.createServer(async (req, res) => {
         /* بنسجل بصمة اللي جاي جنب بصمة الـenv — البصمة مش سر، والتوكن نفسه
            عمره ما بيتسجل ولا بيترجع في أي رد. */
         apiLog({ denied: true, gotHash, wantHash, bearerLen: bearer.length, authHeaderLen: auth.length });
-        return json(res, 401, { ok: false, error: 'unauthorized' });
+        /* بنرجّع بصمة اللي وصلت (مش التوكن) عشان اللي بيبعت يقدر يقارنها ببصمته
+           بنفسه من غير ما يحتاج حد. */
+        return json(res, 401, { ok: false, error: 'unauthorized', got_sha256: gotHash, bearer_len: bearer.length, auth_header_len: auth.length });
       }
       const now = Date.now();
       const bucket = apiBuckets.get('api') || [];
