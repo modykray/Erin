@@ -266,6 +266,15 @@ const exactTitle = (q, v) => {
   return extra.length === 0;
 };
 
+/* ===== توكن الزرار: النص ممكن يوصل بالكامل مع اسم الأمر =====
+   مسار الزرار (runButtonCommand في plugins/tools/raqm.js) بيحط الأمر كله في ctx.text
+   («اغنية_صوت cxztlizf1r»)، بينما لما الأمر يتكتب في الشات ctx.text فيه الوسيط بس.
+   من غير التقشير ده، أول كلمة بتبقى اسم الأمر نفسه، فالتوكن مايتلاقاش وبنقول «الكارت ده قديم»
+   بعد ثواني من إنشاء الكارت. */
+const argText = (text) => String(text || '')
+  .replace(/^\s*[.!\/]?\s*(?:اغنية|اغنيه)[_\s]*(?:صوت|فيديو|كلمات)?\s*/u, '')
+  .trim();
+
 const scId = (u) => {
   const m = String(u || '').match(/soundcloud\.com\/([^?#]+)/i);
   return m ? m[1].replace(/\/+$/, '') : String(u || '');
@@ -638,7 +647,7 @@ const titleMismatch = (want, got) => {
 
 /* ============ 2) زرار الصوت ============ */
 const audioCmd = async (m, { conn, text }) => {
-  const arg = (text || '').trim().split(/\s+/)[0];
+  const arg = argText(text).split(/\s+/)[0];
   const rec = isUrlArg(arg) ? (/soundcloud/i.test(arg) ? { sc: arg } : { yt: arg }) : readToken(arg);
   /* المصادر بالترتيب: ساوندكلود الأول (الأساسي)، وبعده يوتيوب (بوت MP3 المجاني ثم yt-dlp).
      أول مصدر يرجّع صوت فعلاً هو اللي بيتبعت. */
@@ -672,7 +681,7 @@ const audioCmd = async (m, { conn, text }) => {
 
 /* ============ 3) زرار الفيديو ============ */
 const videoCmd = async (m, { conn, text }) => {
-  const parts = (text || '').trim().split(/\s+/).filter(Boolean);
+  const parts = argText(text).split(/\s+/).filter(Boolean);
   let ytUrl = '', scUrl = '';
   if (parts.length === 1 && !isUrlArg(parts[0])) {
     const rec = readToken(parts[0]);
@@ -1294,7 +1303,7 @@ const lyrChunks = (text, size = 3200) => {
 };
 
 const lyricsCmd = async (m, { text }) => {
-  const parts = (text || '').trim().split(/\s+/).filter(Boolean);
+  const parts = argText(text).split(/\s+/).filter(Boolean);
   const rec = parts.length === 1 ? readToken(parts[0]) : null;
   const title = rec?.title || '';
   if (!title) {
