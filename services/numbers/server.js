@@ -139,7 +139,9 @@ const server = http.createServer(async (req, res) => {
       return json(res, ok ? 200 : 409, { ok, accepted: ok });
     }
     if (p === '/countries') {
-      const countries = await tg.countriesFor(String(url.searchParams.get('service') || ''));
+      const svc = String(url.searchParams.get('service') || '');
+      if (url.searchParams.get('fresh') === '1') tg.forgetCountries(svc);
+      const countries = await tg.countriesFor(svc);
       return json(res, 200, { ok: true, countries });
     }
     if (p === '/codes') {

@@ -1101,6 +1101,15 @@ export const pullCode = async (number, caller) => {
 
 /* ===== العقد اللي Lost بيتكلمه ===== */
 /* دول خدمة معيّنة — البوت محتاج القايمة لكل خدمة، مش لواتساب بس */
+/* مسح كاش الدول لخدمة واحدة — للقراية الطازة (fresh) في التشخيص. */
+export const forgetCountries = (serviceId) => {
+  const key = String(serviceId || '');
+  try { cache.countries.delete(key); } catch {}
+  try { cache.svcMsgs.delete(key); } catch {}
+  try { cache.svcWarm.delete(key); } catch {}
+  return true;
+};
+
 export const countriesFor = async (serviceId) => {
   await ensure();
   return await botCountries(String(serviceId || DEFAULT_SERVICE));
