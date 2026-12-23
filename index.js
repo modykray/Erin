@@ -774,11 +774,29 @@ const cmdFixHook = async (m) => {
   } catch (e) { console.error('[ERIN-ERR] cmdFix', e?.message); }
   return false;
 };
+/* اعتراض عربي لأوامر المالك على بوت فرعي: المكتبة بترفض برد إنجليزي،
+   وده بيسبقها برد عربي قصير وواضح. الأمر نفسه ما بيتنفّذش (بنرجع true). */
+const subOwnerGuard = (m, a) => {
+  try {
+    if (!a || !a.isSubBot) return false;
+    const raw = String(m.body || m.text || '').trim();
+    const mt = raw.match(/^([^\w\sء-ي]{1,2})\s*(\S+)/);
+    if (!mt) return false;
+    const clean = stripAr(mt[2]);
+    const h = client.getCommand ? client.getCommand(clean) : null;
+    if (!h || h.noSub !== true) return false;
+    try { if (m.reply) m.reply('الأمر ده للبوت الأساسي بس.'); } catch {}
+    console.log('[ERIN-SUBGUARD]', JSON.stringify({ cmd: String(clean).slice(0, 20), uid: String((a.bot && a.bot.id) || '').slice(0, 8) }));
+    return true;
+  } catch (e) { return false; }
+};
+
 const powerTimer = setInterval(() => {
   const cs = client.commandSystem;
   if (!cs || !Array.isArray(cs.beforeHandlers)) return;
   clearInterval(powerTimer);
   cs.beforeHandlers.unshift(powerHook);
+  cs.beforeHandlers.unshift(subOwnerGuard);
   cs.beforeHandlers.unshift(async (m, a) => { try { if (!m.isOwner && isOwnerMsg(m)) { m.isOwner = true; if (a) a.isOwner = true; } } catch {} return false; });
   /* بنمرر العميل للهوك: من غيره الهوك مالوش وصول لجدول الأوامر ولا للسوكت،
      فكان بيبلع الضغطة من غير تنفيذ. */
