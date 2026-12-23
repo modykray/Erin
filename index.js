@@ -790,8 +790,6 @@ const powerTimer = setInterval(() => {
   cs.beforeHandlers.push(betaHook);
   cs.beforeHandlers.push(khodHook);
   cs.beforeHandlers.push(nomentionHook);
-  cs.beforeHandlers.push(khazHook);
-  cs.beforeHandlers.push(gamedHook);
   cs.beforeHandlers.push(mtegyHook);
   cs.beforeHandlers.push(tafaulHook);
   cs.beforeHandlers.push(pvtHook);
@@ -803,8 +801,6 @@ const powerTimer = setInterval(() => {
   cs.beforeHandlers.push(stickerUnderstandHook);
   cs.beforeHandlers.push(voiceThreadHook);
   cs.beforeHandlers.push(voiceDmHook);
-  cs.beforeHandlers.push(goodnightHook);
-  cs.beforeHandlers.push(qalbiHook);
   cs.beforeHandlers.push(mathalHook);
   cs.beforeHandlers.push(hurHook);
   cs.beforeHandlers.push(async (m) => { try { activityRecord(m.chat || m.key?.remoteJid, m.sender); } catch {} return false; });
@@ -1472,25 +1468,6 @@ const nomentionHook = async (m, a) => {
   } catch (e) { console.error('[ERIN-ERR] nomention', e?.message); }
   return false;
 };
-/* ===== word جامد anywhere in a group message -> voice note ===== */
-let GAMED_BUF = null; try { GAMED_BUF = fs.readFileSync(new URL('./assets/gamed.ogg', import.meta.url)); } catch (e) { console.error('[ERIN-ERR] gamed load', e?.message); }
-const gamedLast = new Map();
-const GAMED_RE = /^[وف]?(?:ال|[بلكو])?جامد(?:ه|ين|ون|ات)?$/;
-const gamedHook = async (m, a) => {
-  const sock = sockFor(m, a);
-  try {
-    if (globalThis.erinOff || m.key?.fromMe || !GAMED_BUF) return false;
-    const chat = m.chat || m.key?.remoteJid || '';
-    if (!chat.endsWith('@g.us')) return false;
-    const toks = normAr(m.text || m.body || '').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-    if (!toks.some(t => GAMED_RE.test(t))) return false;
-    const now = Date.now();
-    if (now - (gamedLast.get(chat) || 0) < 5000) return false;
-    gamedLast.set(chat, now);
-    await sock.sendMessage(chat, { audio: GAMED_BUF, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m });
-  } catch (e) { console.error('[ERIN-ERR] gamed', e?.message); }
-  return false;
-};
 /* ===== "انا حر" anywhere -> voice note ===== */
 let HUR_BUF = null; try { HUR_BUF = fs.readFileSync(new URL('./assets/hur.ogg', import.meta.url)); } catch (e) { console.error('[ERIN-ERR] hur load', e?.message); }
 const hurLast = new Map();
@@ -1529,46 +1506,6 @@ const mathalHook = async (m, a) => {
     await sock.sendMessage(chat, { audio: MATHAL_BUF, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m });
     console.log('[ERIN-MATHAL]', chat);
   } catch (e) { console.error('[ERIN-ERR] mathal', e?.message); }
-  return false;
-};
-/* ===== كلمة قلبي anywhere -> voice note ===== */
-let QALBI_BUF = null; try { QALBI_BUF = fs.readFileSync(new URL('./assets/qalbi.ogg', import.meta.url)); } catch (e) { console.error('[ERIN-ERR] qalbi load', e?.message); }
-const qalbiLast = new Map();
-const QALBI_RE = /(?:^| )قلبي(?: |$)/;
-const qalbiHook = async (m, a) => {
-  const sock = sockFor(m, a);
-  try {
-    if (globalThis.erinOff || m.key?.fromMe || !QALBI_BUF) return false;
-    const chat = m.chat || m.key?.remoteJid || '';
-    if (!chat || chat.endsWith('@broadcast') || chat.endsWith('@newsletter')) return false;
-    const t = normAr(m.text || m.body || '').replace(/[^\p{L}\p{N}]+/gu, ' ');
-    if (!QALBI_RE.test(t)) return false;
-    const now = Date.now();
-    if (now - (qalbiLast.get(chat) || 0) < 30000) return false;
-    qalbiLast.set(chat, now);
-    await sock.sendMessage(chat, { audio: QALBI_BUF, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m });
-    console.log('[ERIN-QALBI]', chat);
-  } catch (e) { console.error('[ERIN-ERR] qalbi', e?.message); }
-  return false;
-};
-/* ===== "تصبح على خير" anywhere -> voice note ===== */
-let GOODNIGHT_BUF = null; try { GOODNIGHT_BUF = fs.readFileSync(new URL('./assets/goodnight.ogg', import.meta.url)); } catch (e) { console.error('[ERIN-ERR] goodnight load', e?.message); }
-const goodnightLast = new Map();
-const GOODNIGHT_RE = /(?:^| )(?:و|ف)?(?:تصبح|تصبحي|تصبحو|تصبحوا|تصبحون|تصبحين) علي خير(?: |$)/;
-const goodnightHook = async (m, a) => {
-  const sock = sockFor(m, a);
-  try {
-    if (globalThis.erinOff || m.key?.fromMe || !GOODNIGHT_BUF) return false;
-    const chat = m.chat || m.key?.remoteJid || '';
-    if (!chat || chat.endsWith('@broadcast') || chat.endsWith('@newsletter')) return false;
-    const t = normAr(m.text || m.body || '').replace(/[^\p{L}\p{N}]+/gu, ' ');
-    if (!GOODNIGHT_RE.test(t)) return false;
-    const now = Date.now();
-    if (now - (goodnightLast.get(chat) || 0) < 15000) return false;
-    goodnightLast.set(chat, now);
-    await sock.sendMessage(chat, { audio: GOODNIGHT_BUF, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m });
-    console.log('[ERIN-GOODNIGHT]', chat);
-  } catch (e) { console.error('[ERIN-ERR] goodnight', e?.message); }
   return false;
 };
 /* ===== phrase متيجي عادية anywhere -> voice note (groups + DMs) ===== */
@@ -1678,24 +1615,6 @@ const pvtHook = async (m, a) => {
     await sock.sendMessage(chat, { sticker: PVT_BUF }, { quoted: m });
     console.log('[ERIN-PVT] sticker sent in', chat);
   } catch (e) { console.error('[ERIN-ERR] pvt', e?.message); }
-  return false;
-};
-/* ===== exact word خازوق in a group -> voice note ===== */
-let KHAZ_BUF = null; try { KHAZ_BUF = fs.readFileSync(new URL('./assets/khazouq.ogg', import.meta.url)); } catch (e) { console.error('[ERIN-ERR] khazouq load', e?.message); }
-const khazLast = new Map();
-const khazHook = async (m, a) => {
-  const sock = sockFor(m, a);
-  try {
-    if (globalThis.erinOff || m.key?.fromMe || !KHAZ_BUF) return false;
-    const chat = m.chat || m.key?.remoteJid || '';
-    if (!chat.endsWith('@g.us')) return false;
-    const t = (m.text || m.body || '').replace(/[\u064B-\u065F\u0670\u0640]/g, '').trim();
-    if (t !== 'خازوق') return false;
-    const now = Date.now();
-    if (now - (khazLast.get(chat) || 0) < 5000) return false;
-    khazLast.set(chat, now);
-    await sock.sendMessage(chat, { audio: KHAZ_BUF, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { quoted: m });
-  } catch (e) { console.error('[ERIN-ERR] khazouq', e?.message); }
   return false;
 };
 /* ===== "انا مش بخير" في جروب -> ملصق ===== */
