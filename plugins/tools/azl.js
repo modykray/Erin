@@ -87,7 +87,9 @@ const azl = async (m, ctx) => {
   } catch (e) {
     ERR('separate', e);
     const code = String((e && (e.code || e.message)) || '');
-    const msg = /numbers-service/.test(code)
+    const msg = /tg-session-dead/.test(code)
+      ? '⚠️ الفصل محتاج حساب تليجرام شغّال، والحساب اللي بيشغّله دلوقتي موقوف عند تليجرام.\n> الخدمة نفسها شغالة — المشكلة في الحساب مش في الخدمة، ومحتاجة تفعيل من صاحبه.'
+      : /numbers-service/.test(code)
       ? '⚠️ خدمة العزل مش متاحة دلوقتي (خدمة الأرقام مش بترد). جرّب بعد شوية.'
       : /not ready|tg not ready/i.test(code)
         ? '⚠️ خدمة العزل مش متاحة دلوقتي (الاتصال بتلجرام مش جاهز). جرّب بعد شوية.'
