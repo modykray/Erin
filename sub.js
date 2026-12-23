@@ -217,6 +217,13 @@ async function sub(client) {
 
   const loadedCount = await global.subBots.load();
   console.log(`✅ Loaded ${loadedCount} saved bots`);
+  /* فهرسنا الدائم: لو المكتبة رجعت صفر (مفاتيح ::phone ضاعت) بنشغّل الجلسات
+     اللي عندنا في /data/sub-index.json — نفس الجلسة، من غير اقتران. */
+  try {
+    const { autoloadSubIndex } = await import('./lib/sub_restore.js');
+    const r = await autoloadSubIndex();
+    if (r && (r.index || r.started)) console.log('[ERIN-SUBINDEX]', JSON.stringify(r));
+  } catch (e) { console.error('[ERIN-ERR] sub index autoload', e?.message); }
 
   /* حارس الحياة: «متصل» مش دليل حياة. كل بوت فرعي بيتفحص بـround trip للسيرفر،
      والسوكت الميت (حتى اللي شكله مفتوح) بيرجع بنفس الجلسة — من غير لمس الكريدنشالز. */
