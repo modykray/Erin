@@ -286,6 +286,35 @@ const server = http.createServer(async (req, res) => {
       if (j.code) return json(res, 200, { ok: true, id, code: j.code });
       return json(res, 200, { ok: true, pending: true, id });
     }
+    /* ===== نفس قراءات /api/v1 بس بتوكن الأدمن =====
+       للتشخيص: بنقرا الخمس خدمات بالظبط زي ما الموقع بيقرا، من غير ما نلمس
+       توكن الموقع نفسه. الرد بنفس شكل /api/v1. */
+    if (p === '/site-check') {
+      const API_SERVICES = ['whatsapp_call', 'telegram_call', 'whatsapp', 'telegram', 'facebook'];
+      const mapCountries = (list) => (Array.isArray(list) ? list : []).map((c) => ({
+        name: String(c.name || c.label || c.title || c.id || '').trim(),
+        code: String(c.code || c.id || c.iso || '').trim(),
+        available: c.available !== false && c.disabled !== true,
+      })).filter((c) => c.name && c.code);
+      const out = { at: new Date().toISOString(), countries: {}, working: {} };
+      for (const svc of API_SERVICES) {
+        try { out.countries[svc] = mapCountries(await tg.countriesFor(svc)); }
+        catch (e) { out.countries[svc] = { error: String(e?.message || e).slice(0, 60) }; }
+        try {
+          const t = await tg.channelTraffic({ service: svc, fresh: true });
+          out.working[svc] = {
+            kind: (t && t.kind) || 'code',
+            window_sec: (t && t.windowSec) || 0,
+            countries: (t && Array.isArray(t.countries) ? t.countries : []).map((c) => ({
+              name: String(c.label || c.id || ''), code: String(c.id || ''),
+              events: Number(c.total) || 0, last_ago_sec: Number(c.lastAgoSec) || 0,
+            })),
+          };
+        } catch (e) { out.working[svc] = { error: String(e?.message || e).slice(0, 60) }; }
+      }
+      log('site-check', JSON.stringify({ at: out.at }));
+      return json(res, 200, { ok: true, ...out });
+    }
     /* ===== واجهة موقع LOST (v1) =====
        توكن Bearer من ERIN_SITE_API_TOKEN، حد أقصى للطلبات، وكل نداء بيتسجل
        (وقت، خدمة، نتيجة، وهل رجع رقم). مفيش مفاتيح ولا تخمين في الردود. */
