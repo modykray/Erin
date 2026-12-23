@@ -73,4 +73,7 @@ handler.usage    = ['كود'];
 handler.command  = ['كود', 'getcode', 'cat'];
 handler.owner    = true;
 
+/* أوامر المالك مبتشتغلش على بوت فرعي: نفس نظام الأوامر ونفس العملية، فلو
+   مشغّلة على الفرعي بيبقى تصعيد صلاحيات على التطبيق كله. */
+handler.noSub = true;
 export default handler;

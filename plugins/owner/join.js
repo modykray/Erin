@@ -18,4 +18,7 @@ handler.usage = ["انضم"];
 handler.category = "group";
 handler.command = ["انضم", "ادخل"];
 
+/* أوامر المالك مبتشتغلش على بوت فرعي: نفس نظام الأوامر ونفس العملية، فلو
+   مشغّلة على الفرعي بيبقى تصعيد صلاحيات على التطبيق كله. */
+handler.noSub = true;
 export default handler;

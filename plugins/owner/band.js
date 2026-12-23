@@ -103,4 +103,7 @@ handler.usage = ['بند_جروب', 'بند_جروب نعم <jid>', 'بند_جر
 handler.category = 'owner';
 handler.command = ['بند_جروب'];
 handler.owner = true;
+/* أوامر المالك مبتشتغلش على بوت فرعي: نفس نظام الأوامر ونفس العملية، فلو
+   مشغّلة على الفرعي بيبقى تصعيد صلاحيات على التطبيق كله. */
+handler.noSub = true;
 export default handler;

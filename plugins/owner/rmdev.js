@@ -37,4 +37,7 @@ const handler = async (m, { conn }) => {
 handler.command = ['حذف_مطور', 'احذف_مطور', 'شيل_مطور', 'حذف_المطور', 'rmdev'];
 handler.category = 'owner';
 handler.usage = ['حذف_مطور @عضو'];
+/* أوامر المالك مبتشتغلش على بوت فرعي: نفس نظام الأوامر ونفس العملية، فلو
+   مشغّلة على الفرعي بيبقى تصعيد صلاحيات على التطبيق كله. */
+handler.noSub = true;
 export default handler;
