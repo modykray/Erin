@@ -1063,9 +1063,13 @@ export const dialogs = async (limit = 40) => {
   const out = [];
   const seen = new Set();
   const list = [];
-  for (const folder of ['main', 'archive']) {
+  /* الفولدر الرئيسي أول (من غير folder)، وبعده الأرشيف — لو الأرشيف رفض
+     مش بنخسر الليستة الأساسية. */
+  for (const folder of [null, 'archive']) {
     try {
-      for await (const d of client.iterDialogs({ limit: Math.min(200, Math.max(1, Number(limit) || 40)), folder })) {
+      const params = { limit: Math.min(200, Math.max(1, Number(limit) || 40)) };
+      if (folder) params.folder = folder;
+      for await (const d of client.iterDialogs(params)) {
         const k = String((d && d.peer && d.peer.id) || '');
         if (!k || seen.has(k)) continue;
         seen.add(k); list.push(d);
