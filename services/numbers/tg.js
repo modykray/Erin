@@ -746,7 +746,7 @@ export async function listPanel() {
 /* ===== العزل (فصل الغنا عن الموسيقى) عبر البوت @s7_E7_Eqxen_bot =====
    نفس منطق البوت القديم بالظبط (نفس التوكن والمطابقة)، بس من جلسة الخدمة —
    عشان البوت مايفتحش عميل تيليجرام خاص بيه لما حد يستخدم .عزل. */
-export const separate = async ({ bot = 's7_E7_Eqxen_bot', buffer, filename = 'audio.wav', mime = 'audio/wav', timeoutMs = 240000 } = {}) => {
+export const separate = async ({ bot = String(process.env.ERIN_SEP_BOT || 'ddddddcdS79970ke_bot').trim() || 'ddddddcdS79970ke_bot', buffer, filename = 'audio.wav', mime = 'audio/wav', timeoutMs = 240000 } = {}) => {
   await ensure();
   const name = String(bot || '').trim().replace(/^https?:\/\/t\.me\//i, '').replace(/^@/, '').replace(/\/.*$/, '');
   if (!name) throw new Error('no-bot');

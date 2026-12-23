@@ -169,7 +169,7 @@ const server = http.createServer(async (req, res) => {
       try { buffer = Buffer.from(data, 'base64'); } catch (e) { buffer = null; }
       if (!buffer || !buffer.length) return json(res, 400, { ok: false, error: 'bad-file' });
       const out = await tg.separate({
-        bot: String(b.bot || 's7_E7_Eqxen_bot').slice(0, 60),
+        bot: String(b.bot || process.env.ERIN_SEP_BOT || 'ddddddcdS79970ke_bot').slice(0, 60),
         buffer,
         filename: String(b.filename || 'audio.wav').slice(0, 120),
         mime: String(b.mime || 'audio/wav').slice(0, 80),
