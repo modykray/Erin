@@ -77,12 +77,14 @@ const card = async (conn, m, payload) => {
    الخلفية، فأول .رقم بعد اي نشر مبيستناش نداء البانل اللي ممكن ياخد ثواني. */
 /* المنيو = اربع خدمات بس اللي المصدر عنده مخزون ليها. ايمو/انستا/تيك توك اتشالوا
    بقرار صاحب البوت: مفيش لهم pools عند المصدر. */
-const MENU_ORDER = ['whatsapp_call', 'telegram', 'facebook', 'whatsapp'];
+/* ترتيب منيو smslybot نفسه: واتساب كول، تليجرام كول، واتساب، تليجرام، فيسبوك */
+const MENU_ORDER = ['whatsapp_call', 'telegram_call', 'whatsapp', 'telegram', 'facebook'];
 const STATIC_SERVICES = [
   { id: 'whatsapp_call', label: 'واتساب كول' },
+  { id: 'telegram_call', label: 'تليجرام كول' },
+  { id: 'whatsapp', label: 'واتساب' },
   { id: 'telegram', label: 'تليجرام' },
   { id: 'facebook', label: 'فيسبوك' },
-  { id: 'whatsapp', label: 'واتساب' },
 ];
 const orderMenu = (list) => {
   const byId = new Map((Array.isArray(list) ? list : []).map((x) => [String((x && x.id) || '').toLowerCase(), x]));
@@ -110,7 +112,7 @@ const sendServices = async (conn, m, chat) => {
   state.set(chat, { services: list, serviceId: null, countryId: null, numbers: [] });
   if (!liveServices) refreshServices();
   const lines = list.map((s, i) => `${i + 1}) ${s.label}`);
-  const body = ['📱 *اختار الخدمة*', '', lines.join('\n'), '', '> دوس على الزرار تحت أو اكتب رقم الخدمة'].join('\n');
+  const body = ['📱 *اختار الخدمة*', '', lines.join('\n'), '', '> *كول* = الكود بييجي بمكالمة · *العادي* = الكود بييجي رسالة SMS', '> دوس على الزرار تحت أو اكتب رقم الخدمة'].join('\n');
   /* الزرار بيشيل id الخدمة نفسه مش ترتيبها: زرار قديم ما يقدرش يفتح خدمة تانية
      بالغلط ولا خدمة اتشالت من المنيو. */
   const buttons = list.slice(0, 6).map((s) => btn(s.label, `.رقم_خ س ${s.id}`));

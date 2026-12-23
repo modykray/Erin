@@ -389,6 +389,7 @@ const sendText = async (text) => {
    edited into the country list (name + stock count) → press the country → numbers. */
 const SMSLY_LABELS = [
   { id: 'whatsapp_call', re: /^\s*calling whatsapp\s*$/i, ar: 'واتساب كول' },
+  { id: 'telegram_call', re: /^\s*calling telegram\s*$/i, ar: 'تليجرام كول' },
   { id: 'whatsapp', re: /^\s*whatsapp\s*$/i, ar: 'واتساب' },
   { id: 'telegram', re: /^\s*telegram\s*$/i, ar: 'تيليجرام' },
   { id: 'facebook', re: /^\s*facebook\s*$/i, ar: 'فيسبوك' },
@@ -397,6 +398,7 @@ const SMSLY_LABELS = [
 ];
 const SMSLY_SERVICE = {
   whatsapp_call: /^\s*calling whatsapp\s*$/i,
+  telegram_call: /^\s*calling telegram\s*$/i,
   whatsapp: /^\s*whatsapp\s*$/i,
   telegram: /^\s*telegram\s*$/i,
   facebook: /^\s*facebook\s*$/i,
@@ -920,7 +922,7 @@ export const codeFor = (number, caller) => owners.codeFor(number, caller);
 export const workingCountries = (caller) => owners.workingCountries(caller, (id) => (id === 'unknown' ? 'غير معروف' : arName(id, id)));
 
 /* الخدمات الاربعة اللي المنيو بيعرضها — بنسخّن دولها كلها عشان أي ضغطة ترد فورًا */
-const WARM_SERVICES = ['whatsapp_call', 'telegram', 'facebook', 'whatsapp'];
+const WARM_SERVICES = ['whatsapp_call', 'telegram_call', 'whatsapp', 'telegram', 'facebook'];
 export const warmAll = async () => {
   try { await discoverPanelMap(); } catch (e) { log('map-warm-err', String(e && e.message || e).slice(0, 60)); }
   for (const svc of WARM_SERVICES) {
