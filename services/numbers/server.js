@@ -49,6 +49,9 @@ const loginTarget = (url) => {
   const t = String(url.searchParams.get('target') || '').toLowerCase();
   return ['bot', 'site'].includes(t) ? t : null;
 };
+const apiBuckets = new Map();     // مسار -> أوقات النداءات (حد ٦٠/دقيقة)
+const apiReqLog = new Map();      // مسار -> أوقات طلبات الأرقام (سقف بالساعة)
+const API_TTL_MS = Number(process.env.ERIN_SITE_REQUEST_TTL_MS || 20 * 60 * 1000);
 const newId = () => Math.random().toString(36).slice(2, 12) + Date.now().toString(36).slice(-4);
 
 /* الكود بييجي من البانل بعد ما الرقم يتسلم: بنربطه بالطلب اللي فيه نفس الرقم،
@@ -282,6 +285,86 @@ const server = http.createServer(async (req, res) => {
       }
       if (j.code) return json(res, 200, { ok: true, id, code: j.code });
       return json(res, 200, { ok: true, pending: true, id });
+    }
+    /* ===== واجهة موقع LOST (v1) =====
+       توكن Bearer من ERIN_SITE_API_TOKEN، حد أقصى للطلبات، وكل نداء بيتسجل
+       (وقت، خدمة، نتيجة، وهل رجع رقم). مفيش مفاتيح ولا تخمين في الردود. */
+    if (p.startsWith('/api/v1/')) {
+      const apiTok = String(process.env.ERIN_SITE_API_TOKEN || '');
+      const auth = String(req.headers.authorization || '');
+      const bearer = auth.toLowerCase().startsWith('bearer ') ? auth.slice(7).trim() : '';
+      const apiLog = (extra) => log('lostapi', JSON.stringify({ at: new Date().toISOString(), path: p, ...extra }));
+      if (!apiTok || !same(bearer, apiTok)) { apiLog({ denied: true }); return json(res, 401, { ok: false, error: 'unauthorized' }); }
+      const now = Date.now();
+      const bucket = apiBuckets.get('api') || [];
+      const hits = bucket.filter((t) => now - t < 60000);
+      if (hits.length >= 60) { apiLog({ limited: true }); return json(res, 429, { ok: false, error: 'rate-limited', retryAfterSec: 60 }); }
+      hits.push(now); apiBuckets.set('api', hits);
+
+      if (p === '/api/v1/countries' && req.method === 'GET') {
+        const service = String(url.searchParams.get('service') || '').trim();
+        if (!service) return json(res, 400, { ok: false, error: 'service-required' });
+        const list = await tg.countriesFor(service);
+        const rows = (Array.isArray(list) ? list : []).map((c) => ({
+          name: String(c.name || c.label || c.title || c.id || '').trim(),
+          code: String(c.code || c.id || c.iso || '').trim(),
+          available: c.available !== false && c.disabled !== true,
+        })).filter((c) => c.name && c.code);
+        apiLog({ service, result: 'countries', count: rows.length });
+        return json(res, 200, { ok: true, service, countries: rows });
+      }
+      if (p === '/api/v1/working' && req.method === 'GET') {
+        const service = String(url.searchParams.get('service') || '').trim();
+        if (!service) return json(res, 400, { ok: false, error: 'service-required' });
+        const t = await tg.channelTraffic({ service, fresh: true });
+        const rows = (t && Array.isArray(t.countries) ? t.countries : []).map((c) => ({
+          name: String(c.label || c.id || ''),
+          code: String(c.id || ''),
+          events: Number(c.total) || 0,
+          last_ago_sec: Number(c.lastAgoSec) || 0,
+        }));
+        apiLog({ service, result: 'working', count: rows.length });
+        return json(res, 200, { ok: true, service, kind: (t && t.kind) || 'code', window_sec: (t && t.windowSec) || 0, countries: rows });
+      }
+      if (p === '/api/v1/request' && req.method === 'POST') {
+        if (breakerOpen()) { apiLog({ result: 'panel-paused' }); return json(res, 200, { ok: false, error: 'panel-paused' }); }
+        const hourAgo = Date.now() - 3600000;
+        const reqs = (apiReqLog.get('api') || []).filter((t) => t > hourAgo);
+        const cap = Number(process.env.ERIN_SITE_REQ_PER_HOUR || 10) || 10;
+        if (reqs.length >= cap) { apiLog({ result: 'request-cap' }); return json(res, 429, { ok: false, error: 'request-cap', cap_per_hour: cap }); }
+        const b = await readBody(req);
+        const service = String(b.service || '').slice(0, 40);
+        const country = String(b.country || '').slice(0, 40);
+        if (!service || !country) return json(res, 400, { ok: false, error: 'service-and-country-required' });
+        const id = newId();
+        jobs.set(id, { id, caller: 'site', service, country, at: Date.now(), numbers: null, error: null });
+        queuePull(() => pullInto(id)).catch(() => {});
+        reqs.push(Date.now()); apiReqLog.set('api', reqs);
+        apiLog({ service, country, result: 'queued', id });
+        return json(res, 200, { ok: true, request_id: id, retry_after_sec: 3, expires_at: new Date(Date.now() + API_TTL_MS).toISOString() });
+      }
+      if (p === '/api/v1/status' && req.method === 'GET') {
+        const id = String(url.searchParams.get('request_id') || '');
+        const j = jobs.get(id);
+        if (!j || j.caller !== 'site') { apiLog({ id, result: 'unknown-id' }); return json(res, 200, { ok: false, error: 'unknown-id' }); }
+        if (!j.code && Array.isArray(j.numbers) && j.numbers.length) {
+          const hit = await tg.pullCode(j.numbers[0].number, 'site');
+          if (hit && hit.code) j.code = String(hit.code);
+        }
+        const state = j.error ? 'failed' : (j.code ? 'code' : (j.numbers && j.numbers.length ? 'number' : 'pending'));
+        const body = {
+          ok: true,
+          request_id: id,
+          state,
+          number: j.numbers && j.numbers[0] ? String(j.numbers[0].number || '') : null,
+          code: j.code || null,
+          error: j.error || null,
+          expires_at: new Date(Number(j.at) + API_TTL_MS).toISOString(),
+        };
+        apiLog({ id, service: j.service, country: j.country, result: state, number: body.number ? 'yes' : 'no' });
+        return json(res, 200, body);
+      }
+      return json(res, 404, { ok: false, error: 'not-found' });
     }
     return json(res, 404, { ok: false, error: 'not-found' });
   } catch (e) {
