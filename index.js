@@ -17,7 +17,7 @@ import { vaultRestore, vaultSave, vaultArm } from './lib/session_vault.js';
 import { PAIR_CODE } from './lib/paircode.js';
 import { installSessionImportRoute } from './lib/session_import.js';
 import { installDataRoutes } from './lib/data_ops.js';
-import { installSubRestoreRoute, installSubDumpRoute, installSubKeysRoute, installSubRebuildRoute } from './lib/sub_restore.js';
+import { installSubRestoreRoute, installSubDumpRoute, installSubKeysRoute, installSubRebuildRoute, installSubBindRoute } from './lib/sub_restore.js';
 import { buttonHook } from './plugins/tools/raqm.js';
 import { installPanelRoute } from './lib/panel.js';
 import { installAiTestRoute } from './lib/ai_test.js';
@@ -1097,6 +1097,7 @@ try {
   try { installSubDumpRoute(); } catch (e) { console.error('[ERIN-ERR] sub dump route', e?.message); }
   try { installSubKeysRoute(); } catch (e) { console.error('[ERIN-ERR] sub keys route', e?.message); }
   try { installSubRebuildRoute(); } catch (e) { console.error('[ERIN-ERR] sub rebuild route', e?.message); }
+  try { installSubBindRoute(); } catch (e) { console.error('[ERIN-ERR] sub bind route', e?.message); }
   installPanelRoute({ getClient: () => client });
   installAiTestRoute({ ask: askGeminiChat });
   installRasmTestRoute();
