@@ -198,6 +198,16 @@ const server = http.createServer(async (req, res) => {
       const out = await tg.cleanupAccount(target, { dry: b.dry !== false, confirm: String(b.confirm || '') });
       return json(res, 200, out);
     }
+    if (p === '/panel-map') {
+      /* خريطة خدمات البانل (service:<n> → خدمة). GET بيقرا، POST بيشغّل
+         الاكتشاف، و POST {set:{...}} بيحط الخريطة بإيد لما الاكتشاف ميعرفش. */
+      if (req.method === 'POST') {
+        const b = await readBody(req);
+        if (b && b.set) return json(res, 200, { ok: true, map: tg.setPanelMap(b.set) });
+        return json(res, 200, { ok: true, ...(await tg.discoverPanelMap({ force: b.force === true })) });
+      }
+      return json(res, 200, { ok: true, ...tg.panelMapState() });
+    }
     if (p === '/panel-check' && req.method === 'POST') {
       const target = loginTarget(url);
       if (!target) return json(res, 400, { ok: false, error: 'target-required' });
@@ -282,6 +292,10 @@ async function pullInto(id) {
 }
 
 server.listen(PORT, () => log('listen', String(PORT)));
+
+/* خريطة خدمات البانل في الخلفية بعد الإقلاع: أول ضغطة على خدمة متستناش
+   اكتشاف ٥ أزرار. الفشل هنا مش قاتل — الاكتشاف بيحصل وقت الطلب برضه. */
+setTimeout(() => { tg.discoverPanelMap().catch(() => {}); }, 8000);
 
 /* اتصال مبكر: لو فيه سيشن محفوظة بنوصلها فورًا، ولو مفيش بنسكت لحد أول طلب
    (أول طلب هو اللي بيرجّع login-needed). الهوست المجاني بينام، فالفشل هنا مش قاتل. */

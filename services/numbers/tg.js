@@ -444,24 +444,111 @@ const cache = { services: null, servicesAt: 0, svcMsgs: new Map(), svcWarm: new 
 
 const hasSvc = (m, re) => !!m && (m.buttons || []).some((b) => re.test(b.text) && !MONEY_BTN.test(b.text));
 
+/* ===== خريطة خدمات البانل =====
+   smslybot بقى يعرض أزرار أيقونات من غير أسماء (Calling / فاضي)، فالمطابقة
+   بالاسم باظت. المطابقة بقت على الكولباك service:<n>، والخريطة (أنهي id =
+   أنهي خدمة) بتتكتشف مرة واحدة بالضغط وبتتحفظ على الديسك. */
+const MAP_DIR = path.join(process.env.RAILWAY_VOLUME_MOUNT_PATH || '/data', 'numbers');
+const MAP_FILE = path.join(MAP_DIR, 'panel-map.json');
+let panelMapCache = null;
+const loadMap = () => {
+  if (panelMapCache) return panelMapCache;
+  try { panelMapCache = JSON.parse(fs.readFileSync(MAP_FILE, 'utf8')) || {}; } catch { panelMapCache = {}; }
+  return panelMapCache;
+};
+const saveMap = () => {
+  try { fs.mkdirSync(MAP_DIR, { recursive: true }); fs.writeFileSync(MAP_FILE, JSON.stringify(panelMapCache || {})); } catch {}
+};
+const SVC_DATA = /^service:(\d+)$/i;
+const serviceButtons = (m) => ((m && m.buttons) || []).filter((b) => SVC_DATA.test(String(b.data || '')));
+const arFor = (key) => (SMSLY_LABELS.find((l) => l.id === key) || {}).ar || key;
+/* «calling» قبل «whatsapp» عشان واتساب كول ميتحسبش واتساب */
+const classifyService = (text, btnText) => {
+  const t = String(text || '') + ' ' + String(btnText || '');
+  if (/whatsapp/i.test(t) && /call/i.test(t)) return 'whatsapp_call';
+  if (/whatsapp/i.test(t)) return 'whatsapp';
+  if (/telegram/i.test(t)) return 'telegram';
+  if (/facebook/i.test(t)) return 'facebook';
+  if (/instagram/i.test(t)) return 'instagram';
+  if (/\bimo\b/i.test(t)) return 'imo';
+  return null;
+};
+/* زرار الخدمة: بالخريطة الأول، وبالاسم كاحتياطي لو البانل رجّع أسماء */
+const btnForService = (host, key) => {
+  if (!host) return null;
+  const map = loadMap();
+  const data = Object.keys(map).find((d) => map[d] && map[d].key === key);
+  if (data) { const hit = serviceButtons(host).find((b) => String(b.data) === data); if (hit) return hit; }
+  const re = SMSLY_SERVICE[key];
+  if (!re) return null;
+  return (host.buttons || []).find((b) => re.test(b.text) && !MONEY_BTN.test(b.text)) || null;
+};
+/* اكتشاف الخريطة: نضغط كل خدمة مرة، نقرا شاشة الدول، ونعرف الخدمة من نصها. */
+let discovering = null;
+export const discoverPanelMap = async ({ force = false } = {}) => {
+  if (discovering) return discovering;
+  discovering = (async () => {
+    const map = loadMap();
+    const menu = await sendText('Get Number');
+    const host = serviceButtons(menu).length ? menu : await waitForMsg((m) => serviceButtons(m).length >= 2, 15000);
+    const btns = serviceButtons(host || menu || {});
+    if (!btns.length) { log('map-fail', 'no-service-buttons'); return { ok: false, why: 'no-service-buttons' }; }
+    const seen = [];
+    /* كل ضغطة بتعدّل رسالة المنيو نفسها، فالرسالة القديمة بتبقى بلا زراير
+       صالحة — بنجيب منيو جديد بعد كل ضغطة ونضغط منه. */
+    let cur = host;
+    for (const b of btns) {
+      const data = String(b.data);
+      if (!force && map[data] && map[data].key) { seen.push({ data, key: map[data].key, cached: true }); continue; }
+      try {
+        await press(cur.id, data);
+        const ctry = await waitForMsg((m) => (m.buttons || []).some((x) => parseCountryBtn(x.text)), 25000);
+        const text = String((ctry && ctry.text) || '');
+        const key = classifyService(text, b.text);
+        if (key) map[data] = { key, label: arFor(key), screen: text.slice(0, 60), at: Date.now() };
+        seen.push({ data, key: key || null, screen: text.slice(0, 100), n: ((ctry && ctry.buttons) || []).length });
+        cur = (await sendText('Get Number')) || cur;
+      } catch (e) {
+        seen.push({ data, error: String((e && (e.message || e)) || e).slice(0, 80) });
+      }
+      await sleep(700);
+    }
+    saveMap();
+    log('map', seen.map((x) => x.data + '=' + (x.key || '?')).join(' '));
+    return { ok: true, map: loadMap(), seen };
+  })().finally(() => { discovering = null; });
+  return discovering;
+};
+export const panelMapState = () => ({ map: loadMap(), file: MAP_FILE });
+export const setPanelMap = (obj) => {
+  const map = loadMap();
+  for (const [d, key] of Object.entries(obj || {})) if (SVC_DATA.test(d) && key) map[d] = { key, label: arFor(key), at: Date.now(), manual: true };
+  saveMap();
+  return loadMap();
+};
+
 const MENU_TTL = 4 * 60 * 1000;
 /* رسالة Get Number بتتحول لقايمة دول اول ما تتضغط خدمة، فمينفعش رسالة واحدة
    تتشارك بين خدمتين — ولا ينفع نفتح واحدة جديدة كل طلب. الحل: رسالة متكاشة
    لكل خدمة لوحدها، وبنسبق نجهزها في الخلفية بعد اي سحب ناجح. */
 const menuFresh = (key) => {
   const e = cache.svcMsgs.get(key);
-  const re = SMSLY_SERVICE[key];
-  return e && re && Date.now() - e.at < MENU_TTL && hasSvc(e, re) ? e : null;
+  return e && Date.now() - e.at < MENU_TTL && !!btnForService(e, key) ? e : null;
 };
 const serviceMenu = async (serviceId, t = null) => {
   const key = String(serviceId || '').toLowerCase();
-  const re = SMSLY_SERVICE[key];
-  if (!re) throw new Error('unknown-service');
+  if (!SMSLY_SERVICE[key]) throw new Error('unknown-service');
   const hit = menuFresh(key);
   if (hit) { if (t) t.menuMs = 0; return hit; }
   const t0 = Date.now();
-  const menu = await sendText('Get Number');
-  const msg = hasSvc(menu, re) ? menu : await waitForMsg((m) => hasSvc(m, re), 10000);
+  let menu = await sendText('Get Number');
+  let msg = btnForService(menu, key) ? menu : await waitForMsg((m) => !!btnForService(m, key), 10000);
+  /* مفيش زرار للخدمة دي؟ الخريطة ناقصة — نكتشفها مرة ونحاول تاني */
+  if (!msg) {
+    await discoverPanelMap().catch(() => {});
+    menu = await sendText('Get Number');
+    msg = btnForService(menu, key) ? menu : await waitForMsg((m) => !!btnForService(m, key), 10000);
+  }
   if (!msg) return null;
   cache.svcMsgs.set(key, { id: msg.id, svc: key, at: Date.now(), buttons: msg.buttons || [] });
   if (t) t.menuMs = Date.now() - t0;
@@ -480,15 +567,27 @@ const warmMenu = (serviceId) => {
 
 const botServices = async () => {
   if (cache.services && Date.now() - cache.servicesAt < 15 * 60 * 1000) return cache.services;
-  const msg = await sendText('Get Number');
-  const ready2 = msg && (msg.buttons || []).some((b) => /whatsapp|telegram|facebook/i.test(b.text))
-    ? msg
-    : await waitForMsg((m) => (m.buttons || []).some((b) => /whatsapp|telegram|facebook/i.test(b.text)), 15000);
-  const list = ((ready2?.buttons) || []).map((b) => {
-    const hit = SMSLY_LABELS.find((l) => l.re.test(String(b.text || '').trim()));
-    return hit ? { id: hit.id, label: hit.ar } : null;
+  let menu = await sendText('Get Number');
+  let host = serviceButtons(menu).length ? menu : await waitForMsg((m) => serviceButtons(m).length >= 2, 15000);
+  if (!host || !serviceButtons(host).length) {
+    log('services-empty', `${((host && host.buttons) || []).map((b) => b.text).join('|').slice(0, 80)}`);
+    return [];
+  }
+  const build = () => serviceButtons(host).map((b) => {
+    const hit = loadMap()[String(b.data)];
+    if (hit && hit.key) return { id: hit.key, label: arFor(hit.key) };
+    const byName = SMSLY_LABELS.find((l) => l.re.test(String(b.text || '').trim()));
+    return byName ? { id: byName.id, label: byName.ar } : null;
   }).filter(Boolean);
-  if (!list.length) { log('services-empty', `${((ready2?.buttons) || []).map((b) => b.text).join('|').slice(0, 80)}`); return []; }
+  let list = build();
+  if (!list.length) {
+    /* منيو أيقونات من غير خريطة: نكتشف مرة ونجيب المنيو تاني */
+    await discoverPanelMap().catch(() => {});
+    menu = await sendText('Get Number');
+    host = serviceButtons(menu).length ? menu : await waitForMsg((m) => serviceButtons(m).length >= 2, 15000);
+    list = host ? build() : [];
+  }
+  if (!list.length) { log('services-empty', `unknown-buttons=${serviceButtons(host || {}).length}`); return []; }
   cache.services = list; cache.servicesAt = Date.now();
   /* المنيو المقروء هنا صالح كمرجع، بس مش بنكاشه كرسالة خدمة: الضغط عليه بيحوّله لقايمة دول خدمة واحدة. */
   return list;
@@ -550,7 +649,7 @@ const botCountries = async (serviceId) => {
         return hasSvc(menu, re) ? menu : await waitForMsg((m) => hasSvc(m, re), 20000);
       })();
       if (!host) { stage = 'no-menu'; continue; }
-      const btn = (host.buttons || []).find((b) => re.test(b.text) && !MONEY_BTN.test(b.text));
+      const btn = btnForService(host, key);
       if (!btn) { stage = 'no-service-btn'; continue; }
       stage = 'press';
       await press(host.id, btn.data);
@@ -607,7 +706,7 @@ const pullNumber = async (serviceId, countryId, caller) => {
   cache.svcWarm.delete(String(serviceId || ''));
   const host = await serviceMenu(serviceId, T);
   if (!host) { log('slow', `${serviceId} menu-timeout`); return { error: 'fetch-failed', stage: 'menu' }; }
-  const svcBtn = (host.buttons || []).find((b) => re.test(b.text) && !MONEY_BTN.test(b.text));
+  const svcBtn = btnForService(host, String(serviceId || '').toLowerCase());
   if (!svcBtn) return { error: 'fetch-failed', stage: 'menu' };
   const p0 = Date.now();
   await press(host.id, svcBtn.data);
@@ -776,6 +875,7 @@ export const workingCountries = (caller) => owners.workingCountries(caller, (id)
 /* الخدمات الاربعة اللي المنيو بيعرضها — بنسخّن دولها كلها عشان أي ضغطة ترد فورًا */
 const WARM_SERVICES = ['whatsapp_call', 'telegram', 'facebook', 'whatsapp'];
 export const warmAll = async () => {
+  try { await discoverPanelMap(); } catch (e) { log('map-warm-err', String(e && e.message || e).slice(0, 60)); }
   for (const svc of WARM_SERVICES) {
     try { await warmCountries(svc); } catch (e) { log('warm-ctry-err', `${svc} ${String(e && e.message || e).slice(0, 60)}`); }
   }
