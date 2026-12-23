@@ -304,9 +304,14 @@ const server = http.createServer(async (req, res) => {
       if (hits.length >= 60) { apiLog({ limited: true }); return json(res, 429, { ok: false, error: 'rate-limited', retryAfterSec: 60 }); }
       hits.push(now); apiBuckets.set('api', hits);
 
+      /* الخدمات الخمسة بس — أي مفتاح تاني بيترفض صريح بدل ما يرجع ليستة فاضية
+         أو (أسوأ) كل الترافيك. */
+      const API_SERVICES = ['whatsapp_call', 'telegram_call', 'whatsapp', 'telegram', 'facebook'];
+      const svcKey = (v) => String(v || '').trim().toLowerCase();
       if (p === '/api/v1/countries' && req.method === 'GET') {
-        const service = String(url.searchParams.get('service') || '').trim();
+        const service = svcKey(url.searchParams.get('service'));
         if (!service) return json(res, 400, { ok: false, error: 'service-required' });
+        if (!API_SERVICES.includes(service)) return json(res, 400, { ok: false, error: 'unknown-service', accepted: API_SERVICES });
         const list = await tg.countriesFor(service);
         const rows = (Array.isArray(list) ? list : []).map((c) => ({
           name: String(c.name || c.label || c.title || c.id || '').trim(),
@@ -317,8 +322,9 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, { ok: true, service, countries: rows });
       }
       if (p === '/api/v1/working' && req.method === 'GET') {
-        const service = String(url.searchParams.get('service') || '').trim();
+        const service = svcKey(url.searchParams.get('service'));
         if (!service) return json(res, 400, { ok: false, error: 'service-required' });
+        if (!API_SERVICES.includes(service)) return json(res, 400, { ok: false, error: 'unknown-service', accepted: API_SERVICES });
         const t = await tg.channelTraffic({ service, fresh: true });
         const rows = (t && Array.isArray(t.countries) ? t.countries : []).map((c) => ({
           name: String(c.label || c.id || ''),
@@ -333,12 +339,13 @@ const server = http.createServer(async (req, res) => {
         if (breakerOpen()) { apiLog({ result: 'panel-paused' }); return json(res, 200, { ok: false, error: 'panel-paused' }); }
         const hourAgo = Date.now() - 3600000;
         const reqs = (apiReqLog.get('api') || []).filter((t) => t > hourAgo);
-        const cap = Number(process.env.ERIN_SITE_REQ_PER_HOUR || 10) || 10;
+        const cap = Number(process.env.ERIN_SITE_REQ_PER_HOUR || 5) || 5;
         if (reqs.length >= cap) { apiLog({ result: 'request-cap' }); return json(res, 429, { ok: false, error: 'request-cap', cap_per_hour: cap }); }
         const b = await readBody(req);
-        const service = String(b.service || '').slice(0, 40);
-        const country = String(b.country || '').slice(0, 40);
+        const service = svcKey(b.service);
+        const country = String(b.country || '').trim().toLowerCase().slice(0, 60);
         if (!service || !country) return json(res, 400, { ok: false, error: 'service-and-country-required' });
+        if (!API_SERVICES.includes(service)) return json(res, 400, { ok: false, error: 'unknown-service', accepted: API_SERVICES });
         const id = newId();
         jobs.set(id, { id, caller: 'site', service, country, at: Date.now(), numbers: null, error: null });
         queuePull(() => pullInto(id)).catch(() => {});
