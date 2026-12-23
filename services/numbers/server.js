@@ -323,9 +323,13 @@ const server = http.createServer(async (req, res) => {
       const auth = String(req.headers.authorization || '');
       const bearer = auth.toLowerCase().startsWith('bearer ') ? auth.slice(7).trim() : '';
       const apiLog = (extra) => log('lostapi', JSON.stringify({ at: new Date().toISOString(), path: p, ...extra }));
-      /* التوكن: ERIN_SITE_API_TOKEN لو موجود، وإلا توكن الموقع الحالي LOST_TOKEN
-         (الموقع بيحتفظ بيه أصلًا) — مش بنعمل سر جديد ولا بنوزّع واحد زيادة. */
-      const apiOk = bearer && ((apiTok && same(bearer, apiTok)) || (TOKEN && same(bearer, TOKEN)));
+      /* التوكن: الموقع بيولّد توكنه بنفسه ويبعت لنا بصمته بس (SHA-256 hex) في
+         ERIN_SITE_TOKEN_SHA256 — فمفيش سر بيمشي بين الأطراف. المقارنة على البصمة
+         (مش على التوكن) وبتوقيت ثابت. ومسار LOST_TOKEN القديم شغال كـfallback. */
+      const wantHash = String(process.env.ERIN_SITE_TOKEN_SHA256 || '').trim().toLowerCase();
+      const gotHash = bearer ? createHash('sha256').update(bearer).digest('hex') : '';
+      const hashOk = !!(wantHash && gotHash && same(gotHash, wantHash));
+      const apiOk = !!bearer && (hashOk || (apiTok && same(bearer, apiTok)) || (TOKEN && same(bearer, TOKEN)));
       if (!apiOk) { apiLog({ denied: true }); return json(res, 401, { ok: false, error: 'unauthorized' }); }
       const now = Date.now();
       const bucket = apiBuckets.get('api') || [];
