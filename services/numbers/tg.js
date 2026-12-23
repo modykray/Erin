@@ -1356,7 +1356,7 @@ export const panelCheck = async (target, { join = false } = {}) => {
    بنقرأ القنوات دي ونعد تكرار الدولة لكل خدمة، والنسبة بتطلع من التكرار نفسه. */
 /* قناة واحدة بس: التانية (-1003690918154) بترجع CHANNEL_INVALID من ناحية تيليجرام،
    وقراءتها كل طلب كانت بتضيع وقت وترجّع صفر. اللي مش موجود مش بنقراه. */
-const TRAFFIC_CHANNELS = String(process.env.NUMBERS_TRAFFIC_CHANNELS || '-1003646225906')
+const TRAFFIC_CHANNELS = String(process.env.NUMBERS_TRAFFIC_CHANNELS || '-1003646225906,-1003967414388')
   .split(',').map((x) => Number(String(x).trim())).filter((x) => Number.isFinite(x) && x !== 0);
 const TRAFFIC_WINDOW_MS = Number(process.env.NUMBERS_TRAFFIC_WINDOW_MIN || 30) * 60 * 1000;
 const TRAFFIC_LIMIT = Number(process.env.NUMBERS_TRAFFIC_LIMIT || 800);
@@ -1373,6 +1373,20 @@ const parseTrafficText = (text, at) => {
     const kind = part.includes('🔑') ? 'code' : (part.includes('📞') || /call/i.test(part) ? 'call' : null);
     if (!kind) continue;
     out.push({ country, id: slug(country), service: label ? slug(label[1]) : null, kind, at });
+  }
+  /* صيغة قناة الأكواد: «🇸🇩 Sudan 💬 WS» — علم + اسم الدولة + علامة الخدمة
+     (WS=واتساب، TG=تليجرام، FB=فيسبوك، ومكالمة لو فيها 📞 أو call). */
+  for (const part of parts) {
+    if (part.includes('|')) continue;
+    const m = part.match(/^([\u{1F1E6}-\u{1F1FF}]{2})\s*([A-Za-z][A-Za-z .'\-]{2,30}?)\s*(?=[\u{1F300}-\u{1FAFF}]|$)/u);
+    if (!m) continue;
+    const country = m[2].trim();
+    const isCall = /📞|\bcall\b/i.test(part);
+    const svc = /\bWS\b|whatsapp/i.test(part) ? 'whatsapp'
+      : (/\bTG\b|telegram/i.test(part) ? 'telegram'
+        : (/\bFB\b|facebook/i.test(part) ? 'facebook' : null));
+    const kind = isCall ? 'call' : 'code';
+    out.push({ country, id: slug(country), service: svc, kind, at });
   }
   return out;
 };
