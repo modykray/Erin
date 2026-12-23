@@ -274,22 +274,11 @@ async function sub(client) {
 
 
   /* تنزيل واحد لكل بوت في نفس الوقت (شوف تعليق الكاش تحت) */
-  const voBusy = new Set();
 
   global.subBots.on('message', async (uid, msg) => {
     /* آخر سوكت فرعي شاف رسالة: بيستخدمو أي مسار لسه بيقرا client.sock (زي فحص الأدمن) */
     try { const b = global.subBots.get(uid); if (b?.sock) globalThis.erinSock = b.sock; } catch {}
-    /* كاش «المرة الواحدة» للبوتات الفرعية: الرسالة بتيجي هنا قبل أي فلترة على النص،
-       والميديا لوحدها مالهاش body فكانت بتضيع قبل ما توصل لهوكس الأوامر.
-       التنزيل بيشتغل في الخلفية وواحد بس لكل بوت في نفس الوقت: التنزيل المتزامن جوه
-       مسار الرسائل بيكدّس طابور تحديثات واتساب (شوفنا «100 pending update containers»)
-       والكدّس ده اللي بيخلي السيرفر يقفل الجهاز بكود 500. */
-    if (!voBusy.has(uid)) {
-      voBusy.add(uid);
-      captureViewOnce(msg)
-        .catch((e) => console.error('[ERIN-VO] sub', e?.message))
-        .finally(() => voBusy.delete(uid));
-    }
+    /* التقاط ميديا «المرة الواحدة» للبوتات الفرعية اتقفل بقرار المالك (٢٣ ديسمبر). */
     if (msg.key.id.includes("3EB0")) return;
 
     const body = getMessageText(msg);

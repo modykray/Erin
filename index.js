@@ -887,12 +887,8 @@ const powerTimer = setInterval(() => {
   /* رسايل قديمة: البوت كان واقع والطابور اتراكم — بنسقط أي أمر أقدم من دقيقتين
      عشان يرجع نضيف بدل ما ينفّذ كل اللي فات مرة واحدة (قرار صاحبه 21/12). */
   cs.beforeHandlers.unshift(makeStaleHook());
-  /* ميديا «المرة الواحدة»: بتتنزّل لحظة وصولها وتتحفظ في كاش مؤقت عشان .عرض يلاقيها.
-     الهوك بيرجع false دايمًا فمش بيمنع أي أمر ولا رد. */
-  cs.beforeHandlers.unshift(async (m) => {
-    try { await captureViewOnce(m); } catch {}
-    return false;
-  });
+  /* التقاط ميديا «المرة الواحدة» اتقفل بقرار المالك (٢٣ ديسمبر): مفيش تنزيل ولا تخزين
+     لميديا لمرة واحدة. .عرض لسه بيحاول ينزّلها مباشرة لو لسه متاحة على واتساب. */
   /* بصمة كل هوك بالترتيب عشان لما واحد يرمي خطأ نعرف هو مين */
   try {
     cs.beforeHandlers.forEach((fn, i) => {
@@ -2127,9 +2123,7 @@ const wrapTimer = setInterval(() => {
           const oddHex = (f0 && !/[./!A-Za-z0-9ء-ي]/.test(f0)) ? [...txt.slice(0, 4)].map((c) => c.codePointAt(0).toString(16)).join(' ') : undefined;
           noteInbound({ chat: k.remoteJid, fromMe: !!k.fromMe });
           try { recentPush(k, m.message, m.messageTimestamp, m.pushName); } catch (e) { console.error('[ERIN-ERR] recent push', e?.message); }
-          /* كاش «المرة الواحدة» من ستريم السوكيت نفسه: الرسالة اللي من غير بادئة أمر مش بتوصل لهوكس الأوامر،
-             فلو استنينا beforeHandlers الميديا كانت بتضيع. هنا بنلتقط لكل سوكيت (الرئيسي وكل بوت فرعي). */
-          try { captureViewOnce({ key: k, message: m.message, mtype: m.mtype, isViewOnce: m.isViewOnce, msg: m.msg }).catch((e) => console.error('[ERIN-VO] stream', e?.message)); } catch (e) { console.error('[ERIN-VO] stream outer', e?.message); }
+          /* مفيش التقاط لميديا «المرة الواحدة» هنا كمان (اتقفل بقرار المالك). */
           /* ممنوع نص الرسالة في اللوج: الطول والمسار والهيكس بس */
           console.log('[ERIN-IN]', JSON.stringify({ id: k.id, remoteJid: k.remoteJid, participant: k.participant, remoteJidAlt: k.remoteJidAlt, participantAlt: k.participantAlt, fromMe: !!k.fromMe, ownNumberInvolved: own, botUser: sock.user?.id, botLid: sock.user?.lid, hex: oddHex, textLen: String(txt || '').length }));
         } catch (e) { console.log('[ERIN-IN] log failed', e?.message); }
