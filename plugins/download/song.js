@@ -445,25 +445,26 @@ const pick = async (q, opts = {}) => {
      المطابقة صارمة (exactTitle) عشان ما نروحش لأغنية تانية بالغلط. */
   const chat = String(opts.chat || '');
   const seq = seqOf(chat, query);
-  const pool = ytList.filter((v) => exactTitle(query, v));
+  /* المطابقة زي ما هي (coversQuery) — قرار المالك: البحث كان صح، مفيش تشديد */
+  const pool = ytList.filter((v) => coversQuery(query, `${v.title || ''} ${v.author || ''}`));
   const fresh = pool.filter((v) => !seq.ids.includes(ytId(v.url)));
   const stage = seq.step === 0 ? 'original' : 'edit';
   let cands;
   if (stage === 'original') {
     cands = fresh.filter((v) => !isEditTitle(v));
-    if (!cands.length) cands = pool.filter((v) => !isEditTitle(v));       /* لسه ما اتبعتتش لكن مكررة */
+    if (!cands.length) cands = fresh;                                       /* مفيش غير معدّلة: بنختار زي الأول */
+    if (!cands.length) cands = pool;
   } else {
     cands = fresh.filter((v) => isEditTitle(v));
-    if (!cands.length) cands = fresh;                                      /* باقي نسخ نفس الاسم */
-    if (!cands.length) cands = pool.filter((v) => isEditTitle(v));
+    if (!cands.length) cands = fresh;                                       /* باقي نسخ نفس الاسم */
     if (!cands.length) cands = pool;
   }
   LOG('seq', `${key} | chat=${String(chat).slice(-6)} step=${seq.step} stage=${stage} pool=${pool.length} fresh=${fresh.length} pick=${cands.length}`);
   const cand = cands[0] || null;
   if (!cand) {
-    /* مفيش الأصلية خالص: بنقولها صريحة بدل ما نستبدل بأغنية تانية */
+    /* مفيش أي نتيجة مطابقة: بنقولها صريحة بدل ما نستبدل بأغنية تانية */
     LOG('seq-none', `${key} | pool=${pool.length} stage=${stage}`);
-    return { none: true, why: pool.length ? 'no-' + stage : 'no-match', title: query };
+    return { none: true, why: 'no-match', title: query };
   }
   {
     const meta = await metaOf(query, cand.title, cand.seconds);
@@ -494,8 +495,7 @@ const pick = async (q, opts = {}) => {
   const unseen = ranked.filter((x) => !seen.includes(scId(x.url)));
   const reset = !unseen.length;
   /* نفس قاعدة الأسماء: ما نستبدلش بأغنية اسمها مختلف */
-  const hit = (unseen.length ? unseen : ranked)
-    .find((x) => exactTitle(query, { title: x.title, author: x.artist || x.author || '' })) || null;
+  const hit = (unseen.length ? unseen : ranked).find((x) => coversQuery(query, x.title)) || null;
   if (hit) {
     markSeen(key, scId(hit.url), query, reset);
     const own = await scMeta(hit.url);
@@ -521,8 +521,8 @@ const pick = async (q, opts = {}) => {
   let list = [];
   try { list = await searchYTV(query, 10); } catch (e) { ERR('yt-search', e); }
   if (!list.length) return null;
-  const yhit = list.find((v) => exactTitle(query, v) && v.seconds > 0 && v.seconds <= 1800) || list.find((v) => exactTitle(query, v));
-  if (!yhit) { LOG('reject', `yt-any weak ${key}`); return null; }
+  const yhit = list.find((v) => v.seconds > 0 && v.seconds <= 1800) || list[0];
+  if (!coversQuery(query, `${yhit.title || ''} ${yhit.author || ''}`)) { LOG('reject', `yt-any weak ${key}`); return { none: true, why: 'no-match', title: query }; }
   markSeen(key, ytId(yhit.url) || yhit.url, query, false);
   const meta = await metaOf(query, yhit.title, yhit.seconds);
   LOG('rot', `yt-any ${key} -> ${ytId(yhit.url)}`);
