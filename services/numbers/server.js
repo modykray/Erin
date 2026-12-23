@@ -294,7 +294,10 @@ const server = http.createServer(async (req, res) => {
       const auth = String(req.headers.authorization || '');
       const bearer = auth.toLowerCase().startsWith('bearer ') ? auth.slice(7).trim() : '';
       const apiLog = (extra) => log('lostapi', JSON.stringify({ at: new Date().toISOString(), path: p, ...extra }));
-      if (!apiTok || !same(bearer, apiTok)) { apiLog({ denied: true }); return json(res, 401, { ok: false, error: 'unauthorized' }); }
+      /* التوكن: ERIN_SITE_API_TOKEN لو موجود، وإلا توكن الموقع الحالي LOST_TOKEN
+         (الموقع بيحتفظ بيه أصلًا) — مش بنعمل سر جديد ولا بنوزّع واحد زيادة. */
+      const apiOk = bearer && ((apiTok && same(bearer, apiTok)) || (TOKEN && same(bearer, TOKEN)));
+      if (!apiOk) { apiLog({ denied: true }); return json(res, 401, { ok: false, error: 'unauthorized' }); }
       const now = Date.now();
       const bucket = apiBuckets.get('api') || [];
       const hits = bucket.filter((t) => now - t < 60000);
