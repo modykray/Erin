@@ -630,6 +630,12 @@ export const buttonHook = async (m, _ctx = null, clientArg = null) => {
       const ran = await runButtonCommand(m, id, clientArg);
       if (ran) { LOG('button-cmd', id.slice(0, 48)); return true; }
       LOG('button-cmd-miss', id.slice(0, 48));
+      /* أمر مش موجود = زرار قديم أو حمولة بايظة: بنرد بجملة قصيرة بدل السكوت */
+      try {
+        const c1 = clientArg || (typeof m.client === 'function' ? await m.client() : null);
+        const conn1 = c1 && c1.sock;
+        if (conn1) await conn1.sendMessage(m.chat, { text: 'الزرار ده مش متعرّف عليه — اكتب .اوامر وشوف الأزرار المتاحة.' }, { quoted: m });
+      } catch (e) { ERR('button-miss-reply', e); }
       return true;
     }
     LOG('button-foreign', (id || shown).slice(0, 40));
