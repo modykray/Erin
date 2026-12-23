@@ -349,7 +349,12 @@ const server = http.createServer(async (req, res) => {
       const gotHash = bearer ? createHash('sha256').update(bearer).digest('hex') : '';
       const hashOk = !!(wantHash && gotHash && same(gotHash, wantHash));
       const apiOk = !!bearer && (hashOk || (apiTok && same(bearer, apiTok)) || (TOKEN && same(bearer, TOKEN)));
-      if (!apiOk) { apiLog({ denied: true }); return json(res, 401, { ok: false, error: 'unauthorized' }); }
+      if (!apiOk) {
+        /* بنسجل بصمة اللي جاي جنب بصمة الـenv — البصمة مش سر، والتوكن نفسه
+           عمره ما بيتسجل ولا بيترجع في أي رد. */
+        apiLog({ denied: true, gotHash, wantHash, bearerLen: bearer.length, authHeaderLen: auth.length });
+        return json(res, 401, { ok: false, error: 'unauthorized' });
+      }
       const now = Date.now();
       const bucket = apiBuckets.get('api') || [];
       const hits = bucket.filter((t) => now - t < 60000);
