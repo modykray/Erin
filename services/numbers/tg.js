@@ -961,7 +961,7 @@ const handleIncoming = (msg) => {
 
 /* قنوات الأكواد: الأكواد مش بتيجي في شات البانل، بتيجي في قنوات الخدمة. القناة
    الافتراضية دي بتاعة SMSly، وERIN_CODE_CHANNELS بيضيف غيرها. */
-const CODE_CHANNELS = String(process.env.ERIN_CODE_CHANNELS || '-1003560932393')
+const CODE_CHANNELS = String(process.env.ERIN_CODE_CHANNELS || '-1003560932393,-1003727314790,-1003967414388')
   .split(',').map((x) => x.trim()).filter(Boolean);
 
 const peerOfChat = async (chatId) => {
@@ -1378,7 +1378,7 @@ const TRAFFIC_WINDOW_MS = Number(process.env.NUMBERS_TRAFFIC_WINDOW_MIN || 30) *
 /* قنوات الأكواد بتشيل آخر ٣ ساعات: الكود نفسه بيوصل متفرق، ومحاولة «أونلاين»
    على نص ساعة بس بتخلي الدولة تختفي وهي لسه بتستقبل. */
 const CODE_WINDOW_MS = Number(process.env.NUMBERS_CODE_WINDOW_MIN || 180) * 60 * 1000;
-const CODE_CHANNELS = new Set(String(process.env.NUMBERS_CODE_CHANNELS || '-1003727314790,-1003967414388')
+const CODE_WINDOW_CHANNELS = new Set(String(process.env.NUMBERS_CODE_WINDOW_CHANNELS || '-1003727314790,-1003967414388')
   .split(',').map((x) => Number(String(x).trim())).filter((x) => Number.isFinite(x) && x !== 0));
 const TRAFFIC_LIMIT = Number(process.env.NUMBERS_TRAFFIC_LIMIT || 800);
 const slug = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -1440,7 +1440,7 @@ const trafficEvents = async (fresh) => {
       let n = 0;
       for (const m of h || []) {
         const at = Number(new Date((m && m.date) || 0)) || 0;
-        const win = CODE_CHANNELS.has(id) ? CODE_WINDOW_MS : TRAFFIC_WINDOW_MS;
+        const win = CODE_WINDOW_CHANNELS.has(id) ? CODE_WINDOW_MS : TRAFFIC_WINDOW_MS;
         if (!at || Date.now() - at > win) continue;
         const parsed = parseTrafficText(m && m.text, at);
         if (parsed.length) { events.push(...parsed); n += parsed.length; }
