@@ -561,7 +561,21 @@ export const buttonHook = async (m, _ctx = null, clientArg = null) => {
     const br = msg.buttonsResponseMessage || msg.templateButtonReplyMessage || msg.interactiveResponseMessage || null;
     const ls = msg.listResponseMessage || null;
     if (!br && !ls) return false;
-    const id = String((br && (br.selectedButtonId || br.selectedId)) || (ls && ls.singleSelectReply && ls.singleSelectReply.selectedRowId) || '').trim();
+    /* واتساب بيبعت الضغطة بأشكال مختلفة: زرار قديم، ليستة، أو native flow
+       والآيدي جوه paramsJson. قبل كده كنا بنقرا أول شكلين بس، فالضغطة كانت
+       توصل بآيدي فاضي ومفيش حاجة تتنفّذ. */
+    const idFrom = () => {
+      const direct = br && (br.selectedButtonId || br.selectedId || br.id);
+      const flow = br && (br.nativeFlowResponseMessage || br.nativeFlowResponse || br.responseJson);
+      let fromFlow = '';
+      if (flow) {
+        const pj = flow.paramsJson || flow.params || flow.response;
+        try { const o = typeof pj === 'string' ? JSON.parse(pj) : pj; fromFlow = String((o && (o.id || o.button_id || o.selectedId || o.rowId)) || ''); } catch {}
+      }
+      const fromList = ls && ls.singleSelectReply && (ls.singleSelectReply.selectedRowId || ls.singleSelectReply.selectedRowID);
+      return String(direct || fromFlow || fromList || '').trim();
+    };
+    const id = idFrom();
     const shown = String((br && (br.selectedDisplayText || br.title)) || (ls && ls.title) || '').trim();
     /* تتبع مؤقت لكل خطوة في مسار الزرار — بيتشال بعد ما نثبت إن الضغطة بتوصل وتنفّذ. */
     BTN_T(1, { id: id.slice(0, 40), shown: shown.slice(0, 30), msgKeys: Object.keys(msg).filter((k) => /Response|Reply|list/i.test(k)) });
@@ -619,6 +633,17 @@ export const buttonHook = async (m, _ctx = null, clientArg = null) => {
       return true;
     }
     LOG('button-foreign', (id || shown).slice(0, 40));
+    /* ضغطة مش متعرّف عليها: بنرد بجملة قصيرة بدل ما تسكت — السكوت كان بيخلي
+       المستخدم فاكر إن الزرار بايظ. مرة واحدة لكل رسالة. */
+    try {
+      const c0 = clientArg || (typeof m.client === 'function' ? await m.client() : null);
+      const conn0 = c0 && c0.sock;
+      if (conn0 && !globalThis.__erinUnmatched?.[m.key?.id]) {
+        globalThis.__erinUnmatched = globalThis.__erinUnmatched || {};
+        globalThis.__erinUnmatched[m.key?.id] = 1;
+        await conn0.sendMessage(m.chat, { text: 'الزرار ده مش متعرّف عليه — اكتب .اوامر وشوف الأزرار المتاحة.' }, { quoted: m });
+      }
+    } catch (e) { ERR('button-unmatched', e); }
     return true;
   } catch (e) { ERR('button', e); return false; }
 };
