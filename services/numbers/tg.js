@@ -240,7 +240,7 @@ const normBtn = (b) => {
 
 const normalize = (msg) => {
   const rm = msg?.raw?.richMessage;
-  const out = { id: Number(String(msg?.id ?? 0)), text: '', buttons: [], numbers: [], copies: [] };
+  const out = { id: Number(String(msg?.id ?? 0)), at: Number(new Date(msg?.date || msg?.raw?.date || 0)) || null, text: '', buttons: [], numbers: [], copies: [] };
   if (!rm) {
     out.text = msg?.text || '';
     if (msg?.markup?.buttons) out.buttons = [].concat(...msg.markup.buttons).map(normBtn).filter((b) => b.text);
@@ -1043,13 +1043,14 @@ export const panelMessages = async (limit = 15, chatId = null) => {
   let h;
   if (chatId) {
     const peer = await peerOfChat(chatId);
-    h = ((await client.getHistory(peer, { limit: Math.min(50, Math.max(1, Number(limit) || 15)) })) || []).map(normalize);
+    h = ((await client.getHistory(peer, { limit: Math.min(300, Math.max(1, Number(limit) || 15)) })) || []).map(normalize);
   } else {
     h = await history(Math.min(50, Math.max(1, Number(limit) || 15)));
   }
   return h.map((m) => ({
     id: m.id,
     at: Number(new Date((m && m.date) || 0)) || null,
+    at: m.at || null,
     text: String(m.text || '').replace(/\d{4,8}/g, '••••').slice(0, 300),
     buttons: ((m.buttons || []).length || 0),
   }));
@@ -1371,9 +1372,14 @@ export const panelCheck = async (target, { join = false } = {}) => {
    بنقرأ القنوات دي ونعد تكرار الدولة لكل خدمة، والنسبة بتطلع من التكرار نفسه. */
 /* قناة واحدة بس: التانية (-1003690918154) بترجع CHANNEL_INVALID من ناحية تيليجرام،
    وقراءتها كل طلب كانت بتضيع وقت وترجّع صفر. اللي مش موجود مش بنقراه. */
-const TRAFFIC_CHANNELS = String(process.env.NUMBERS_TRAFFIC_CHANNELS || '-1003646225906,-1003967414388')
+const TRAFFIC_CHANNELS = String(process.env.NUMBERS_TRAFFIC_CHANNELS || '-1003646225906,-1003967414388,-1003727314790')
   .split(',').map((x) => Number(String(x).trim())).filter((x) => Number.isFinite(x) && x !== 0);
 const TRAFFIC_WINDOW_MS = Number(process.env.NUMBERS_TRAFFIC_WINDOW_MIN || 30) * 60 * 1000;
+/* قنوات الأكواد بتشيل آخر ٣ ساعات: الكود نفسه بيوصل متفرق، ومحاولة «أونلاين»
+   على نص ساعة بس بتخلي الدولة تختفي وهي لسه بتستقبل. */
+const CODE_WINDOW_MS = Number(process.env.NUMBERS_CODE_WINDOW_MIN || 180) * 60 * 1000;
+const CODE_CHANNELS = new Set(String(process.env.NUMBERS_CODE_CHANNELS || '-1003727314790,-1003967414388')
+  .split(',').map((x) => Number(String(x).trim())).filter((x) => Number.isFinite(x) && x !== 0));
 const TRAFFIC_LIMIT = Number(process.env.NUMBERS_TRAFFIC_LIMIT || 800);
 const slug = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
@@ -1388,6 +1394,19 @@ const parseTrafficText = (text, at) => {
     const kind = part.includes('🔑') ? 'code' : (part.includes('📞') || /call/i.test(part) ? 'call' : null);
     if (!kind) continue;
     out.push({ country, id: slug(country), service: label ? slug(label[1]) : null, kind, at });
+  }
+  /* صيغة قناة الأكواد الحقيقية: «🏳️ #DZ ▪️ … Your WhatsApp code: …» —
+     الدولة من كود ISO جوه الرسالة، والخدمة من نصها. */
+  const regionNames = (() => { try { return new Intl.DisplayNames(['en'], { type: 'region' }); } catch (e) { return null; } })();
+  for (const part of parts) {
+    const m = part.match(/#([A-Z]{2})\b/);
+    if (!m) continue;
+    const iso = m[1];
+    const country = regionNames ? (regionNames.of(iso) || iso) : iso;
+    const svc = /whats ?app/i.test(part) ? 'whatsapp'
+      : (/telegram/i.test(part) ? 'telegram'
+        : (/facebook/i.test(part) ? 'facebook' : null));
+    out.push({ country, iso, id: slug(country), service: svc, kind: 'code', at });
   }
   /* صيغة قناة الأكواد: «🇸🇩 Sudan 💬 WS» — علم + اسم الدولة + علامة الخدمة
      (WS=واتساب، TG=تليجرام، FB=فيسبوك، ومكالمة لو فيها 📞 أو call). */
@@ -1421,7 +1440,8 @@ const trafficEvents = async (fresh) => {
       let n = 0;
       for (const m of h || []) {
         const at = Number(new Date((m && m.date) || 0)) || 0;
-        if (!at || Date.now() - at > TRAFFIC_WINDOW_MS) continue;
+        const win = CODE_CHANNELS.has(id) ? CODE_WINDOW_MS : TRAFFIC_WINDOW_MS;
+        if (!at || Date.now() - at > win) continue;
         const parsed = parseTrafficText(m && m.text, at);
         if (parsed.length) { events.push(...parsed); n += parsed.length; }
       }
