@@ -214,13 +214,16 @@ const sendOnline = async (conn, m, chat) => {
     .slice(0, ONLINE_CAP);
   LOG('online', `${chat} ${svc} events=${traffic ? traffic.events : 'x'} countries=${list.length}`);
   if (!list.length) {
+    const why = traffic === null
+      ? 'مصدر النشاط مش راد دلوقتي — مش معناها إن مفيش نشاط، معناها إننا مش شايفينه.'
+      : `آخر ${mins} دقيقة: صفر حدث من قناة الخدمة`;
     return card(conn, m, {
       caption: [
         `📱 *${svcLabel(svc, st)}*`,
         '',
-        '⚠️ *مفيش نشاط حقيقي على الخدمة دي دلوقتي*',
+        traffic === null ? '⚠️ *مش قادر أقرا النشاط دلوقتي*' : '⚠️ *مفيش نشاط حقيقي على الخدمة دي دلوقتي*',
         '',
-        `> آخر ${mins} دقيقة: صفر حدث من قناة الخدمة`,
+        `> ${why}`,
         '> مش بنسمّي دولة «شغالة» من غير دليل — أول ما كود أو مكالمة يوصل، هتظهر هنا.',
       ].join('\n'),
       footer: 'الترتيب بعدد الأحداث الحقيقية',
