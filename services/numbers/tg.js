@@ -1061,7 +1061,18 @@ export const panelMessages = async (limit = 15, chatId = null) => {
 export const dialogs = async (limit = 40) => {
   await ensure();
   const out = [];
-  for await (const d of client.iterDialogs({ limit: Math.min(200, Math.max(1, Number(limit) || 40)) })) {
+  const seen = new Set();
+  const list = [];
+  for (const folder of ['main', 'archive']) {
+    try {
+      for await (const d of client.iterDialogs({ limit: Math.min(200, Math.max(1, Number(limit) || 40)), folder })) {
+        const k = String((d && d.peer && d.peer.id) || '');
+        if (!k || seen.has(k)) continue;
+        seen.add(k); list.push(d);
+      }
+    } catch (e) { /* فولدر مش موجود */ }
+  }
+  for (const d of list) {
     const p = (d && d.peer) || {};
     const lm = (d && d.lastMessage) || null;
     const kind = String(p.type || '');
@@ -1450,7 +1461,10 @@ const trafficEvents = async (fresh) => {
         const at = Number(new Date((m && m.date) || 0)) || 0;
         const win = CODE_WINDOW_CHANNELS.has(id) ? CODE_WINDOW_MS : TRAFFIC_WINDOW_MS;
         if (!at || Date.now() - at > win) continue;
-        const parsed = parseTrafficText(m && m.text, at);
+        /* الرسايل الغنية (richMessage) نصها في الجدول مش في m.text — من غير
+           normalize القناة بترجع صفر أحداث وهي شغالة. */
+        const body = (m && m.text) || (m && m.raw && m.raw.richMessage ? normalize(m).text : '');
+        const parsed = parseTrafficText(body, at);
         if (parsed.length) { events.push(...parsed); n += parsed.length; }
       }
       used.push({ id, events: n });
