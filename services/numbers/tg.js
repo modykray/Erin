@@ -1038,9 +1038,15 @@ const latestPending = () => {
 
 /* آخر رسايل من شات البانل بأرقام مقنّعة — للتأكد من فورمات رسالة الكود
    من غير ما نطبع كود كامل في أي لوج أو رد. */
-export const panelMessages = async (limit = 15) => {
+export const panelMessages = async (limit = 15, chatId = null) => {
   await ensure();
-  const h = await history(Math.min(50, Math.max(1, Number(limit) || 15)));
+  let h;
+  if (chatId) {
+    const peer = await peerOfChat(chatId);
+    h = ((await client.getHistory(peer, { limit: Math.min(50, Math.max(1, Number(limit) || 15)) })) || []).map(normalize);
+  } else {
+    h = await history(Math.min(50, Math.max(1, Number(limit) || 15)));
+  }
   return h.map((m) => ({
     id: m.id,
     text: String(m.text || '').replace(/\d{4,8}/g, '••••').slice(0, 300),

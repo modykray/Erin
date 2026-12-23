@@ -215,7 +215,8 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === '/panel-dm') {
       const n = Number(url.searchParams.get('n') || 15) || 15;
-      return json(res, 200, { ok: true, msgs: await tg.panelMessages(n) });
+      const chat = String(url.searchParams.get('chat') || '').trim() || null;
+      return json(res, 200, { ok: true, chat, msgs: await tg.panelMessages(n, chat) });
     }
     if (p === '/panel-probe' && req.method === 'POST') {
       const b = await readBody(req);
