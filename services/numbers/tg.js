@@ -1,7 +1,10 @@
 /* Lost numbers service — its own Telegram session, nothing shared with the bot.
    Panel flow ported from the bot's numbers code (lib/numbers/telegram.js), same
    button/copy-button shapes, but this process has its own session and never
-   touches the bot. */
+   touches the bot.
+
+   المصدر الوحيد للأرقام هو @smslybot (PANEL_BOT، افتراضي smslybot). مفيش بوت
+   أرقام تاني في أي مسار: القوايم والأكواد والأرقام كلها من نفس البوت. */
 import fs from 'node:fs';
 import path from 'node:path';
 import { TelegramClient, InputMedia } from '@mtcute/node';
@@ -507,6 +510,24 @@ export const warmCountries = (serviceId) => {
   return p;
 };
 
+/* آخر قايمة ناجحة لكل خدمة على الديسك: لو البانل وقع لحظة، بنعرض آخر قايمة
+   حقيقية جاية منه (معلّمة إنها من كاش) بدل أي قايمة من عندنا. */
+const CTRY_DIR = path.join(process.env.RAILWAY_VOLUME_MOUNT_PATH || '/data', 'numbers');
+const ctryFile = (key) => path.join(CTRY_DIR, 'ctry-' + String(key || '').replace(/[^a-z0-9_]/gi, '') + '.json');
+const saveCountries = (key, list) => {
+  try { fs.mkdirSync(CTRY_DIR, { recursive: true }); fs.writeFileSync(ctryFile(key), JSON.stringify({ at: Date.now(), list })); } catch {}
+};
+const loadCountries = (key) => {
+  try {
+    const j = JSON.parse(fs.readFileSync(ctryFile(key), 'utf8'));
+    if (j && Array.isArray(j.list) && j.list.length) return { list: j.list, at: Number(j.at) || 0 };
+  } catch {}
+  return null;
+};
+/* FLOOD_WAIT: تيليجرام بيقول استنى كام ثانية — بنستنى لو الرقم صغير ونحاول
+   تاني، بدل ما الطلب يفشل ويبان كأن البانل مردش. */
+const floodSec = (e) => { const m = String((e && (e.message || e)) || '').match(/FLOOD_WAIT_(\d+)/i); return m ? Number(m[1]) : 0; };
+
 const botCountries = async (serviceId) => {
   const key = String(serviceId || '');
   const cached = cache.countries.get(key);
@@ -519,19 +540,43 @@ const botCountries = async (serviceId) => {
   cache.svcWarm.delete(key);
   const looksCountries = (m) => !!m && (m.buttons || []).some((b) => parseCountryBtn(b.text));
   let ctryMsg = null;
+  let stage = 'menu';
   for (let attempt = 1; attempt <= 2 && !ctryMsg; attempt++) {
-    const svcMsg = attempt === 1 ? await serviceMenu(key).catch(() => null) : null;
-    const host = svcMsg || await (async () => {
-      const menu = await sendText('Get Number');
-      return hasSvc(menu, re) ? menu : await waitForMsg((m) => hasSvc(m, re), 20000);
-    })();
-    if (!host) continue;
-    const btn = (host.buttons || []).find((b) => re.test(b.text) && !MONEY_BTN.test(b.text));
-    if (!btn) continue;
-    await press(host.id, btn.data);
-    ctryMsg = (await waitEdit(host.id, looksCountries, 40000)) || (await waitForMsg(looksCountries, 25000));
+    try {
+      stage = 'menu';
+      const svcMsg = attempt === 1 ? await serviceMenu(key).catch(() => null) : null;
+      const host = svcMsg || await (async () => {
+        const menu = await sendText('Get Number');
+        return hasSvc(menu, re) ? menu : await waitForMsg((m) => hasSvc(m, re), 20000);
+      })();
+      if (!host) { stage = 'no-menu'; continue; }
+      const btn = (host.buttons || []).find((b) => re.test(b.text) && !MONEY_BTN.test(b.text));
+      if (!btn) { stage = 'no-service-btn'; continue; }
+      stage = 'press';
+      await press(host.id, btn.data);
+      stage = 'wait-countries';
+      ctryMsg = (await waitEdit(host.id, looksCountries, 40000)) || (await waitForMsg(looksCountries, 25000));
+      if (!ctryMsg) stage = 'no-countries-screen';
+    } catch (e) {
+      const fs2 = floodSec(e);
+      stage = fs2 ? 'flood-' + fs2 : 'err';
+      log('countries-stage', `${key} ${stage} ${String((e && (e.message || e)) || e).slice(0, 80)}`);
+      if (fs2 && fs2 <= 30) { await new Promise((r) => setTimeout(r, fs2 * 1000 + 500)); continue; }
+      break;
+    }
   }
-  if (!ctryMsg) { log('countries-fail', key); return []; }
+  if (!ctryMsg) {
+    /* مفيش قايمة حقيقية؟ آخر قايمة ناجحة من smslybot (لو موجودة) أفضل من
+       إننا نخترع قايمة أو نرجّع فاضي من غير سبب واضح. */
+    const last = loadCountries(key);
+    if (last) {
+      log('countries-stale', `${key} ageMin=${Math.round((Date.now() - last.at) / 60000)} stage=${stage} n=${last.list.length}`);
+      cache.countries.set(key, { list: last.list, at: Date.now() - 9 * 60 * 1000 });
+      return last.list;
+    }
+    log('countries-fail', `${key} stage=${stage}`);
+    return [];
+  }
   const all = (ctryMsg.buttons || []).map((b) => {
     const p = parseCountryBtn(b.text);
     return p ? { id: p.key, name: p.name, count: p.count } : null;
@@ -542,6 +587,7 @@ const botCountries = async (serviceId) => {
   log('countries', `${key} total=${all.length} usable=${list.length}`);
   if (!list.length) return [];
   cache.countries.set(key, { list, at: Date.now() });
+  saveCountries(key, list);
   return list;
 };
 

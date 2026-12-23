@@ -130,10 +130,28 @@ const CTRY_PAGE = 10;
 const sendCountries = async (conn, m, chat, serviceId, page = 0) => {
   const t0 = Date.now();
   LOG('tap-step', `1-enter ${chat} ${serviceId} p=${page}`);
-  const list = await adapter.listCountries(serviceId);
+  /* القايمة بتيجي من smslybot وقت الضغط — لكل خدمة قايمتها. مفيش قايمة
+     محفوظة عندنا، ولو المصدر مردش بنقول الحقيقة بدل ما نعرض دول قديمة. */
+  const list = await adapter.liveCountries(serviceId);
   LOG('tap-step', `3-response ${serviceId} ${Date.now() - t0}ms n=${Array.isArray(list) ? list.length : 'x'}`);
   const st = state.get(chat) || {};
   const all = Array.isArray(list) ? list : [];
+  if (!all.length) {
+    LOG('countries-empty', `${chat} ${serviceId} ${Date.now() - t0}ms`);
+    const hhmm = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' });
+    return card(conn, m, {
+      caption: [
+        `📱 *${svcLabel(serviceId, st)}*`,
+        '',
+        '⚠️ *قايمة الدول مش راجعة من المصدر دلوقتي*',
+        '',
+        `> آخر محاولة ${hhmm} (القاهرة)`,
+        '> القايمة بتيجي من البوت نفسه لكل خدمة — مش محفوظة عندنا ولا بنعرض قايمة من عندنا.',
+      ].join('\n'),
+      footer: 'جرّب تاني بعد شوية',
+      buttons: [btn('🔄 جرّب تاني', `.رقم_خ س ${serviceId}`), btn('⬅️ الخدمات', '.رقم_خ ر')],
+    });
+  }
   const pages = Math.max(1, Math.ceil(all.length / CTRY_PAGE));
   const pg = Math.max(0, Math.min(Number(page) || 0, pages - 1));
   const shown = all.slice(pg * CTRY_PAGE, pg * CTRY_PAGE + CTRY_PAGE);
