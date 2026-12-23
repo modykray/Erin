@@ -76,8 +76,6 @@ const mmss = (sec) => {
 /* ===== كود قصير للزرار =====
    الزرار في الجروب بيتبعت كنص فيه لينك، وهوك مضاد الروابط بيرمي أي رسالة فيها لينك.
    عشان كده الزرار بيشيل كود قصير بس، والكود بيرجع للينك من عندنا. */
-import { isDev } from '../../lib/devlist.js';
-
 const TOKEN_DIRS = ['/data', '/tmp'];
 const TOKEN_TTL = 12 * 60 * 60 * 1000;
 let TOKENS = (() => {
@@ -1332,21 +1330,9 @@ song.usage = ['اغنية'];
 song.category = 'downloads';
 song.command = ['اغنية', 'اغنيه', 'اغنية_صوت', 'اغنية_فيديو', 'اغنية_كلمات'];
 
-/* الصلاحية: الأدمن + المطور + المالك بس (قرار المالك ٢٣ ديسمبر) */
-const canUse = async (m) => {
-  try { if (m.isOwner || (globalThis.erinIsOwnerMsg && globalThis.erinIsOwnerMsg(m))) return true; } catch {}
-  try { if (isDev(m.sender || m.key?.participant)) return true; } catch {}
-  try {
-    const S = globalThis.erinSwear;
-    if (S?.isGroupAdmin && String(m.chat || '').endsWith('@g.us') && await S.isGroupAdmin(m)) return true;
-  } catch {}
-  return false;
-};
-
 const handler = async (m, ctx) => {
   /* المفتاح من .لوست_اغنية: لما يكون مقفول بنرد سطر واحد ومبنكملش */
   if (!isSongOn(m.chat || m.key?.remoteJid)) return m.reply('*🎵 أمر الأغاني مقفول دلوقتي — يفتحه المشرف من .لوست_اغنية*');
-  if (!(await canUse(m))) return m.reply('*🔒 أمر الأغنية للأدمن والمطور والمالك بس*');
   const c = String(ctx.command || '').toLowerCase();
   if (c === 'اغنية_صوت') return audioCmd(m, ctx);
   if (c === 'اغنية_فيديو') return videoCmd(m, ctx);
