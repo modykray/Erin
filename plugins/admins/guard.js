@@ -51,7 +51,7 @@ const handler = async (m, { conn, args }) => {
     onId: '.حماية تشغيل',
     offId: '.حماية ايقاف',
     note,
-    extra: `${lines}\n\nالعقوبة بالتدريج: إنذار → كتم ${c.muteMinutes} دقيقة → طرد.\nالمشرفين والمالك مستثنيين.\n> .حماية روابط|فلود|منشن|تكرار|سلسلة تشغيل/ايقاف`,
+    extra: `${lines}\n\nالعقوبة: إنذار + مسح الرسالة (مفيش كتم ولا طرد).\nالمشرفين والمالك مستثنيين.\n> .حماية روابط|فلود|منشن|تكرار|سلسلة تشغيل/ايقاف`,
   });
   console.log('[ERIN-GUARD-CFG]', JSON.stringify({ chat: String(chat).slice(-6), on: c.on, link: c.link, flood: c.flood, mention: c.mention, dup: c.dup, chain: c.chain }));
 };
