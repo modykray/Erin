@@ -131,6 +131,9 @@ export async function connect() {
   ready = true;
   installListeners(c);
   log('connect', 'ok');
+  /* تعبئة أولية من آخر رسايل البانل، عشان شاشة «اونلاين» تبقى صادقة من أول
+     دقيقة مش بعد أول كود جديد. */
+  setTimeout(() => { backfillPanelTraffic().catch(() => {}); }, 6000);
   return client;
 }
 
@@ -827,6 +830,7 @@ const pending = new Map();   /* number → { serviceId, at, caller } */
    كل رقم بيتسجل باسم اللي سحبه (site ولا bot) في owners.js، والكود والترافيك
    بيتبعوا نفس الاسم. الخدمة متشاركة بين الموقع والبوت، فالفصل هنا مش في الأسماء. */
 const CALLER_ID = ['site', 'bot'].includes(String(process.env.NUMBERS_CALLER || '')) ? String(process.env.NUMBERS_CALLER) : 'bot';
+const callerOf = () => CALLER_ID;
 const countryOf = (number) => owners.countryOf(number);
 const noteEvent = (caller, country, kind) => owners.noteEvent({ caller, country, kind });
 const codeHandlers = new Set();
@@ -953,6 +957,25 @@ const handleIncoming = (msg) => {
     for (const h of codeHandlers) { try { h({ number: norm(number), code: cc.code, serviceId, caller: owner, at: Date.now() }); } catch (e) { log('handler', String(e && e.message || e).slice(0, 80)); } }
   } catch (e) { log('incoming', String(e && e.message || e).slice(0, 80)); }
 };
+
+/* تعبئة النشاط من آخر رسايل البانل: كود موجود في الرسالة = نشاط حقيقي حصل.
+   محدودة بـ٢٥ رسالة عشان ما نضخّمش الأرقام. */
+async function backfillPanelTraffic() {
+  try {
+    const h = await history(25);
+    let n = 0;
+    for (const m of h) {
+      const cc = parseCallCode(m.text) || parseLooseCode(m.text);
+      if (!cc || !cc.code) continue;
+      const num = cc.number || '';
+      const ctry = countryFromMsisdn(num) || countryOf(num);
+      if (!ctry) continue;
+      noteEvent(owners.ownerOf(num) || CALLER_ID, ctry, 'code');
+      n += 1;
+    }
+    if (n) log('traffic-backfill', `n=${n}`);
+  } catch (e) { log('traffic-backfill-err', String(e && e.message || e).slice(0, 60)); }
+}
 
 function installListeners(c) {
   try { c.onNewMessage.add((msg) => handleIncoming(msg)); } catch (e) { log('listener', String(e && e.message || e).slice(0, 60)); }
@@ -1351,6 +1374,21 @@ export const trafficSnapshot = (caller) => {
   } catch (e) { return { ok: false, error: String(e && e.message || e).slice(0, 80) }; }
 };
 
+/* الخدمة اللي قايمة بتاعتها فيها الدولة دي — من قوايم البانل المخزّنة، مش تخمين:
+   الدولة موجودة في قايمة الخدمة يبقى النشاط ليها. لو في أكتر من واحدة بنرجّعهم
+   كلهم (الحدث يظهر في الاتنين) بدل ما نختار واحدة بالغلط. */
+const servicesListingCountry = (country, kind) => {
+  const cands = kind === 'call' ? ['whatsapp_call', 'telegram_call'] : ['whatsapp', 'telegram', 'facebook'];
+  const key = String(country || '').toLowerCase();
+  const hits = [];
+  for (const k of cands) {
+    const c = cache.countries.get(k);
+    if (!c || !Array.isArray(c.list)) continue;
+    if (c.list.some((x) => String(x.id || '').toLowerCase() === key)) hits.push(k);
+  }
+  return hits;
+};
+
 export const channelTraffic = async ({ service = 'whatsapp', fresh = false } = {}) => {
   const snap = await trafficEvents(fresh);
   const svc = slug(service);
@@ -1362,6 +1400,22 @@ export const channelTraffic = async ({ service = 'whatsapp', fresh = false } = {
     return e.service ? e.service === wantLabel : false;
   });
   const by = new Map();
+  /* أحداث شات البانل نفسه (كود/مكالمة) — المصدر اللي المستخدم شايفه، بتتنسب
+     للخدمة عن طريق قايمة دول الخدمة. */
+  try {
+    const dm = owners.workingCountries(callerOf(), (id) => arName(id, id));
+    for (const c of (dm.countries || [])) {
+      const n = wantKind === 'call' ? Number(c.calls) || 0 : Number(c.codes) || 0;
+      if (!n) continue;
+      const hits = servicesListingCountry(c.id, wantKind);
+      if (hits.length && wantLabel && !hits.includes(svc)) continue;
+      const r = by.get(c.id) || { id: c.id, label: c.label || c.id, calls: 0, codes: 0, total: 0, lastAt: 0 };
+      if (wantKind === 'call') r.calls += n; else r.codes += n;
+      r.total += n;
+      r.lastAt = Math.max(r.lastAt, Date.now() - (Number(c.lastAgoSec) || 0) * 1000);
+      by.set(c.id, r);
+    }
+  } catch (e) { log('traffic-dm-err', String(e && e.message || e).slice(0, 60)); }
   for (const e of scope) {
     let r = by.get(e.id);
     if (!r) { r = { id: e.id, label: e.country, calls: 0, codes: 0, total: 0, lastAt: 0 }; by.set(e.id, r); }
