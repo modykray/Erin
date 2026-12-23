@@ -208,6 +208,11 @@ const server = http.createServer(async (req, res) => {
       }
       return json(res, 200, { ok: true, ...tg.panelMapState() });
     }
+    if (p === '/panel-probe' && req.method === 'POST') {
+      const b = await readBody(req);
+      const ids = Array.isArray(b && b.ids) ? b.ids.map(String) : [];
+      return json(res, 200, { ok: true, ...(await tg.probePanelDeep({ ids, historyLimit: Number(b && b.historyLimit) || 20 })) });
+    }
     if (p === '/panel-check' && req.method === 'POST') {
       const target = loginTarget(url);
       if (!target) return json(res, 400, { ok: false, error: 'target-required' });

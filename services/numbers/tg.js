@@ -519,6 +519,53 @@ export const discoverPanelMap = async ({ force = false } = {}) => {
   })().finally(() => { discovering = null; });
   return discovering;
 };
+/* فحص عميق: بنضغط الخدمة، وبعدها أول دولة جواها، وبنسجّل كل نص رجع —
+   الغرض إننا نعرف اسم الخدمة من الدليل مش من التخمين. */
+export const probePanelDeep = async ({ ids = [], historyLimit = 20 } = {}) => {
+  await ensure();
+  const out = { history: [], services: [] };
+  try {
+    const h = await history(historyLimit);
+    out.history = h.map((m) => ({
+      id: m.id,
+      text: String(m.text || '').slice(0, 300),
+      buttons: ((m.buttons || []).map((b) => ({ text: String(b.text || '').slice(0, 60), data: String(b.data || '').slice(0, 60) }))).slice(0, 8),
+    }));
+  } catch (e) { out.historyError = String((e && e.message) || e).slice(0, 90); }
+  const menu = await sendText('Get Number');
+  const host0 = serviceButtons(menu).length ? menu : await waitForMsg((m) => serviceButtons(m).length >= 2, 15000);
+  let cur = host0;
+  const btns = serviceButtons(host0 || {});
+  for (const b of btns) {
+    const data = String(b.data);
+    if (ids.length && !ids.includes(data)) continue;
+    const rec = { data, btnText: String(b.text || '') };
+    try {
+      await press(cur.id, data);
+      const ctry = await waitForMsg((m) => (m.buttons || []).some((x) => parseCountryBtn(x.text)), 25000);
+      rec.countriesScreen = {
+        text: String((ctry && ctry.text) || '').slice(0, 300),
+        buttons: (((ctry && ctry.buttons) || []).slice(0, 4)).map((x) => ({ text: String(x.text || '').slice(0, 60), data: String(x.data || '').slice(0, 60) })),
+      };
+      const cBtn = ((ctry && ctry.buttons) || []).find((x) => parseCountryBtn(x.text) && String(x.data || ''));
+      if (cBtn) {
+        await press(ctry.id, cBtn.data);
+        const numMsg = await waitForMsg((m) => m.id > ctry.id && String(m.text || '').length > 0, 30000);
+        rec.country = String(cBtn.text || '').slice(0, 60);
+        rec.numberScreen = {
+          text: String((numMsg && numMsg.text) || '').slice(0, 400),
+          buttons: (((numMsg && numMsg.buttons) || []).slice(0, 4)).map((x) => ({ text: String(x.text || '').slice(0, 60), data: String(x.data || '').slice(0, 60) })),
+        };
+      }
+      cur = (await sendText('Get Number')) || cur;
+    } catch (e) { rec.error = String((e && (e.message || e)) || e).slice(0, 90); }
+    out.services.push(rec);
+    await sleep(800);
+  }
+  log('probe-deep', out.services.map((x) => x.data + ':' + (x.numberScreen ? x.numberScreen.text.slice(0, 24).replace(/\s+/g, ' ') : (x.error || '?'))).join(' | '));
+  return out;
+};
+
 export const panelMapState = () => ({ map: loadMap(), file: MAP_FILE });
 export const setPanelMap = (obj) => {
   const map = loadMap();
