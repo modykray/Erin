@@ -218,6 +218,10 @@ const server = http.createServer(async (req, res) => {
       const chat = String(url.searchParams.get('chat') || '').trim() || null;
       return json(res, 200, { ok: true, chat, msgs: await tg.panelMessages(n, chat) });
     }
+    if (p === '/dialogs') {
+      const n = Number(url.searchParams.get('n') || 40) || 40;
+      return json(res, 200, { ok: true, dialogs: await tg.dialogs(n) });
+    }
     if (p === '/panel-probe' && req.method === 'POST') {
       const b = await readBody(req);
       const ids = Array.isArray(b && b.ids) ? b.ids.map(String) : [];

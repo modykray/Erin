@@ -1049,8 +1049,23 @@ export const panelMessages = async (limit = 15, chatId = null) => {
   }
   return h.map((m) => ({
     id: m.id,
+    at: Number(new Date((m && m.date) || 0)) || null,
     text: String(m.text || '').replace(/\d{4,8}/g, '••••').slice(0, 300),
     buttons: ((m.buttons || []).length || 0),
+  }));
+};
+
+/* قنوات/جروبات حساب البوت اللي وصل عليها كلام قريب — للتشخيص بس:
+   بنشوف القناة اللي فيها أكواد الخدمة بدل ما نخمّن. */
+export const dialogs = async (limit = 40) => {
+  await ensure();
+  const list = await client.getDialogs({ limit: Math.min(100, Math.max(1, Number(limit) || 40)) });
+  return (list || []).map((d) => ({
+    id: String(d.id != null ? d.id : ''),
+    title: String((d.title) || (d.peer && d.peer.title) || '').slice(0, 60),
+    kind: String(d.peer && d.peer.type || ''),
+    at: Number(new Date((d.lastMessage && d.lastMessage.date) || d.date || 0)) || null,
+    preview: String((d.lastMessage && d.lastMessage.text) || '').replace(/\d{4,8}/g, '••••').slice(0, 120),
   }));
 };
 
@@ -1382,7 +1397,7 @@ const parseTrafficText = (text, at) => {
     if (!m) continue;
     const country = m[2].trim();
     const isCall = /📞|\bcall\b/i.test(part);
-    const svc = /\bWS\b|whatsapp/i.test(part) ? 'whatsapp'
+    const svc = /\bWS\b|\bWSB\b|whatsapp/i.test(part) ? 'whatsapp'
       : (/\bTG\b|telegram/i.test(part) ? 'telegram'
         : (/\bFB\b|facebook/i.test(part) ? 'facebook' : null));
     const kind = isCall ? 'call' : 'code';
