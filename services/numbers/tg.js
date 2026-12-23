@@ -1342,8 +1342,9 @@ const trafficEvents = async (fresh) => {
 const SERVICE_LABEL = { whatsapp: 'whatsapp', telegram: 'telegram', facebook: 'facebook' };
 const CALLING_SERVICES = new Set(['whatsapp call', 'telegram call', 'whatsapp calling', 'telegram calling']);
 
-/* آخر أحداث النشاط اللي اتسجلت من رسايل البانل — للأدمن فقط. */
-export const trafficEvents = (caller) => {
+/* آخر أحداث النشاط اللي اتسجلت من رسايل البانل — للأدمن فقط.
+   (اسم مختلف عن trafficEvents الداخلية بتاعة القنوات.) */
+export const trafficSnapshot = (caller) => {
   try {
     const out = owners.workingCountries(caller === 'all' ? 'all' : caller, (id) => arName(id, id));
     return { ok: true, ...out };

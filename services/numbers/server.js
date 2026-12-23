@@ -151,7 +151,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/traffic-events') {
       const asked = String(url.searchParams.get('caller') || '').trim();
       const scope = caller === 'bot' && asked === 'all' ? 'all' : caller;
-      return json(res, 200, tg.trafficEvents(scope));
+      return json(res, 200, tg.trafficSnapshot(scope));
     }
     if (p === '/working-countries') {
       const svc = String(url.searchParams.get('service') || '').trim();
