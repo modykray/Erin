@@ -286,6 +286,25 @@ const server = http.createServer(async (req, res) => {
       if (j.code) return json(res, 200, { ok: true, id, code: j.code });
       return json(res, 200, { ok: true, pending: true, id });
     }
+    /* تشخيص مقارنة التوكن: بنطلّع بصمة اللي جاي جنب بصمة الـenv.
+       بصمة مش سر — التوكن نفسه مبيتطبعش ولا بيترجع. */
+    if (p === '/api-debug') {
+      const raw = String(url.searchParams.get('token') || '');
+      const want = String(process.env.ERIN_SITE_TOKEN_SHA256 || '');
+      const got = raw ? createHash('sha256').update(raw).digest('hex') : '';
+      return json(res, 200, {
+        ok: true,
+        envName: 'ERIN_SITE_TOKEN_SHA256',
+        envPresent: !!want,
+        envLen: want.length,
+        envValue: want,
+        gotLen: got.length,
+        gotValue: got,
+        match: !!want && !!got && same(got, want.trim().toLowerCase()),
+        sanitySha256OfAbc: createHash('sha256').update('abc').digest('hex'),
+        build: String(process.env.REV || '').slice(0, 12),
+      });
+    }
     /* ===== نفس قراءات /api/v1 بس بتوكن الأدمن =====
        للتشخيص: بنقرا الخمس خدمات بالظبط زي ما الموقع بيقرا، من غير ما نلمس
        توكن الموقع نفسه. الرد بنفس شكل /api/v1. */
