@@ -1552,7 +1552,8 @@ export const channelTraffic = async ({ service = 'whatsapp', fresh = false } = {
   const now = Date.now();
   return {
     ok: true,
-    windowSec: Math.round(TRAFFIC_WINDOW_MS / 1000),
+    /* النافذة اللي بتتحسب فعلًا: الأكواد من قنواتها بنافذتها الأوسع. */
+    windowSec: Math.round((wantKind === 'call' ? TRAFFIC_WINDOW_MS : Math.max(TRAFFIC_WINDOW_MS, CODE_WINDOW_MS)) / 1000),
     source: 'panel-channels',
     service: svc,
     kind: wantKind,
