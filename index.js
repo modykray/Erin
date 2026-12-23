@@ -792,7 +792,6 @@ const powerTimer = setInterval(() => {
   cs.beforeHandlers.push(nomentionHook);
   cs.beforeHandlers.push(mtegyHook);
   cs.beforeHandlers.push(tafaulHook);
-  cs.beforeHandlers.push(pvtHook);
   cs.beforeHandlers.push(notokHook);
   cs.beforeHandlers.push(nickHook);
   cs.beforeHandlers.push(rateLimitHook);
@@ -1401,8 +1400,8 @@ const greetTimer = setInterval(() => {
 const loadSticker = (f) => { try { return fs.readFileSync(new URL('./assets/' + f, import.meta.url)); } catch (e) { console.error('[ERIN-ERR] sticker load', f, e?.message); return null; } };
 const SEP = '[\\s!؟?.,،]';
 const STICKERS = [
-  { name: 'aster', buf: loadSticker('aster.webp'), re: new RegExp('(^|' + SEP + ')استر($|' + SEP + ')') },
-  { name: 'mesh-fahem', buf: loadSticker('mesh_fahem.webp'), re: new RegExp('(^|' + SEP + ')مش\\s+فاهم(ه|ين|ك|ني|ها|هم)?($|' + SEP + ')') }
+  { name: 'aster', buf: loadSticker('aster.webp'), re: new RegExp('(^|' + SEP + ')استر($|' + SEP + ')') }
+  /* «مش فاهم/مش فاهمة» اتشال بقرار المالك (٢٣ ديسمبر): مفيش ملصق تلقائي عليها. */
 ];
 
 /* ===== خد sticker (needs reply or mention) ===== */
@@ -1596,27 +1595,7 @@ const nickHook = async (m, a) => {
   } catch (e) { console.error('[ERIN-ERR] nick hook', e?.message); }
   return false;
 };
-/* ===== words بف / خاص -> sticker "أسف مضطر أدخلك خاص" ===== */
-let PVT_BUF = null;
-try { PVT_BUF = fs.readFileSync(new URL('./assets/private_ask.webp', import.meta.url)); } catch (e) { console.error('[ERIN-ERR] pvt sticker load', e?.message); }
-const PVT_TOKENS = new Set(['بف', 'خاص']);
-const pvtLast = new Map();
-const pvtHook = async (m, a) => {
-  const sock = sockFor(m, a);
-  try {
-    if (globalThis.erinOff || m.key?.fromMe || !PVT_BUF) return false;
-    const chat = m.chat || m.key?.remoteJid || '';
-    if (!chat || chat.endsWith('@broadcast') || chat.endsWith('@newsletter')) return false;
-    const toks = normAr(m.text || m.body || '').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-    if (!toks.some((t) => PVT_TOKENS.has(t))) return false;
-    const now = Date.now();
-    if (now - (pvtLast.get(chat) || 0) < 20000) return false;
-    pvtLast.set(chat, now);
-    await sock.sendMessage(chat, { sticker: PVT_BUF }, { quoted: m });
-    console.log('[ERIN-PVT] sticker sent in', chat);
-  } catch (e) { console.error('[ERIN-ERR] pvt', e?.message); }
-  return false;
-};
+/* «بف» و«خاص»: ملصق «أسف مضطر أدخلك خاص» اتشال بقرار المالك (٢٣ ديسمبر). */
 /* ===== "انا مش بخير" في جروب -> ملصق ===== */
 let NOTOK_BUF = null;
 try { NOTOK_BUF = fs.readFileSync(new URL('./assets/not_ok.webp', import.meta.url)); } catch (e) { console.error('[ERIN-ERR] notok sticker load', e?.message); }
