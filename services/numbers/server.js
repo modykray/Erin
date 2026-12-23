@@ -401,7 +401,7 @@ const server = http.createServer(async (req, res) => {
         if (breakerOpen()) { apiLog({ result: 'panel-paused' }); return json(res, 200, { ok: false, error: 'panel-paused' }); }
         const hourAgo = Date.now() - 3600000;
         const reqs = (apiReqLog.get('api') || []).filter((t) => t > hourAgo);
-        const cap = Number(process.env.ERIN_SITE_REQ_PER_HOUR || 5) || 5;
+        const cap = Number(process.env.ERIN_SITE_REQ_PER_HOUR || 100) || 100;
         if (reqs.length >= cap) { apiLog({ result: 'request-cap' }); return json(res, 429, { ok: false, error: 'request-cap', cap_per_hour: cap }); }
         const b = await readBody(req);
         const service = svcKey(b.service);
@@ -419,21 +419,30 @@ const server = http.createServer(async (req, res) => {
         const id = String(url.searchParams.get('request_id') || '');
         const j = jobs.get(id);
         if (!j || j.caller !== 'site') { apiLog({ id, result: 'unknown-id' }); return json(res, 200, { ok: false, error: 'unknown-id' }); }
-        if (!j.code && Array.isArray(j.numbers) && j.numbers.length) {
-          const hit = await tg.pullCode(j.numbers[0].number, 'site');
-          if (hit && hit.code) j.code = String(hit.code);
+        /* البانل بيرجّع ٣ أرقام في الطلب الواحد، والكود بيوصل على واحد منهم بالظبط.
+           فبنرجّع التلاتة، ولكل رقم كوده (أو null) — مش رقم واحد وكود معلّق. */
+        const nums = Array.isArray(j.numbers) ? j.numbers.map((n) => String((n && n.number) || '')).filter(Boolean) : [];
+        const entries = [];
+        for (const num of nums) {
+          let code = null;
+          try { const hit = await tg.pullCode(num, 'site'); if (hit && hit.code) code = String(hit.code); } catch {}
+          entries.push({ number: num, code });
         }
-        const state = j.error ? 'failed' : (j.code ? 'code' : (j.numbers && j.numbers.length ? 'number' : 'pending'));
+        const withCode = entries.find((e) => e.code) || null;
+        if (withCode) j.code = withCode.code;
+        const state = j.error ? 'failed' : (withCode ? 'code' : (entries.length ? 'number' : 'pending'));
         const body = {
           ok: true,
           request_id: id,
           state,
-          number: j.numbers && j.numbers[0] ? String(j.numbers[0].number || '') : null,
-          code: j.code || null,
+          numbers: entries,
+          number: entries[0] ? entries[0].number : null,
+          code: withCode ? withCode.code : null,
+          code_number: withCode ? withCode.number : null,
           error: j.error || null,
           expires_at: new Date(Number(j.at) + API_TTL_MS).toISOString(),
         };
-        apiLog({ id, service: j.service, country: j.country, result: state, number: body.number ? 'yes' : 'no' });
+        apiLog({ id, service: j.service, country: j.country, result: state, numbers: entries.length, withCode: withCode ? 'yes' : 'no' });
         return json(res, 200, body);
       }
       return json(res, 404, { ok: false, error: 'not-found' });
