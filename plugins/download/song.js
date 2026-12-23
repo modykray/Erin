@@ -1358,4 +1358,7 @@ export const songProbe = (q, chat = 'probe') => pick(q, { chat });
 export const songSeqClear = (chat, title) => { const k = seqKey(chat, title); delete SEQ[k]; saveSeq(); };
 /* للاختبارات: منطق الترتيب وتنسيق المدة */
 export const _test = { ytScore, cleanAuthor, mmss, exactTitle, isEditTitle, coreWords, seqOf, seqPut, seqAll: () => SEQ };
+/* أدوات مسار الزرار للاختبار الداخلي (/btn-selftest): توكن حقيقي من نفس المصدر،
+   ونفس دالة التقشير اللي الهاندلر بيستخدمها. */
+export const _selftest = { newToken, readToken, argText, audioCmd, videoCmd, lyricsCmd };
 export default handler;
