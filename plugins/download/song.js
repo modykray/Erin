@@ -76,6 +76,8 @@ const mmss = (sec) => {
 /* ===== كود قصير للزرار =====
    الزرار في الجروب بيتبعت كنص فيه لينك، وهوك مضاد الروابط بيرمي أي رسالة فيها لينك.
    عشان كده الزرار بيشيل كود قصير بس، والكود بيرجع للينك من عندنا. */
+import { isDev } from '../../lib/devlist.js';
+
 const TOKEN_DIRS = ['/data', '/tmp'];
 const TOKEN_TTL = 12 * 60 * 60 * 1000;
 let TOKENS = (() => {
@@ -104,6 +106,15 @@ const readToken = (arg) => {
   if (!t) return null;
   const hit = TOKENS[t];
   if (hit && Date.now() - (hit.at || 0) < TOKEN_TTL) return hit;
+  /* احتياطي: التوكن بيتحفظ على الفوليوم كمان. لو الذاكرة اتفرّغت (إعادة تحميل للموديول
+     أو تنفيذ في نسخة موديول تانية) بنقراه من الملف بدل ما نقول «الكارت ده قديم» غلط. */
+  for (const d of TOKEN_DIRS) {
+    try {
+      const j = JSON.parse(fs.readFileSync(`${d}/erin_song_tokens.json`, 'utf8')) || {};
+      const v = j[t];
+      if (v && Date.now() - (v.at || 0) < TOKEN_TTL) { TOKENS[t] = v; return v; }
+    } catch {}
+  }
   return null;
 };
 const isUrlArg = (x) => /^https?:\/\//i.test(String(x || ''));
@@ -196,6 +207,65 @@ const markSeen = (key, id, query, reset) => {
   if (!ids.includes(id)) ids.push(id);
   SEEN[key] = { ids: ids.slice(-40), at: Date.now(), q: query };
   saveSeen();
+};
+
+/* ===== ترتيب النسخ لنفس الاسم (قرار المالك ٢٣ ديسمبر) =====
+   لكل شات: أول طلب لاسم أغنية = النسخة الأصلية، تاني طلب = نسخة معدّلة/ريمكس لنفس الاسم،
+   وبعد كده باقي نسخ نفس الاسم. ممنوع يروح لأغنية تانية لنفس الفنان. بعد ٢٤ ساعة يبدأ من الأصلية تاني. */
+const SEQ_DIRS = ['/data', '/tmp'];
+const SEQ_TTL = 24 * 60 * 60 * 1000;
+const SEQ_FILE = 'erin_song_seq.json';
+let SEQ = (() => {
+  for (const d of SEQ_DIRS) {
+    try { return JSON.parse(fs.readFileSync(`${d}/${SEQ_FILE}`, 'utf8')) || {}; } catch {}
+  }
+  return {};
+})();
+const saveSeq = () => {
+  const now = Date.now();
+  for (const [k, v] of Object.entries(SEQ)) if (!v || now - (v.at || 0) > SEQ_TTL) delete SEQ[k];
+  const keys = Object.keys(SEQ);
+  if (keys.length > 500) for (const k of keys.slice(0, keys.length - 500)) delete SEQ[k];
+  for (const d of SEQ_DIRS) {
+    try { fs.writeFileSync(`${d}/${SEQ_FILE}`, JSON.stringify(SEQ)); return; } catch {}
+  }
+};
+const seqKey = (chat, title) => `${String(chat || '-')}|${norm(title)}`;
+const seqOf = (chat, title) => {
+  const k = seqKey(chat, title);
+  const cur = SEQ[k];
+  if (!cur || Date.now() - (cur.at || 0) > SEQ_TTL) return { k, step: 0, ids: [], at: Date.now(), fresh: true };
+  return { k, step: Number(cur.step || 0), ids: Array.isArray(cur.ids) ? cur.ids : [], at: Number(cur.at || Date.now()) };
+};
+const seqPut = (seq, id) => {
+  const ids = seq.ids.includes(id) ? seq.ids : [...seq.ids, id];
+  SEQ[seq.k] = { step: seq.step + 1, ids: ids.slice(-40), at: seq.at || Date.now() };
+  saveSeq();
+};
+
+/* كلمات ملهاش علاقة باسم الأغنية (زينة عناوين يوتيوب) */
+const DECOR = new Set([
+  'official', 'video', 'audio', 'lyrics', 'lyric', 'music', 'mv', 'clip', 'hd', 'hq', 'remastered', 'remaster',
+  'original', 'new', 'ft', 'feat', 'slowed', 'reverb', 'nightcore', 'sped', 'up', 'edit', 'remix', 'cover',
+  'karaoke', 'instrumental', 'topic', 'vevo',
+  'كلمات', 'ريمكس', 'كفر', 'نسخة', 'معدلة', 'معدله', 'الاصلية', 'الاصليه', 'حصريا', 'جديد', 'فيديو', 'كليب',
+  'صوت', 'اغنية', 'أغنية', 'مترجمة', 'مترجم', 'حصري', 'بطيء', 'بطيئ', 'مبطء',
+]);
+const coreWords = (s) => words(s).filter((w) => !DECOR.has(w) && !/^\d{4}$/.test(w) && !/^\d+$/.test(w));
+/* نسخة معدّلة/كوفر/ريمكس */
+const EDIT_RE = /(remix|cover|slowed|reverb|nightcore|sped up|karaoke|instrumental|edit|ريمكس|كفر|نسخة معدلة|نسخة معدّلة|معدلة|معدّلة|مبطء|بطيء)/;
+const isEditTitle = (v) => EDIT_RE.test(norm(`${v.title || ''} ${v.author || ''}`));
+/* مطابقة صارمة: كل كلمات الطلب موجودة، وأي كلمة زيادة في العنوان لازم تكون من اسم القناة/الفنان.
+   ده اللي بيمنع «عوضني» إنها ترجع «عوضني الله بك». */
+const exactTitle = (q, v) => {
+  const want = coreWords(q);
+  if (!want.length) return false;
+  const got = coreWords(v.title || '');
+  if (!got.length) return false;
+  if (!want.every((w) => got.includes(w))) return false;
+  const author = new Set(coreWords(v.author || ''));
+  const extra = got.filter((w) => !want.includes(w) && !author.has(w));
+  return extra.length === 0;
 };
 
 const scId = (u) => {
@@ -355,7 +425,7 @@ const metaOf = async (q, title, seconds = 0) => {
   return best ? { artist: best.artist || '', ms: best.ms || 0, art: best.art || '' } : {};
 };
 
-const pick = async (q) => {
+const pick = async (q, opts = {}) => {
   /* لينك ساوندكلود مباشر: بنستخدمه زي ما هو */
   if (isUrl(q) && /soundcloud\.com/i.test(q)) {
     const own = await scMeta(q);
@@ -370,18 +440,41 @@ const pick = async (q) => {
 
   /* 1) يوتيوب هو المصدر الأساسي */
   const ytList = await ytRanked(query);
-  const unseenYt = ytList.filter((v) => !seen.includes(ytId(v.url)));
-  const vreset = !unseenYt.length;
-  for (const cand of (unseenYt.length ? unseenYt : ytList)) {
-    /* بنمشي على النتايج بالترتيب: أول واحدة تغطي طلب المستخدم فعلًا هي اللي تختار */
-    if (!coversQuery(query, `${cand.title || ''} ${cand.author || ''}`)) continue;
-    markSeen(key, ytId(cand.url), query, vreset);
+
+  /* الترتيب المطلوب: نفس الاسم بس. أول طلب = الأصلية، بعده نسخ معدّلة لنفس الاسم، وبعدها باقي النسخ.
+     المطابقة صارمة (exactTitle) عشان ما نروحش لأغنية تانية بالغلط. */
+  const chat = String(opts.chat || '');
+  const seq = seqOf(chat, query);
+  const pool = ytList.filter((v) => exactTitle(query, v));
+  const fresh = pool.filter((v) => !seq.ids.includes(ytId(v.url)));
+  const stage = seq.step === 0 ? 'original' : 'edit';
+  let cands;
+  if (stage === 'original') {
+    cands = fresh.filter((v) => !isEditTitle(v));
+    if (!cands.length) cands = pool.filter((v) => !isEditTitle(v));       /* لسه ما اتبعتتش لكن مكررة */
+  } else {
+    cands = fresh.filter((v) => isEditTitle(v));
+    if (!cands.length) cands = fresh;                                      /* باقي نسخ نفس الاسم */
+    if (!cands.length) cands = pool.filter((v) => isEditTitle(v));
+    if (!cands.length) cands = pool;
+  }
+  LOG('seq', `${key} | chat=${String(chat).slice(-6)} step=${seq.step} stage=${stage} pool=${pool.length} fresh=${fresh.length} pick=${cands.length}`);
+  const cand = cands[0] || null;
+  if (!cand) {
+    /* مفيش الأصلية خالص: بنقولها صريحة بدل ما نستبدل بأغنية تانية */
+    LOG('seq-none', `${key} | pool=${pool.length} stage=${stage}`);
+    return { none: true, why: pool.length ? 'no-' + stage : 'no-match', title: query };
+  }
+  {
     const meta = await metaOf(query, cand.title, cand.seconds);
     const dur = Math.round((meta.ms ? meta.ms / 1000 : Number(cand.seconds || 0)) || 0);
-    LOG('rot', `yt ${key} | seen=${seen.length} reset=${vreset} -> ${ytId(cand.url)} s=${cand.s} dur=${dur}`);
+    seqPut(seq, ytId(cand.url));
+    markSeen(key, ytId(cand.url), query, false);
+    LOG('rot', `yt ${key} | step=${seq.step} stage=${stage} -> ${ytId(cand.url)} s=${cand.s} dur=${dur}`);
     return {
       sc: '', yt: cand.url, title: cand.title || query,
       artist: meta.artist || cleanAuthor(cand.author), dur, art: meta.art || cand.thumbnail || '',
+      stage, step: seq.step,
     };
   }
 
@@ -400,7 +493,9 @@ const pick = async (q) => {
   }
   const unseen = ranked.filter((x) => !seen.includes(scId(x.url)));
   const reset = !unseen.length;
-  const hit = (unseen.length ? unseen : ranked).find((x) => coversQuery(query, x.title)) || null;
+  /* نفس قاعدة الأسماء: ما نستبدلش بأغنية اسمها مختلف */
+  const hit = (unseen.length ? unseen : ranked)
+    .find((x) => exactTitle(query, { title: x.title, author: x.artist || x.author || '' })) || null;
   if (hit) {
     markSeen(key, scId(hit.url), query, reset);
     const own = await scMeta(hit.url);
@@ -426,8 +521,8 @@ const pick = async (q) => {
   let list = [];
   try { list = await searchYTV(query, 10); } catch (e) { ERR('yt-search', e); }
   if (!list.length) return null;
-  const yhit = list.find((v) => v.seconds > 0 && v.seconds <= 1800) || list[0];
-  if (!coversQuery(query, `${yhit.title || ''} ${yhit.author || ''}`)) { LOG('reject', `yt-any weak ${key}`); return null; }
+  const yhit = list.find((v) => exactTitle(query, v) && v.seconds > 0 && v.seconds <= 1800) || list.find((v) => exactTitle(query, v));
+  if (!yhit) { LOG('reject', `yt-any weak ${key}`); return null; }
   markSeen(key, ytId(yhit.url) || yhit.url, query, false);
   const meta = await metaOf(query, yhit.title, yhit.seconds);
   LOG('rot', `yt-any ${key} -> ${ytId(yhit.url)}`);
@@ -445,8 +540,10 @@ const song = async (m, { conn, command, text }) => {
      .اغنية مسح <بحث>  -> يمسح سجل بحث واحد بس */
   if (/^مسح(\s|$)/.test(q)) {
     const rest = q.replace(/^مسح\s*/, '').trim();
-    if (!rest) { SEEN = {}; saveSeen(); return m.reply('✅ اتمسح سجل البحث كله. البحث الجاي هيبدأ من الأول.'); }
+    if (!rest) { SEEN = {}; saveSeen(); SEQ = {}; saveSeq(); return m.reply('✅ اتمسح سجل البحث كله (والترتيب رجع للأصلية). البحث الجاي هيبدأ من الأول.'); }
     const k = norm(rest);
+    for (const kk of Object.keys(SEQ)) { if (kk.endsWith('|' + k)) delete SEQ[kk]; }
+    saveSeq();
     if (SEEN[k]) { delete SEEN[k]; saveSeen(); return m.reply(`✅ اتمسح سجل البحث: *${rest}*`); }
     return m.reply(`مفيش سجل محفوظ للبحث ده: *${rest}*`);
   }
@@ -457,7 +554,14 @@ const song = async (m, { conn, command, text }) => {
   }
   try { m.react('⏳'); } catch {}
   try {
-    const hit = await pick(q);
+    const hit = await pick(q, { chat: m.chat || m.key?.remoteJid || '' });
+    if (hit && hit.none) {
+      try { m.react('❌'); } catch {}
+      if (hit.why === 'no-original') {
+        return m.reply(`❌ مش لاقي النسخة الأصلية لـ*${hit.title}* على يوتيوب.\n> في نسخ معدّلة/كوفر بس، ومش هبعتلك نسخة مكان الأصلية. جرب تكتب الاسم بالشكل الرسمي أو بالإنجليزي.`);
+      }
+      return m.reply(`❌ مش لاقي *${hit.title}* بنفس الاسم على يوتيوب.\n> مش هجيب لك أغنية تانية بالغلط — جرب اسم تاني أو لينك ساوندكلود.`);
+    }
     if (!hit) {
       try { m.react('❌'); } catch {}
       return m.reply('❌ مش لاقي الأغنية دي.\n> جرب تكتب اسمها بشكل تاني، أو بالإنجليزي، أو ابعت لينك ساوندكلود.');
@@ -486,7 +590,7 @@ const song = async (m, { conn, command, text }) => {
     /* السطر التاني بيوري اللي هينزل بالظبط: الفنان والمدة، قبل ما يتبعت أي ملف */
     const sub = [hit.artist, mmss(hit.dur)].filter(Boolean).join(' · ');
     const payload = {
-      caption: `*🎵 ${title}*\n${sub ? `> ${sub}\n` : ''}> اختار تحب تسمعها ولا تشوفها ولا تقرا كلماتها 👇`,
+      caption: `*🎵 ${title}*\n${sub ? `> ${sub}\n` : ''}${hit.stage === 'original' ? '> النسخة الأصلية 🎯\n' : '> نسخة معدّلة/ريمكس 🎛️\n'}> اختار تحب تسمعها ولا تشوفها ولا تقرا كلماتها 👇`,
       buttons: [
         { name: 'quick_reply', params: { display_text: '🎧 الصوت', id: audioId } },
         { name: 'quick_reply', params: { display_text: '🎬 الفيديو', id: videoId } },
@@ -1228,9 +1332,21 @@ song.usage = ['اغنية'];
 song.category = 'downloads';
 song.command = ['اغنية', 'اغنيه', 'اغنية_صوت', 'اغنية_فيديو', 'اغنية_كلمات'];
 
+/* الصلاحية: الأدمن + المطور + المالك بس (قرار المالك ٢٣ ديسمبر) */
+const canUse = async (m) => {
+  try { if (m.isOwner || (globalThis.erinIsOwnerMsg && globalThis.erinIsOwnerMsg(m))) return true; } catch {}
+  try { if (isDev(m.sender || m.key?.participant)) return true; } catch {}
+  try {
+    const S = globalThis.erinSwear;
+    if (S?.isGroupAdmin && String(m.chat || '').endsWith('@g.us') && await S.isGroupAdmin(m)) return true;
+  } catch {}
+  return false;
+};
+
 const handler = async (m, ctx) => {
   /* المفتاح من .لوست_اغنية: لما يكون مقفول بنرد سطر واحد ومبنكملش */
   if (!isSongOn(m.chat || m.key?.remoteJid)) return m.reply('*🎵 أمر الأغاني مقفول دلوقتي — يفتحه المشرف من .لوست_اغنية*');
+  if (!(await canUse(m))) return m.reply('*🔒 أمر الأغنية للأدمن والمطور والمالك بس*');
   const c = String(ctx.command || '').toLowerCase();
   if (c === 'اغنية_صوت') return audioCmd(m, ctx);
   if (c === 'اغنية_فيديو') return videoCmd(m, ctx);
@@ -1242,6 +1358,9 @@ handler.usage = song.usage;
 handler.category = song.category;
 handler.command = song.command;
 export const lyricProbe = lyrLookup;
+/* للفحص المحمي بالتوكن: نفس اختيار الأغنية بدون إرسال أي حاجة لأي شات */
+export const songProbe = (q, chat = 'probe') => pick(q, { chat });
+export const songSeqClear = (chat, title) => { const k = seqKey(chat, title); delete SEQ[k]; saveSeq(); };
 /* للاختبارات: منطق الترتيب وتنسيق المدة */
-export const _test = { ytScore, cleanAuthor, mmss };
+export const _test = { ytScore, cleanAuthor, mmss, exactTitle, isEditTitle, coreWords, seqOf, seqPut, seqAll: () => SEQ };
 export default handler;
