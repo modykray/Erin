@@ -30,4 +30,5 @@ run.command = ["اذاعه"];
 run.usage = ["اذاعه"];
 run.category = "owner";
 run.owner = true;
+run.noSub = true;
 export default run;

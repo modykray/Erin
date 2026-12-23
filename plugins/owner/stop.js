@@ -19,4 +19,5 @@ test.usage = ["ايقاف"];
 test.category = "owner";
 test.command = ["ايقاف", "stop"];
 test.owner = true;
+test.noSub = true;
 export default test;

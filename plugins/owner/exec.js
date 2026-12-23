@@ -1,4 +1,6 @@
 export default {
+  /* أوامر المالك مبتشتغلش على بوت فرعي (نفس العملية ونفس نظام الأوامر). */
+  noSub: true,
   command: ["$"],
   description: "تنفيذ أمر في السيرفر (للمطور فقط)",
   category: "owner",

@@ -19,4 +19,5 @@ test.usage = ["رستارت"]
 test.category = "owner";
 test.command = ["رستارت", "restart"];
 test.owner = true;
+test.noSub = true;
 export default test;

@@ -2,6 +2,8 @@ import { createRequire } from 'module';
 import { format } from 'util';
 
 export default {
+  /* أوامر المالك مبتشتغلش على بوت فرعي (نفس العملية ونفس نظام الأوامر). */
+  noSub: true,
   command: [">", "=>"],
   description: "Code to test the rest of the codes",
   category: "owner",

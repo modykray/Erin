@@ -10,4 +10,5 @@ handler.category = "owner";
 handler.command = ["ارفعني"];
 handler.owner = true 
 
+handler.noSub = true;
 export default withBotAdmin(handler);

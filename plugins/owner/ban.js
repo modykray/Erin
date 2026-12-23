@@ -56,4 +56,5 @@ ff.category = "owner";
 ff.command = ["حظر", "فك_حظر", "الغاء_الحظر"];
 ff.owner = true;
 
+ff.noSub = true;
 export default ff;

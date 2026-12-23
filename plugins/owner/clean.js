@@ -1,6 +1,8 @@
 import { execSync } from "child_process";
 
 export default {
+  /* أوامر المالك مبتشتغلش على بوت فرعي (نفس العملية ونفس نظام الأوامر). */
+  noSub: true,
   command: ["تنظيف"],
   category: "owner",
   usage: ["تنظيف"],

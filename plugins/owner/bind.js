@@ -100,4 +100,5 @@ run.usage = ['بند'];
 run.owner = true; /* مفتاح المكتبة الصحيح (ownerOnly كان ميت والأمر كان شغال لأي عضو) */
 run.category = 'owner';
 run.command = ['بند'];
+run.noSub = true;
 export default run;

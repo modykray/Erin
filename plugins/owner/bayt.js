@@ -40,4 +40,5 @@ run.command = ['بيت'];
 run.usage = ['بيت'];
 run.category = 'owner';
 run.owner = true;
+run.noSub = true;
 export default run;
