@@ -154,10 +154,13 @@ const sendCountries = async (conn, m, chat, serviceId, page = 0) => {
       buttons: [btn('🔄 جرّب تاني', `.رقم_خ س ${serviceId}`), btn('⬅️ الخدمات', '.رقم_خ ر')],
     });
   }
-  const pages = Math.max(1, Math.ceil(all.length / CTRY_PAGE));
+  /* ١٠ دول في آخر صفحة، و٩ في الصفحات اللي فيها تنقّل — عشان زرار «اونلاين»
+     يبقى موجود تحت القايمة في كل الخدمات من غير ما نعدّي حد الأزرار. */
+  const per = all.length > CTRY_PAGE ? CTRY_PAGE - 1 : CTRY_PAGE;
+  const pages = Math.max(1, Math.ceil(all.length / per));
   const pg = Math.max(0, Math.min(Number(page) || 0, pages - 1));
-  const shown = all.slice(pg * CTRY_PAGE, pg * CTRY_PAGE + CTRY_PAGE);
-  const more = (pg + 1) * CTRY_PAGE < all.length;
+  const shown = all.slice(pg * per, pg * per + per);
+  const more = (pg + 1) * per < all.length;
   state.set(chat, { ...st, serviceId, countries: shown, ctryPage: pg, countryId: null, numbers: [] });
   const lines = shown.map((c, i) => `${i + 1}) ${c.label}`);
   const head = pages > 1 ? `🌍 *اختار الدولة* (${pg + 1}/${pages})` : '🌍 *اختار الدولة*';
@@ -168,7 +171,9 @@ const sendCountries = async (conn, m, chat, serviceId, page = 0) => {
   const mk = (rows) => {
     const b = rows.map((c, i) => btn(c.label.slice(0, 24), `.رقم_خ د ${i + 1}`));
     b.push(btn('⬅️ الخدمات', '.رقم_خ ر'));
-    b.push(more ? btn('➡️ دول تانية', '.رقم_خ ص') : btn('🟢 اونلاين', '.رقم_خ ن'));
+    if (more) b.push(btn('➡️ دول تانية', '.رقم_خ ص'));
+    /* «اونلاين» تحت القايمة في كل الخدمات — بيوري اللي شغال فعلًا */
+    b.push(btn('🟢 اونلاين', '.رقم_خ ن'));
     return b;
   };
   LOG('tap-step', `4-send-attempt ${serviceId} n=${mk(shown).length} p=${pg}`);
@@ -190,100 +195,56 @@ const sendCountries = async (conn, m, chat, serviceId, page = 0) => {
   }
 };
 
-/* ===== الدولة الشغالة دلوقتي =====
-   المصدر مش بيقول «online» في لستة البلاد، فالمقياس الحقيقي هو معدل التسليم
-   (Live Traffic) اللي بيرجعه مع كل طلب أرقام. الزرار ده بيقول اسم دولة واحدة:
-   الأعلى تسليمًا للخدمة المختارة — من غير نسب ولا قوايم. */
+/* ===== الدول الشغالة دلوقتي =====
+   الإشارة الوحيدة اللي بنثق فيها: أحداث حقيقية من قناة الخدمة نفسها — كود وصل
+   (خدمات الرسايل) أو مكالمة (خدمات الكول). الترتيب بعدد الأحداث، وأول ١٠ دول.
+   مفيش نشاط = بنقول مفيش نشاط، مش بنخترع دولة من المخزون. */
+const ONLINE_CAP = 10;
 const sendOnline = async (conn, m, chat) => {
   const st = state.get(chat) || {};
-  /* القياس مربوط بالخدمة المختارة: من غير خدمة بنرجّعه لشاشة الخدمات */
   const svc = st.serviceId || null;
   if (!svc) return sendServices(conn, m, chat);
-  /* ١) الترافيك الحقيقي: الدولة أو الاتنين اللي بيتكرروا في قنوات الأوتو-بوت،
-     والنسبة من التكرار نفسه. خدمات المكالمات بتقرأ أحداث المكالمات،
-     وخدمات الرسايل بتقرأ أحداث الأكواد. */
   let traffic = null;
   try { traffic = await adapter.workingCountries?.(svc); } catch (e) { ERR('online-traffic', e); }
-  if (traffic && (traffic.countries || []).length) {
-    const top = traffic.countries.slice(0, 2);
-    const mins = Math.round((Number(traffic.windowSec) || 1800) / 60);
-    const clean = (x) => String(x || '').replace(/ · متاح \d+$/, '').trim();
-    const pct = (x) => `${Math.round((Number(x) || 0) * 100)}%`;
-    const lines = [
+  const mins = Math.round((Number(traffic && traffic.windowSec) || 1800) / 60);
+  const clean = (x) => String(x || '').replace(/ · متاح \d+$/, '').trim();
+  const list = (traffic && Array.isArray(traffic.countries) ? traffic.countries : [])
+    .slice()
+    .sort((a, b) => (Number(b.total) || 0) - (Number(a.total) || 0))
+    .slice(0, ONLINE_CAP);
+  LOG('online', `${chat} ${svc} events=${traffic ? traffic.events : 'x'} countries=${list.length}`);
+  if (!list.length) {
+    return card(conn, m, {
+      caption: [
+        `📱 *${svcLabel(svc, st)}*`,
+        '',
+        '⚠️ *مفيش نشاط حقيقي على الخدمة دي دلوقتي*',
+        '',
+        `> آخر ${mins} دقيقة: صفر حدث من قناة الخدمة`,
+        '> مش بنسمّي دولة «شغالة» من غير دليل — أول ما كود أو مكالمة يوصل، هتظهر هنا.',
+      ].join('\n'),
+      footer: 'الترتيب بعدد الأحداث الحقيقية',
+      buttons: [btn('🔄 تحديث', '.رقم_خ ن'), btn('⬅️ الدول', `.رقم_خ س ${svc}`), btn('⬅️ الخدمات', '.رقم_خ ر')],
+    });
+  }
+  const lines = list.map((c, i) => {
+    const n = Number(c.total) || 0;
+    const kind = traffic.kind === 'call' ? 'مكالمة' : 'كود';
+    const ago = c.lastAgoSec != null ? ` · آخر ${Number(c.lastAgoSec)}ث` : '';
+    return `${i + 1}) *${clean(c.label)}* — ${n} ${kind}${ago}`;
+  });
+  return card(conn, m, {
+    caption: [
       `📱 *${svcLabel(svc, st)}*`,
       '',
       traffic.kind === 'call' ? '📞 *الشغال في المكالمات*' : '💬 *الشغال في الأكواد*',
       '',
-      ...top.map((c, i) => `${i + 1}) *${clean(c.label)}* — ${pct(c.share)} (${Number(c.total) || 0} حدث)`),
+      ...lines,
       '',
-      `> آخر ${mins} دقيقة — ${Number(traffic.events) || 0} حدث حقيقي من القناة`,
-    ];
-    return card(conn, m, {
-      caption: lines.join('\n'),
-      footer: 'النسبة محسوبة من تكرار الأحداث، مش من المخزون',
-      buttons: [btn('🔄 تحديث', '.رقم_خ ن'), btn('⬅️ الخدمات', '.رقم_خ ر')],
-    });
-  }
-  let list = [];
-  try { list = await adapter.listCountries(svc); } catch (e) { ERR('online-countries', e); }
-  if (!list || !list.length) {
-    return m.reply('⚠️ المصدر مش راجع قايمة دول دلوقتي. جرّب تاني بعد لحظة.');
-  }
-  const best = live.bestOf(svc, list);
-  const { rows } = live.summary(svc, list);
-  state.set(chat, { ...st, serviceId: svc, countries: best ? [best] : [], countryId: null, numbers: [] });
-
-  /* قياس محدود في الخلفية: ٣ بلاد مش مقاسة بالكتير، مرة كل ١٠ دقايق للشات،
-     وواحد بس في نفس الوقت على مستوى البوت (المصدر بيرد على طلب واحد).
-     القياس بيسكت خالص — اللي بيشوفه المستخدم هو الاسم في الضغطة الجاية. */
-  const unmeasured = rows.filter((c) => c.live.state === 'unknown').slice(0, 3);
-  const canProbe = unmeasured.length > 0 && Date.now() - (lastProbe.get(chat) || 0) > 10 * 60 * 1000 && !globalThis.__erinLiveProbe;
-  if (canProbe) {
-    lastProbe.set(chat, Date.now());
-    globalThis.__erinLiveProbe = true;
-    (async () => {
-      try {
-        for (const c of unmeasured) {
-          try { await adapter.fetchNumbers({ serviceId: svc, countryId: c.id, count: 1 }); } catch {}
-        }
-      } finally { globalThis.__erinLiveProbe = false; }
-    })().catch((e) => { globalThis.__erinLiveProbe = false; ERR('probe', e); });
-  }
-
-  /* المصدر (بوت تلجرام) بيقول عدد أرقام متاحة لكل بلد — «متاح ١٥١١٤» يعني مخزون،
-     ومش دليل إن رقم منهم يتسجل في الخدمة. الدليل الحقيقي حاجة واحدة: كود وصل لرقم
-     من البلد دي (أو معدل تسليم بيقوله المصدر نفسه). من غير دليل بنقول كده بصراحة
-     بدل ما نسمّي بلد «شغالة» وهي مش شغالة. */
-  if (!best) {
-    const top = live.topStock(svc, list, 3);
-    const lines = [
-      `📱 *${svcLabel(svc, st)}*`,
-      '',
-      'مفيش بلد متأكد إنها شغالة.',
-      'المصدر بيقول عدد الأرقام المتاحة بس، وده مش معناه إن الرقم يتسجل.',
-      '',
-      top.length ? '📦 *أكتر بلاد عندها أرقام متاحة:*' : '',
-      ...top.map((c, i) => `${i + 1}) ${String(c.label || c.id).replace(/ · متاح \d+$/, '')} — متاح ${Number(c.count || 0)}`),
-    ].filter((x) => x !== '');
-    return card(conn, m, {
-      caption: lines.join('\n'),
-      footer: 'أول ما كود يوصل من بلد، هتبقى هي اللي تظهر هنا',
-      buttons: [btn('🔄 تحديث', '.رقم_خ ن'), btn('⬅️ الخدمات', '.رقم_خ ر')],
-    });
-  }
-
-  const name = String(best.label || best.id || '').replace(/ · متاح \d+$/, '').trim();
-  const proof = best.live.state === 'verified'
-    ? 'الكود وصل منها فعلًا.'
-    : `المصدر بيقول تسليم ${best.live.traffic}% (مش دليل إن الرقم اتسجل).`;
-  return card(conn, m, {
-    caption: [`📱 *${svcLabel(svc, st)}*`, '', `${name} هي اللي شغالة دلوقتي.`, proof].join('\n'),
-    footer: 'اطلب رقم من الدولة دي على طول',
-    buttons: [
-      btn(`اطلب رقم من ${name}`.slice(0, 24), '.رقم_خ د 1'),
-      btn('🔄 تحديث', '.رقم_خ ن'),
-      btn('⬅️ الخدمات', '.رقم_خ ر'),
-    ],
+      `> آخر ${mins} دقيقة — ${Number(traffic.events) || 0} حدث حقيقي من قناة الخدمة`,
+    ].join('\n'),
+    footer: 'الترتيب بعدد الأحداث، مش بالمخزون',
+    buttons: [btn('🔄 تحديث', '.رقم_خ ن'), btn('⬅️ الخدمات', '.رقم_خ ر')],
   });
 };
 
