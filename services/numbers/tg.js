@@ -1060,14 +1060,22 @@ export const panelMessages = async (limit = 15, chatId = null) => {
    بنشوف القناة اللي فيها أكواد الخدمة بدل ما نخمّن. */
 export const dialogs = async (limit = 40) => {
   await ensure();
-  const list = await client.getDialogs({ limit: Math.min(100, Math.max(1, Number(limit) || 40)) });
-  return (list || []).map((d) => ({
-    id: String(d.id != null ? d.id : ''),
-    title: String((d.title) || (d.peer && d.peer.title) || '').slice(0, 60),
-    kind: String(d.peer && d.peer.type || ''),
-    at: Number(new Date((d.lastMessage && d.lastMessage.date) || d.date || 0)) || null,
-    preview: String((d.lastMessage && d.lastMessage.text) || '').replace(/\d{4,8}/g, '••••').slice(0, 120),
-  }));
+  const out = [];
+  for await (const d of client.iterDialogs({ limit: Math.min(200, Math.max(1, Number(limit) || 40)) })) {
+    const p = (d && d.peer) || {};
+    const lm = (d && d.lastMessage) || null;
+    const kind = String(p.type || '');
+    const raw = p.id != null ? String(p.id) : '';
+    const id = kind === 'channel' && raw ? `-100${raw}` : raw;
+    out.push({
+      id,
+      title: String(p.title || p.displayName || p.username || '').slice(0, 60),
+      kind,
+      at: Number(new Date((lm && lm.date) || 0)) || null,
+      preview: String((lm && lm.text) || '').replace(/\d{4,8}/g, '••••').slice(0, 120),
+    });
+  }
+  return out;
 };
 
 /* لو الكود وصل قبل ما حد يسأل عنه — بس لصاحب الرقم */
