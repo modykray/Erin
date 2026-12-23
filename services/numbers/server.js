@@ -208,6 +208,10 @@ const server = http.createServer(async (req, res) => {
       }
       return json(res, 200, { ok: true, ...tg.panelMapState() });
     }
+    if (p === '/panel-dm') {
+      const n = Number(url.searchParams.get('n') || 15) || 15;
+      return json(res, 200, { ok: true, msgs: await tg.panelMessages(n) });
+    }
     if (p === '/panel-probe' && req.method === 'POST') {
       const b = await readBody(req);
       const ids = Array.isArray(b && b.ids) ? b.ids.map(String) : [];

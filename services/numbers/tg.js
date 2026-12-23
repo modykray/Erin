@@ -849,6 +849,27 @@ const parseCallCode = (text) => {
   return { number, code, detected };
 };
 
+/* smslybot بيبعت الكود في رسالة خاصة، وفورمات الرسالة مش ثابت (مش دايمًا
+   سطور 📞/🔑). البارسير العام بيدوّر على رقم طويل (٩–١٥ رقم) وكود (٤–٨ أرقام)
+   في نفس الرسالة. من غير رقم ومن غير كلمة تدل على كود، مش بنعتبرها كود. */
+const parseLooseCode = (text) => {
+  const raw = String(text || '');
+  if (!raw) return null;
+  const norm2 = raw.replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+  const nums = (norm2.match(/\+?\d[\d\s\-()]{8,17}\d/g) || [])
+    .map((x) => x.replace(/\D/g, '')).filter((d) => d.length >= 9 && d.length <= 15);
+  const number = nums.sort((a, b) => b.length - a.length)[0] || '';
+  let rest = norm2;
+  if (number) rest = rest.split(number).join(' ');
+  const looksCode = /code|كود|رمز|otp|verification|تأكيد|confirm/i.test(norm2);
+  const cands = (rest.match(/(?<!\d)\d{3,4}[\s\-]?\d{3,4}(?!\d)|(?<!\d)\d{4,8}(?!\d)/g) || [])
+    .map((x) => x.replace(/\D/g, '')).filter((d) => d.length >= 4 && d.length <= 8);
+  const code = cands[0] || '';
+  if (!code) return null;
+  if (!number && !looksCode) return null;
+  return { number, code, loose: true };
+};
+
 const isFromPanel = (msg) => {
   const ids = [msg.chat?.id, msg.sender?.id, msg.chat?.username, msg.sender?.username]
     .filter((x) => x !== undefined && x !== null).map(String);
@@ -859,7 +880,7 @@ const handleIncoming = (msg) => {
   try {
     if (!isFromPanel(msg)) return;
     const n = normalize(msg);
-    const cc = parseCallCode(n.text);
+    const cc = parseCallCode(n.text) || parseLooseCode(n.text);
     if (!cc) return;
     /* «call detected» = الرقم بيتكلم دلوقتي: إشارة حياة للدولة قبل ما الكود يوصل */
     if (cc.detected && !cc.code) {
@@ -878,7 +899,7 @@ const handleIncoming = (msg) => {
     const serviceId = pending.get(norm(number))?.serviceId || null;
     const rec = owners.noteCode({ number, code: cc.code, caller: owner, serviceId });
     noteEvent(owner, countryOf(number), 'code');
-    log('code', `${norm(number).slice(0, 6)}..${norm(number).slice(-3)} → ${maskCode(cc.code)} owner=${(rec && rec.caller) || 'unclaimed'}`);
+    log('code', `${cc.loose ? 'loose ' : ''}${norm(number).slice(0, 6)}..${norm(number).slice(-3)} → ${maskCode(cc.code)} owner=${(rec && rec.caller) || 'unclaimed'}`);
     for (const h of codeHandlers) { try { h({ number: norm(number), code: cc.code, serviceId, caller: owner, at: Date.now() }); } catch (e) { log('handler', String(e && e.message || e).slice(0, 80)); } }
   } catch (e) { log('incoming', String(e && e.message || e).slice(0, 80)); }
 };
@@ -897,6 +918,18 @@ const latestPending = () => {
   if (!recent.length) return '';
   if (new Set(recent.map(([, v]) => v.caller)).size > 1) return '';
   return recent.sort((a, b) => b[1].at - a[1].at)[0][0];
+};
+
+/* آخر رسايل من شات البانل بأرقام مقنّعة — للتأكد من فورمات رسالة الكود
+   من غير ما نطبع كود كامل في أي لوج أو رد. */
+export const panelMessages = async (limit = 15) => {
+  await ensure();
+  const h = await history(Math.min(50, Math.max(1, Number(limit) || 15)));
+  return h.map((m) => ({
+    id: m.id,
+    text: String(m.text || '').replace(/\d{4,8}/g, '••••').slice(0, 300),
+    buttons: ((m.buttons || []).length || 0),
+  }));
 };
 
 /* لو الكود وصل قبل ما حد يسأل عنه — بس لصاحب الرقم */
