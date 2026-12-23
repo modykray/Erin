@@ -134,6 +134,7 @@ export async function connect() {
   /* تعبئة أولية من آخر رسايل البانل، عشان شاشة «اونلاين» تبقى صادقة من أول
      دقيقة مش بعد أول كود جديد. */
   setTimeout(() => { backfillPanelTraffic().catch(() => {}); }, 6000);
+  startCodesWatch();
   return client;
 }
 
@@ -958,12 +959,41 @@ const handleIncoming = (msg) => {
   } catch (e) { log('incoming', String(e && e.message || e).slice(0, 80)); }
 };
 
-/* تعبئة النشاط من آخر رسايل البانل: كود موجود في الرسالة = نشاط حقيقي حصل.
-   محدودة بـ٢٥ رسالة عشان ما نضخّمش الأرقام. */
+/* قنوات الأكواد: الأكواد مش بتيجي في شات البانل، بتيجي في قنوات الخدمة. القناة
+   الافتراضية دي بتاعة SMSly، وERIN_CODE_CHANNELS بيضيف غيرها. */
+const CODE_CHANNELS = String(process.env.ERIN_CODE_CHANNELS || '-1003560932393')
+  .split(',').map((x) => x.trim()).filter(Boolean);
+
+const peerOfChat = async (chatId) => {
+  const raw = String(chatId || '').trim();
+  if (/^-?\d+$/.test(raw)) return Number(raw);
+  try { return await client.resolvePeer(raw.replace(/^@/, '')); } catch { return raw.replace(/^@/, ''); }
+};
+
+async function scanCodesChannel(chatId, limit = 20) {
+  const peer = await peerOfChat(chatId);
+  const h = await client.getHistory(peer, { limit });
+  let n = 0;
+  for (const raw of (h || [])) {
+    const m = normalize(raw);
+    const cc = parseCallCode(m.text) || parseLooseCode(m.text);
+    if (!cc || !cc.code) continue;
+    const num = cc.number || '';
+    const ctry = countryFromMsisdn(num) || countryOf(num);
+    if (!ctry) continue;
+    const key = 'ch:' + num + ':' + cc.code;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    noteEvent(owners.ownerOf(num) || CALLER_ID, ctry, 'code');
+    n += 1;
+  }
+  return n;
+}
+
 async function backfillPanelTraffic() {
+  let n = 0;
   try {
     const h = await history(25);
-    let n = 0;
     for (const m of h) {
       const cc = parseCallCode(m.text) || parseLooseCode(m.text);
       if (!cc || !cc.code) continue;
@@ -973,8 +1003,21 @@ async function backfillPanelTraffic() {
       noteEvent(owners.ownerOf(num) || CALLER_ID, ctry, 'code');
       n += 1;
     }
-    if (n) log('traffic-backfill', `n=${n}`);
   } catch (e) { log('traffic-backfill-err', String(e && e.message || e).slice(0, 60)); }
+  for (const ch of CODE_CHANNELS) {
+    try { n += await scanCodesChannel(ch, 20); }
+    catch (e) { log('codes-chan-err', `${ch} ${String(e && e.message || e).slice(0, 60)}`); }
+  }
+  log('traffic-backfill', `n=${n} channels=${CODE_CHANNELS.length}`);
+}
+
+/* مسح دوري لقنوات الأكواد — النشاط بيتحدّث من غير ما حد يضغط حاجة. */
+function startCodesWatch() {
+  const every = Math.max(30000, Number(process.env.ERIN_CODE_SCAN_MS || 60000));
+  const t = setInterval(() => {
+    (async () => { for (const ch of CODE_CHANNELS) { try { await scanCodesChannel(ch, 20); } catch {} } })().catch(() => {});
+  }, every);
+  try { t.unref?.(); } catch {}
 }
 
 function installListeners(c) {
