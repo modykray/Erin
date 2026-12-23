@@ -826,6 +826,7 @@ const pending = new Map();   /* number → { serviceId, at, caller } */
 /* ===== ملكية الرقم والكود والترافيك =====
    كل رقم بيتسجل باسم اللي سحبه (site ولا bot) في owners.js، والكود والترافيك
    بيتبعوا نفس الاسم. الخدمة متشاركة بين الموقع والبوت، فالفصل هنا مش في الأسماء. */
+const CALLER_ID = ['site', 'bot'].includes(String(process.env.NUMBERS_CALLER || '')) ? String(process.env.NUMBERS_CALLER) : 'bot';
 const countryOf = (number) => owners.countryOf(number);
 const noteEvent = (caller, country, kind) => owners.noteEvent({ caller, country, kind });
 const codeHandlers = new Set();
@@ -870,6 +871,49 @@ const parseLooseCode = (text) => {
   return { number, code, loose: true };
 };
 
+/* كود الدولة من الرقم نفسه — النشاط الحقيقي بييجي من رسايل البانل في الشات،
+   والأرقام اللي فيها مش دايمًا من سحبنا فمالهاش claim عندنا. كود الاتصال بيدينا
+   الدولة من غير تخمين. */
+const DIAL = {
+  20: 'egypt', 27: 'south africa', 30: 'greece', 31: 'netherlands', 32: 'belgium', 33: 'france',
+  34: 'spain', 36: 'hungary', 39: 'italy', 40: 'romania', 41: 'switzerland', 43: 'austria',
+  44: 'united kingdom', 45: 'denmark', 46: 'sweden', 47: 'norway', 48: 'poland', 49: 'germany',
+  51: 'peru', 52: 'mexico', 53: 'cuba', 54: 'argentina', 55: 'brazil', 56: 'chile', 57: 'colombia',
+  58: 'venezuela', 60: 'malaysia', 61: 'australia', 62: 'indonesia', 63: 'philippines', 64: 'new zealand',
+  65: 'singapore', 66: 'thailand', 81: 'japan', 82: 'south korea', 84: 'vietnam', 86: 'china',
+  90: 'turkey', 91: 'india', 92: 'pakistan', 93: 'afghanistan', 94: 'sri lanka', 95: 'myanmar',
+  98: 'iran', 212: 'morocco', 213: 'algeria', 216: 'tunisia', 218: 'libya', 220: 'gambia',
+  221: 'senegal', 222: 'mauritania', 223: 'mali', 224: 'guinea', 225: 'cote d ivoire', 226: 'burkina faso',
+  227: 'niger', 228: 'togo', 229: 'benin', 230: 'mauritius', 231: 'liberia', 232: 'sierra leone',
+  233: 'ghana', 234: 'nigeria', 235: 'chad', 236: 'central african republic', 237: 'cameroon',
+  238: 'cape verde', 239: 'sao tome and principe', 240: 'equatorial guinea', 241: 'gabon', 242: 'congo',
+  243: 'democratic republic of the congo', 244: 'angola', 245: 'guinea-bissau', 249: 'sudan', 250: 'rwanda',
+  251: 'ethiopia', 252: 'somalia', 253: 'djibouti', 254: 'kenya', 255: 'tanzania', 256: 'uganda',
+  257: 'burundi', 258: 'mozambique', 260: 'zambia', 261: 'madagascar', 263: 'zimbabwe', 264: 'namibia',
+  265: 'malawi', 266: 'lesotho', 267: 'botswana', 268: 'eswatini', 269: 'comoros', 350: 'gibraltar',
+  351: 'portugal', 352: 'luxembourg', 353: 'ireland', 354: 'iceland', 355: 'albania', 356: 'malta',
+  357: 'cyprus', 358: 'finland', 359: 'bulgaria', 370: 'lithuania', 371: 'latvia', 372: 'estonia',
+  373: 'moldova', 374: 'armenia', 375: 'belarus', 376: 'andorra', 377: 'monaco', 380: 'ukraine',
+  381: 'serbia', 382: 'montenegro', 383: 'kosovo', 385: 'croatia', 386: 'slovenia', 387: 'bosnia and herzegovina',
+  389: 'macedonia', 420: 'czechia', 421: 'slovakia', 423: 'liechtenstein', 501: 'belize', 502: 'guatemala',
+  503: 'el salvador', 504: 'honduras', 505: 'nicaragua', 506: 'costa rica', 507: 'panama', 509: 'haiti',
+  591: 'bolivia', 592: 'guyana', 593: 'ecuador', 595: 'paraguay', 598: 'uruguay', 673: 'brunei',
+  855: 'cambodia', 856: 'laos', 880: 'bangladesh', 886: 'taiwan', 960: 'maldives', 961: 'lebanon',
+  962: 'jordan', 963: 'syria', 964: 'iraq', 965: 'kuwait', 966: 'saudi arabia', 967: 'yemen',
+  968: 'oman', 970: 'palestine', 971: 'united arab emirates', 972: 'israel', 973: 'bahrain', 974: 'qatar',
+  975: 'bhutan', 976: 'mongolia', 977: 'nepal', 992: 'tajikistan', 993: 'turkmenistan', 994: 'azerbaijan',
+  995: 'georgia', 996: 'kyrgyzstan', 998: 'uzbekistan',
+};
+const countryFromMsisdn = (number) => {
+  const d = String(number || '').replace(/\D/g, '');
+  if (d.length < 8) return null;
+  for (const len of [3, 2, 1]) {
+    const hit = DIAL[d.slice(0, len)];
+    if (hit) return hit;
+  }
+  return null;
+};
+
 const isFromPanel = (msg) => {
   const ids = [msg.chat?.id, msg.sender?.id, msg.chat?.username, msg.sender?.username]
     .filter((x) => x !== undefined && x !== null).map(String);
@@ -885,7 +929,9 @@ const handleIncoming = (msg) => {
     /* «call detected» = الرقم بيتكلم دلوقتي: إشارة حياة للدولة قبل ما الكود يوصل */
     if (cc.detected && !cc.code) {
       const num = cc.number || latestPending();
-      noteEvent(owners.ownerOf(num), countryOf(num), 'call');
+      const ctry1 = countryOf(num) || countryFromMsisdn(num);
+      noteEvent(owners.ownerOf(num) || CALLER_ID, ctry1, 'call');
+      log('traffic-call', `${ctry1 || '?'} caller=${owners.ownerOf(num) || CALLER_ID}`);
       return;
     }
     if (!cc.code) return;
@@ -898,7 +944,11 @@ const handleIncoming = (msg) => {
     const owner = owners.ownerOf(number);
     const serviceId = pending.get(norm(number))?.serviceId || null;
     const rec = owners.noteCode({ number, code: cc.code, caller: owner, serviceId });
-    noteEvent(owner, countryOf(number), 'code');
+    /* النشاط بيتحسب من الرسالة نفسها مهما كان الرقم بتاعنا أو لأ — ده المصدر
+       الحقيقي اللي المستخدم شايفه في شات البانل. */
+    const ctry = countryOf(number) || countryFromMsisdn(number);
+    noteEvent(owner || CALLER_ID, ctry, 'code');
+    log('traffic-code', `${ctry || '?'} caller=${owner || CALLER_ID}`);
     log('code', `${cc.loose ? 'loose ' : ''}${norm(number).slice(0, 6)}..${norm(number).slice(-3)} → ${maskCode(cc.code)} owner=${(rec && rec.caller) || 'unclaimed'}`);
     for (const h of codeHandlers) { try { h({ number: norm(number), code: cc.code, serviceId, caller: owner, at: Date.now() }); } catch (e) { log('handler', String(e && e.message || e).slice(0, 80)); } }
   } catch (e) { log('incoming', String(e && e.message || e).slice(0, 80)); }
@@ -1291,6 +1341,14 @@ const trafficEvents = async (fresh) => {
 
 const SERVICE_LABEL = { whatsapp: 'whatsapp', telegram: 'telegram', facebook: 'facebook' };
 const CALLING_SERVICES = new Set(['whatsapp call', 'telegram call', 'whatsapp calling', 'telegram calling']);
+
+/* آخر أحداث النشاط اللي اتسجلت من رسايل البانل — للأدمن فقط. */
+export const trafficEvents = (caller) => {
+  try {
+    const out = owners.workingCountries(caller === 'all' ? 'all' : caller, (id) => arName(id, id));
+    return { ok: true, ...out };
+  } catch (e) { return { ok: false, error: String(e && e.message || e).slice(0, 80) }; }
+};
 
 export const channelTraffic = async ({ service = 'whatsapp', fresh = false } = {}) => {
   const snap = await trafficEvents(fresh);

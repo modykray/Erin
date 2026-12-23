@@ -148,6 +148,11 @@ const server = http.createServer(async (req, res) => {
       if (owner && owner !== caller) return json(res, 200, { ok: false, error: 'not-yours' });
       return json(res, 200, { ok: true, pending: true });
     }
+    if (p === '/traffic-events') {
+      const asked = String(url.searchParams.get('caller') || '').trim();
+      const scope = caller === 'bot' && asked === 'all' ? 'all' : caller;
+      return json(res, 200, tg.trafficEvents(scope));
+    }
     if (p === '/working-countries') {
       const svc = String(url.searchParams.get('service') || '').trim();
       if (svc) {
