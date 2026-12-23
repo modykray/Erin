@@ -104,7 +104,10 @@ const server = http.createServer(async (req, res) => {
     });
   }
 
-  const caller = callerOf(req);
+  /* /api/v1 بيتحقق بنفسه من التوكن (Bearer + بصمة SHA-256)، فالبوابة القديمة
+     (x-lost-token) متطبّقش عليه — وإلا أي نداء من الموقع بيترفض قبل ما يوصل. */
+  const isSiteApi = String(p).startsWith('/api/v1/');
+  const caller = isSiteApi ? 'site' : callerOf(req);
   if (!caller) return json(res, 401, { ok: false, error: 'unauthorized' });
 
   try {
