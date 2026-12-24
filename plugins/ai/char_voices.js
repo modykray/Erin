@@ -5,10 +5,11 @@ import { make } from '../../lib/funlib.js';
 import { personaSystem, ERIN_PERSONA } from '../../lib/persona_prompt.js';
 import { teamLine } from '../../lib/teams.js';
 import { cannedFor } from '../../lib/owner_facts.js';
+import { isYlehwiOn, applyYlehwi } from '../../lib/islam_switch.js';
 import { isOwnerJid, mentionsOwnerNum } from '../../lib/owner_ids.js';
 import { isBBOn } from '../../lib/bb_mode.js';
 import { isErin } from '../../lib/erin_id.js';
-import { runVoiceCommand, ERIN_VOICE, SUKUNA_VOICE, GUMBALL_VOICE, FINN_VOICE, MARINETTE_VOICE, BASIT_VOICE, JAKE_VOICE, CLARENCE_VOICE, JEFF_VOICE, SUMO_VOICE, RIGBY_VOICE, MORDECAI_VOICE, SKIPS_VOICE, BOPS_VOICE, BENSON_VOICE, MUSCLE_VOICE, FIVES_VOICE, AMIRA_VOICE, ICEKING_VOICE, BIMO_VOICE, LEMON_VOICE, GOJO_VOICE, MOZAN_VOICE, BUGZ_VOICE, DAFFY_VOICE, DIAA_VOICE, ISLAM_VOICE } from '../../lib/voicebot.js';
+import { runVoiceCommand, answerText, ERIN_VOICE, SUKUNA_VOICE, GUMBALL_VOICE, FINN_VOICE, MARINETTE_VOICE, BASIT_VOICE, JAKE_VOICE, CLARENCE_VOICE, JEFF_VOICE, SUMO_VOICE, RIGBY_VOICE, MORDECAI_VOICE, SKIPS_VOICE, BOPS_VOICE, BENSON_VOICE, MUSCLE_VOICE, FIVES_VOICE, AMIRA_VOICE, ICEKING_VOICE, BIMO_VOICE, LEMON_VOICE, GOJO_VOICE, MOZAN_VOICE, BUGZ_VOICE, DAFFY_VOICE, DIAA_VOICE, ISLAM_VOICE } from '../../lib/voicebot.js';
 
 /* القواعد بقت في مكان واحد مشترك (lib/persona_prompt.js) عشان أي صوت جديد يرثها أوتوماتيك */
 export { personaSystem as buildSystem } from '../../lib/persona_prompt.js';
@@ -86,7 +87,12 @@ const build = (v) => {
     /* «مين مطورك؟» من غير إيرين: رد جاهز ثابت (نفس النص كل مرة) وبيتولد صوت عادي */
     const canned = cannedFor(`${t} ${m?.text || ''} ${m?.body || ''}`, { fromOwner });
     if (canned) console.log('[ERIN-DEVANS]', JSON.stringify({ tag: v.tag, chars: canned.length }));
-    await runVoiceCommand(m, { conn, text: t, system, voiceId: v.voice(), tag: v.tag, ...(canned ? { ask: async () => canned } : {}) });
+    /* صوت اسلام + سويتش .s: «يلهوي» قبل كل جملة. الرد الجاهز بتاع المطوّر بيفضل حرفي
+       (قاعدة إيرين: ممنوع أي إضافة عليه) فمش بيتحط قبله. */
+    let ask;
+    if (canned) ask = async () => canned;
+    else if (v.tag === 'ISLAM') ask = async (sys, q, o) => { const a = await answerText(sys, q, o); return isYlehwiOn() ? applyYlehwi(a) : a; };
+    await runVoiceCommand(m, { conn, text: t, system, voiceId: v.voice(), tag: v.tag, ...(ask ? { ask } : {}) });
   }, v.names, v.names[0], { dm: true });
   handler.category = 'ai';
   return handler;
