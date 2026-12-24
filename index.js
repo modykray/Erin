@@ -21,6 +21,7 @@ import { installSubRestoreRoute, installSubDumpRoute, installSubKeysRoute, insta
 import { installAiPurgeRoute } from './lib/ai_purge.js';
 import { installVoiceProbeRoute } from './lib/voice_probe.js';
 import { installGiProbeRoute, giBufferHook } from './lib/gi_pack.js';
+import { installTiProbeRoute } from './lib/gi_video.js';
 import { buttonHook } from './plugins/tools/raqm.js';
 import { installPanelRoute } from './lib/panel.js';
 import { installAiTestRoute } from './lib/ai_test.js';
@@ -1123,6 +1124,7 @@ try {
   try { installAiPurgeRoute(); } catch (e) { console.error('[ERIN-ERR] ai purge route', e?.message); }
   try { installVoiceProbeRoute(); } catch (e) { console.error('[ERIN-ERR] voice probe route', e?.message); }
   try { installGiProbeRoute(); } catch (e) { console.error('[ERIN-ERR] gi probe route', e?.message); }
+  try { installTiProbeRoute(); } catch (e) { console.error('[ERIN-ERR] ti probe route', e?.message); }
   installPanelRoute({ getClient: () => client });
   installAiTestRoute({ ask: askGeminiChat });
   installRasmTestRoute();

@@ -9,7 +9,7 @@ const isImg = (q) => !!q && (String(q.mtype || '') === 'imageMessage' || !!q.mes
 
 const handler = async (m, { conn }) => {
   const chat = String(m.chat || '');
-  const buf = giBuffered(chat);
+  const buf = giBuffered(chat, 'image');
   const q = m.quoted;
   let items;
   if (isImg(q)) {
@@ -59,7 +59,7 @@ const handler = async (m, { conn }) => {
   /* باك Sticker Maker لازم ٣ استيكرات على الأقل، وإلا الملف مش هيتفتح */
   if (stickers.length >= 3) {
     try {
-      const zip = await buildWastickers(stickers, 'حزمة إيرين', 'Erin');
+      const zip = await buildWastickers(stickers, 'حزمة إيرين', 'المطور ايرن');
       await conn.sendMessage(chat, { document: zip, mimetype: 'application/octet-stream', fileName: `ErinPack-${stickers.length}.wastickers` }, {});
       packBytes = zip.length;
     } catch (e) {
