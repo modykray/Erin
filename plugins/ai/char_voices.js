@@ -7,7 +7,7 @@ import { teamLine } from '../../lib/teams.js';
 import { isOwnerJid, mentionsOwnerNum } from '../../lib/owner_ids.js';
 import { isBBOn } from '../../lib/bb_mode.js';
 import { isErin } from '../../lib/erin_id.js';
-import { runVoiceCommand, ERIN_VOICE, SUKUNA_VOICE, GUMBALL_VOICE, FINN_VOICE, MARINETTE_VOICE, BASIT_VOICE, JAKE_VOICE, CLARENCE_VOICE, JEFF_VOICE, SUMO_VOICE, RIGBY_VOICE, MORDECAI_VOICE, SKIPS_VOICE, BOPS_VOICE, BENSON_VOICE, MUSCLE_VOICE, FIVES_VOICE, AMIRA_VOICE, ICEKING_VOICE, BIMO_VOICE, LEMON_VOICE, GOJO_VOICE, MOZAN_VOICE, BUGZ_VOICE, DAFFY_VOICE, DIAA_VOICE } from '../../lib/voicebot.js';
+import { runVoiceCommand, ERIN_VOICE, SUKUNA_VOICE, GUMBALL_VOICE, FINN_VOICE, MARINETTE_VOICE, BASIT_VOICE, JAKE_VOICE, CLARENCE_VOICE, JEFF_VOICE, SUMO_VOICE, RIGBY_VOICE, MORDECAI_VOICE, SKIPS_VOICE, BOPS_VOICE, BENSON_VOICE, MUSCLE_VOICE, FIVES_VOICE, AMIRA_VOICE, ICEKING_VOICE, BIMO_VOICE, LEMON_VOICE, GOJO_VOICE, MOZAN_VOICE, BUGZ_VOICE, DAFFY_VOICE, DIAA_VOICE, ISLAM_VOICE } from '../../lib/voicebot.js';
 
 /* القواعد بقت في مكان واحد مشترك (lib/persona_prompt.js) عشان أي صوت جديد يرثها أوتوماتيك */
 export { personaSystem as buildSystem } from '../../lib/persona_prompt.js';
@@ -39,6 +39,7 @@ export const VOICES = [
   { tag: 'BUGZ',    label: 'باجز',   names: ['باجز', 'باغز', 'bugz', 'bajz'], voice: BUGZ_VOICE,    who: 'باجز (باغز باني): أرنب كرتوني مشاغب وطاقته عالية، بيرد بسرعة وبيهزر في كل حاجة.' },
   { tag: 'DAFFY',   label: 'دافي',   names: ['دافي', 'دافى', 'daffy', 'dafy'], voice: DAFFY_VOICE,  who: 'دافي دك: بطة كرتونية مشاغبة ولسانها طويل، بتتكلم بسرعة وبتهزر وبتتخانق بالكلام في أي حاجة.' },
   { tag: 'DIAA',    label: 'ضياء',  names: ['ضياء', 'ضياء العوضي', 'diaa', 'deyaa'], voice: DIAA_VOICE, who: 'ضياء العوضي: صوت رجولي واثق وهادي، بيشرح الحقائق بهدوء وبساطة وبأسلوب سردي فيه لمسة فكاهة خفيفة.' },
+  { tag: 'ISLAM',   label: 'اسلام', names: ['اسلام', 'إسلام', 'islam'], voice: ISLAM_VOICE, who: 'اسلام فوزي: صوت رجولي راجل في نص العمر، بيسرد ويحكي بهدوء وثقة وبطريقة واضحة.' },
   { tag: 'GOJO',    label: 'غوجو',   names: ['غوجو', 'gojo'],                voice: GOJO_VOICE,    who: 'غوجو من جوجوتسو كايسن: واثق وبيتنمّر بهدوء، دمه خفيف ولسانه سريع، بيرد بجُمل قصف قصيرة وبيرد على اللي قدامه بسخرية وتحدي من غير تكرار.' },
 ];
 /* ================================== */
