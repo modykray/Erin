@@ -1489,8 +1489,12 @@ const trafficEvents = async (fresh) => {
         const body = (m && m.text) || (m && m.raw && m.raw.richMessage ? normalize(m).text : '');
         const parsed = parseTrafficText(body, at);
         const chk = channelKind(id);
+        /* علامة TGT في نص رسالة المكالمة = تليجرام (ظاهرة 14 مرة في قناة المكالمات
+           وصفر في قنوات الأكواد). السطر اللي فيه TGT لتليجرام كول بس، واللي من غيرها
+           لواتساب كول بس — مفيش سطر يتحسب في الاتنين. */
+        const hasTgt = chk === 'call' && /TGT/i.test(String(body || ''));
         if (parsed.length) {
-          for (const e of parsed) { e.chKind = chk; if (chk === 'call') e.kind = 'call'; }
+          for (const e of parsed) { e.chKind = chk; e.tgt = hasTgt; if (chk === 'call') e.kind = 'call'; }
           events.push(...parsed); n += parsed.length;
         }
       }
@@ -1545,6 +1549,8 @@ export const channelTraffic = async ({ service = 'whatsapp', fresh = false } = {
     if (e.kind !== wantKind) return false;
     /* المصدر: خدمات النص من قنوات الأكواد، وخدمات المكالمات من قناة المكالمات */
     if (e.chKind && e.chKind !== wantKind) return false;
+    /* تقسيم المكالمات: TGT = تليجرام كول، وغيره = واتساب كول (حصري) */
+    if (wantKind === 'call' && (!!e.tgt) !== (svc === 'telegram_call')) return false;
     if (!wantLabel) return true;
     return e.service ? e.service === wantLabel : false;
   });
@@ -1552,6 +1558,9 @@ export const channelTraffic = async ({ service = 'whatsapp', fresh = false } = {
   /* أحداث شات البانل نفسه (كود/مكالمة) — المصدر اللي المستخدم شايفه، بتتنسب
      للخدمة عن طريق قايمة دول الخدمة. */
   try {
+    /* أحداث الـDM ملهاش علامة TGT، فلو حسبناها لخدمات المكالمات هتتضاف للاتنين
+       وتكسر التقسيم. المكالمات بتتحسب من قناة المكالمات بس. */
+    if (wantKind === 'call') throw new Error('skip-dm-for-calls');
     const dm = owners.workingCountries(callerOf(), (id) => arName(id, id));
     for (const c of (dm.countries || [])) {
       const n = wantKind === 'call' ? Number(c.calls) || 0 : Number(c.codes) || 0;
