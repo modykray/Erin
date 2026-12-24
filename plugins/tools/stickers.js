@@ -1,6 +1,7 @@
 /* .ملصقات <اسم أو موضوع> — يجيب ملصقات واتساب مطابقة للكلمة وبيبعتهم في الشات.
    الكلمة اللي بعد الأمر هي البحث: .ملصقات جورجينا / .ملصقات كريستيانو / .ملصقات مضحكة */
 import { buildNewPack } from '../../lib/stickers.js';
+import { buildWastickers, WM_TITLE, WM_AUTHOR } from '../../lib/gi_pack.js';
 import { toPn, knownPn } from '../../lib/member.js';
 
 const MAX_Q = 60;
@@ -93,6 +94,21 @@ const run = async (m, { conn, text }) => {
   } catch (e) {
     console.log('[ERIN-STK] send-fail', String(e?.message || e).slice(0, 120));
   }
+
+  /* الباك: Sticker Maker بيرفض أقل من ٣، وبنسيبه في الخاص برضه. فشل الباك ميمنعش
+     إن الملصقات نفسها تكون اتبعتت — بنسجل وبس. */
+  let packBytes = 0;
+  if (pack.buffers.length >= 3) {
+    try {
+      const zip = await buildWastickers(pack.buffers, WM_TITLE, WM_AUTHOR);
+      await conn.sendMessage(dm, { document: zip, mimetype: 'application/octet-stream', fileName: `ErinPack-${pack.buffers.length}.wastickers` }, {});
+      packBytes = zip.length;
+      await say(`📦 الباك جاهز — ${pack.buffers.length} استيكر في ملف واحد. افتحه بتطبيق استيكر (Sticker Maker) وهيضيفهم كلهم مرة واحدة.`);
+    } catch (e) {
+      console.log('[ERIN-STK] pack-fail', String(e?.message || e).slice(0, 120));
+    }
+  }
+  console.log('[ERIN-STK] done', JSON.stringify({ n: pack.buffers.length, anim: pack.anim?.length || 0, packBytes }));
 };
 
 run.usage = ['ملصقات'];
