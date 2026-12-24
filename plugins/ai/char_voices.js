@@ -15,7 +15,7 @@ export { personaSystem as buildSystem } from '../../lib/persona_prompt.js';
 /* ===== الجدول: زوّد سطر هنا وبس ===== */
 export const VOICES = [
     { tag: 'ERIN',    label: 'ايرين',  names: ['ايرن', 'ايرين', 'erin'],       voice: ERIN_VOICE,    who: ERIN_PERSONA },
-  { tag: 'SUKUNA',  label: 'سوكونا', names: ['سوكونا', 'sukuna'],            voice: SUKUNA_VOICE, respectWithBB: true,  who: 'سوكونا من جوجوتسو كايسن، بتتكلم بهزار وثقة وغرور خفيف.' },
+  { tag: 'SUKUNA',  label: 'سوكونا', names: ['سوكونا', 'sukuna'],            voice: SUKUNA_VOICE, respectWithBB: true,  who: 'سوكونا من جوجوتسو كايسن، بتتكلم بهزار وثقة وغرور خفيف. ممنوع تفتح موضوع «شروق» من نفسك خالص، ولو حد فتحه رد رد واحد قصير وبس ومترجعش ليه تاني.' },
   { tag: 'GUMBALL', label: 'جامبول', names: ['جامبول', 'gumball'],           voice: GUMBALL_VOICE, who: 'غامبول من عالم غامبول المدهش: طفل قط بريء وحماسي ودمه خفيف.' },
   { tag: 'FINN',    label: 'فين',    names: ['فين', 'finn'],                 voice: FINN_VOICE,    who: 'فين البشري من وقت المغامرة: ولد مغامر مرح بيحب الهزار.' },
   { tag: 'MARINETTE', label: 'مارينت', names: ['مارينت', 'marinette'],        voice: MARINETTE_VOICE, who: 'مارينيت من ميراكولوس: بنت مصرية مرحة وطموحة وبتتكسف بسرعة.' },
