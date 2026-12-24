@@ -2,7 +2,7 @@
    بياخد آخر ٣٠ صورة في الشات (أو الصورة المردود عليها + اللي بعدها)، يحوّلهم webp 512
    ويبعتهم بالترتيب، وبعدين يبعت ملف .wastickers يتفتح من تطبيق استيكر ويضيف الباك كله.
    البوت نفسه مش بيثبّت باك على جهاز حد — ده مش موجود في واتساب أصلاً. */
-import { giBuffered, giForget, stickerFromImage, buildWastickers, downloadImage, withTimeout, MAX_STICKERS } from '../../lib/gi_pack.js';
+import { WM_TITLE, WM_AUTHOR, giBuffered, giForget, stickerFromImage, buildWastickers, downloadImage, withTimeout, MAX_STICKERS, stkBuffered, stkForget } from '../../lib/gi_pack.js';
 
 const LOG = (t, o) => console.log('[ERIN-GI] ' + t, JSON.stringify(o || {}));
 const isImg = (q) => !!q && (String(q.mtype || '') === 'imageMessage' || !!q.message?.imageMessage || /^image\//.test(String(q.mimetype || '')));
@@ -80,4 +80,31 @@ const handler = async (m, { conn }) => {
 handler.command = ['جي', 'gi'];
 handler.usage = ['جي'];
 handler.category = 'sticker';
-export default handler;
+export default [handler, packHandler];
+
+
+/* .باك — يلمّ آخر استيكرات الشات (٣ لـ٣٠) ويعملهم ملف باك بالاسم الرسمي.
+   الأوامر الفردية مش بتبعت باك (Sticker Maker بيرفض أقل من ٣)، فده المسار اللي بيطلبه المستخدم بنفسه. */
+const packHandler = async (m, { conn }) => {
+  const chat = String(m.chat || '');
+  const all = stkBuffered(chat);
+  if (all.length < 3) {
+    return m.reply(`*محتاج ٣ استيكرات على الأقل في الشات* — لقيت ${all.length} بس. ابعت استيكرات (أو اعملها بأمر) وبعدين اكتب .باك`);
+  }
+  const use = all.slice(-MAX_STICKERS);
+  const stickers = use.map((x) => x.buf);
+  try {
+    const zip = await buildWastickers(stickers, WM_TITLE, WM_AUTHOR);
+    await conn.sendMessage(chat, { document: zip, mimetype: 'application/octet-stream', fileName: `ErinPack-${stickers.length}.wastickers` }, { quoted: m });
+    await m.reply(`📦 *${stickers.length}* استيكر في الباك — افتح الملف بتطبيق استيكر (Sticker Maker) وهيضيفهم مرة واحدة`);
+    stkForget(chat, use.map((x) => x.id));
+    console.log('[ERIN-GI] pack', JSON.stringify({ n: stickers.length, bytes: zip.length }));
+  } catch (e) {
+    console.error('[ERIN-ERR] pack build', String(e?.message || e).slice(0, 90));
+    await m.reply('❌ مش قادر أجهّز الباك دلوقتي.');
+  }
+};
+packHandler.command = ['باك', 'pack'];
+packHandler.usage = ['باك'];
+packHandler.category = 'sticker';
+export { packHandler };
