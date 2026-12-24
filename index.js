@@ -19,6 +19,7 @@ import { installSessionImportRoute } from './lib/session_import.js';
 import { installDataRoutes } from './lib/data_ops.js';
 import { installSubRestoreRoute, installSubDumpRoute, installSubKeysRoute, installSubRebuildRoute, installSubBindRoute, installSubIndexRoute } from './lib/sub_restore.js';
 import { installAiPurgeRoute } from './lib/ai_purge.js';
+import { installVoiceProbeRoute } from './lib/voice_probe.js';
 import { buttonHook } from './plugins/tools/raqm.js';
 import { installPanelRoute } from './lib/panel.js';
 import { installAiTestRoute } from './lib/ai_test.js';
@@ -1118,6 +1119,7 @@ try {
   try { installSubBindRoute(); } catch (e) { console.error('[ERIN-ERR] sub bind route', e?.message); }
   try { installSubIndexRoute(); } catch (e) { console.error('[ERIN-ERR] sub index route', e?.message); }
   try { installAiPurgeRoute(); } catch (e) { console.error('[ERIN-ERR] ai purge route', e?.message); }
+  try { installVoiceProbeRoute(); } catch (e) { console.error('[ERIN-ERR] voice probe route', e?.message); }
   installPanelRoute({ getClient: () => client });
   installAiTestRoute({ ask: askGeminiChat });
   installRasmTestRoute();
