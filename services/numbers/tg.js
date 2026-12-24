@@ -1550,7 +1550,8 @@ export const channelTraffic = async ({ service = 'whatsapp', fresh = false } = {
     /* المصدر: خدمات النص من قنوات الأكواد، وخدمات المكالمات من قناة المكالمات */
     if (e.chKind && e.chKind !== wantKind) return false;
     /* تقسيم المكالمات: TGT = تليجرام كول، وغيره = واتساب كول (حصري) */
-    if (wantKind === 'call' && (!!e.tgt) !== (svc === 'telegram_call')) return false;
+    /* svc هنا بعد slug (بمسافة) — فالمقارنة على كلمة telegram مش على الاسم بالشرطة */
+    if (wantKind === 'call' && (!!e.tgt) !== /telegram/i.test(svc)) return false;
     if (!wantLabel) return true;
     return e.service ? e.service === wantLabel : false;
   });
