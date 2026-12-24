@@ -4,6 +4,7 @@
 import { make } from '../../lib/funlib.js';
 import { personaSystem, ERIN_PERSONA } from '../../lib/persona_prompt.js';
 import { teamLine } from '../../lib/teams.js';
+import { cannedFor } from '../../lib/owner_facts.js';
 import { isOwnerJid, mentionsOwnerNum } from '../../lib/owner_ids.js';
 import { isBBOn } from '../../lib/bb_mode.js';
 import { isErin } from '../../lib/erin_id.js';
@@ -82,7 +83,10 @@ const build = (v) => {
       const s = t.trimStart();
       if (s.startsWith(w)) { t = s.slice(w.length).trimStart(); break; }
     }
-    await runVoiceCommand(m, { conn, text: t, system, voiceId: v.voice(), tag: v.tag });
+    /* «مين مطورك؟» من غير إيرين: رد جاهز ثابت (نفس النص كل مرة) وبيتولد صوت عادي */
+    const canned = cannedFor(`${t} ${m?.text || ''} ${m?.body || ''}`, { fromOwner });
+    if (canned) console.log('[ERIN-DEVANS]', JSON.stringify({ tag: v.tag, chars: canned.length }));
+    await runVoiceCommand(m, { conn, text: t, system, voiceId: v.voice(), tag: v.tag, ...(canned ? { ask: async () => canned } : {}) });
   }, v.names, v.names[0], { dm: true });
   handler.category = 'ai';
   return handler;
