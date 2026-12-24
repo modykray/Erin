@@ -62,7 +62,7 @@ import { isLost } from './lib/lost.js';
 import { isGeneralOn } from './lib/general_mode.js';
 import { isDev, devs } from './lib/devlist.js';
 import { downloadContentFromMessage } from '@whiskeysockets/baileys';
-import { installDecoder, webpReport, SOUND_INFO, logChunks, webpCompact, digestB64 } from './lib/soundsticker.js';
+import { installDecoder } from './lib/soundsticker.js';
 import { makeJarbou3Hook } from './lib/jarbou3_hook.js';
 import { saveAssetFromMessage } from './lib/jarbou3.js';
 import { guardHook as erinGuardHook, setGuardApi as erinGuardApi } from './lib/guard.js';
@@ -802,7 +802,6 @@ const powerTimer = setInterval(() => {
      فكان بيبلع الضغطة من غير تنفيذ. */
   cs.beforeHandlers.unshift((m, a) => buttonHook(m, a, client));
   cs.beforeHandlers.push(stickerHook);
-  cs.beforeHandlers.push(s7CaptureHook);
   cs.beforeHandlers.push(jarbou3Hook);
   cs.beforeHandlers.push(jarbou3Capture);
   cs.beforeHandlers.push(betaHook);
@@ -1675,38 +1674,6 @@ const betaHook = async (m, a) => {
   return false;
 };
 
-/* ===== ملصق صوتي داخل: بنسجّل كل تفاصيله عشان نقارنها باللي بنبعته ===== */
-const s7CaptureHook = async (m) => {
-  try {
-    const stk = m.message?.stickerMessage || m.msg?.stickerMessage;
-    if (!stk || (!stk[SOUND_INFO] && !stk.audioMessage)) return false;
-    const chunks = [];
-    const stream = await downloadContentFromMessage(stk, 'sticker');
-    for await (const c of stream) chunks.push(c);
-    const webpBuf = Buffer.concat(chunks);
-    logChunks('[S7-EXIF]', webpCompact(webpBuf));
-    /* الأوديو نفسه: طوله وبصمته عشان نقارنها باللي بنبعته */
-    try {
-      const au = stk.audioMessage;
-      if (au) {
-        const ac = [];
-        const as = await downloadContentFromMessage(au, 'audio');
-        for await (const c of as) ac.push(c);
-        const ab = Buffer.concat(ac);
-        logChunks('[S7-AUD]', {
-          len: ab.length,
-          shaB64: digestB64(ab),
-          msgShaB64: Buffer.from(au.fileSha256 || []).toString('base64'),
-          mimetype: au.mimetype,
-          seconds: au.seconds,
-          ptt: au.ptt ?? null,
-          fileLength: Number(au.fileLength || 0),
-        });
-      }
-    } catch (e) { console.error('[ERIN-ERR] s7 audio dl', e?.message); }
-  } catch (e) { console.error('[ERIN-ERR] s7 capture', e?.message); }
-  return false;
-};
 /* المالك يبعت الملصق الصوتي في الخاص → بيتسجل كأصل "جربوع" (مفيش أي رابط أو أمر) */
 const voiceDmHook = makeVoiceDmHook({ sock: (m, a) => sockFor(m, a), log: (...a) => console.log(...a) });
 const voiceThreadHook = makeVoiceThreadHook({ sock: (m, a) => sockFor(m, a), log: (...a) => console.log(...a) });
