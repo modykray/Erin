@@ -1,0 +1,78 @@
+/* .جي — حزمة استيكر من الصور.
+   بياخد آخر ٣٠ صورة في الشات (أو الصورة المردود عليها + اللي بعدها)، يحوّلهم webp 512
+   ويبعتهم بالترتيب، وبعدين يبعت ملف .wastickers يتفتح من تطبيق استيكر ويضيف الباك كله.
+   البوت نفسه مش بيثبّت باك على جهاز حد — ده مش موجود في واتساب أصلاً. */
+import { giBuffered, giForget, toStickerBuf, buildWastickers, downloadImage, MAX_STICKERS } from '../../lib/gi_pack.js';
+
+const LOG = (t, o) => console.log('[ERIN-GI] ' + t, JSON.stringify(o || {}));
+const isImg = (q) => !!q && (String(q.mtype || '') === 'imageMessage' || !!q.message?.imageMessage || /^image\//.test(String(q.mimetype || '')));
+
+const handler = async (m, { conn }) => {
+  const chat = String(m.chat || '');
+  const buf = giBuffered(chat);
+  const q = m.quoted;
+  let items;
+  if (isImg(q)) {
+    const qid = String(q.key?.id || q.id || '');
+    const idx = qid ? buf.findIndex((x) => x.id === qid) : -1;
+    items = idx >= 0 ? buf.slice(idx) : [{ id: '', node: null, quoted: q }];
+  } else {
+    items = buf.slice();
+  }
+  if (!items.length) return m.reply('*ابعت الصور الأول (لحد ٣٠ صورة) وبعدين اكتب .جي*');
+  const total = items.length;
+  const use = items.slice(0, MAX_STICKERS);
+  await m.reply(`⏳ بحوّل ${use.length} صورة لاستيكرات...`);
+
+  const stickers = [];
+  const usedIds = [];
+  let failed = 0;
+  for (const it of use) {
+    try {
+      const raw = it.quoted ? await it.quoted.download() : await downloadImage(it.node);
+      if (!raw || !raw.length) throw new Error('empty');
+      stickers.push(await toStickerBuf(raw));
+      if (it.id) usedIds.push(it.id);
+    } catch (e) {
+      failed++;
+      console.error('[ERIN-ERR] gi convert', String(e?.message || e).slice(0, 90));
+    }
+  }
+
+  let sent = 0;
+  for (let i = 0; i < stickers.length; i++) {
+    try {
+      await conn.sendMessage(chat, { sticker: stickers[i] }, i === 0 ? { quoted: m } : {});
+      sent++;
+    } catch (e) {
+      failed++;
+      console.error('[ERIN-ERR] gi send', String(e?.message || e).slice(0, 90));
+    }
+    await new Promise((r) => setTimeout(r, 700));
+  }
+
+  let packBytes = 0;
+  if (stickers.length) {
+    try {
+      const zip = buildWastickers(stickers, 'حزمة إيرين', 'Erin');
+      await conn.sendMessage(chat, { document: zip, mimetype: 'application/octet-stream', fileName: `ErinPack-${stickers.length}.wastickers` }, {});
+      packBytes = zip.length;
+    } catch (e) {
+      console.error('[ERIN-ERR] gi pack', String(e?.message || e).slice(0, 90));
+    }
+  }
+  giForget(chat, usedIds);
+
+  const lines = [`✅ *${sent}* استيكر اتبعتوا`];
+  if (failed) lines.push(`❌ *${failed}* فشلوا`);
+  if (total > MAX_STICKERS) lines.push(`ℹ️ كان فيه ${total} صورة، خدت أول ${MAX_STICKERS}`);
+  if (packBytes) lines.push('📦 ملف الباك في الرسالة اللي بعدهم — افتحه بتطبيق استيكر (Sticker Maker) وهيضيفهم كلهم مرة واحدة');
+  if (!sent && !packBytes) lines.push('مفيش ولا استيكر طلع، جرب صور تانية');
+  await m.reply(lines.join('\n'));
+  LOG('done', { total, sent, failed, packBytes });
+};
+
+handler.command = ['جي', 'gi'];
+handler.usage = ['جي'];
+handler.category = 'sticker';
+export default handler;

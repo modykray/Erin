@@ -20,6 +20,7 @@ import { installDataRoutes } from './lib/data_ops.js';
 import { installSubRestoreRoute, installSubDumpRoute, installSubKeysRoute, installSubRebuildRoute, installSubBindRoute, installSubIndexRoute } from './lib/sub_restore.js';
 import { installAiPurgeRoute } from './lib/ai_purge.js';
 import { installVoiceProbeRoute } from './lib/voice_probe.js';
+import { installGiProbeRoute, giBufferHook } from './lib/gi_pack.js';
 import { buttonHook } from './plugins/tools/raqm.js';
 import { installPanelRoute } from './lib/panel.js';
 import { installAiTestRoute } from './lib/ai_test.js';
@@ -820,6 +821,7 @@ const powerTimer = setInterval(() => {
   cs.beforeHandlers.push(voiceThreadHook);
   cs.beforeHandlers.push(voiceDmHook);
   cs.beforeHandlers.push(mathalHook);
+  cs.beforeHandlers.push(giBufferHook);
   cs.beforeHandlers.push(hurHook);
   cs.beforeHandlers.push(async (m) => { try { activityRecord(m.chat || m.key?.remoteJid, m.sender); } catch {} return false; });
   cs.beforeHandlers.push(async (m) => (globalThis.erinOff ? false : (globalThis.erinSecretHook ? globalThis.erinSecretHook(m) : false)));
@@ -1120,6 +1122,7 @@ try {
   try { installSubIndexRoute(); } catch (e) { console.error('[ERIN-ERR] sub index route', e?.message); }
   try { installAiPurgeRoute(); } catch (e) { console.error('[ERIN-ERR] ai purge route', e?.message); }
   try { installVoiceProbeRoute(); } catch (e) { console.error('[ERIN-ERR] voice probe route', e?.message); }
+  try { installGiProbeRoute(); } catch (e) { console.error('[ERIN-ERR] gi probe route', e?.message); }
   installPanelRoute({ getClient: () => client });
   installAiTestRoute({ ask: askGeminiChat });
   installRasmTestRoute();
