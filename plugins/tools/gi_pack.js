@@ -80,7 +80,6 @@ const handler = async (m, { conn }) => {
 handler.command = ['جي', 'gi'];
 handler.usage = ['جي'];
 handler.category = 'sticker';
-export default [handler, packHandler];
 
 
 /* .باك — يلمّ آخر استيكرات الشات (٣ لـ٣٠) ويعملهم ملف باك بالاسم الرسمي.
@@ -108,3 +107,5 @@ packHandler.command = ['باك', 'pack'];
 packHandler.usage = ['باك'];
 packHandler.category = 'sticker';
 export { packHandler };
+
+export default [handler, packHandler];

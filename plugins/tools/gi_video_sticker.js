@@ -7,7 +7,7 @@ import { toVideoSticker, VIDEO_STICKER_MAX, MAX_SECONDS } from '../../lib/gi_vid
 const LOG = (t, o) => console.log('[ERIN-GIV] ' + t, JSON.stringify(o || {}));
 const isVid = (q) => !!q && (String(q.mtype || '') === 'videoMessage' || !!q.message?.videoMessage || /^video\//.test(String(q.mimetype || '')));
 
-const handler = async (m, { conn }) => {
+export const videoStickerHandler = async (m, { conn }) => {
   const chat = String(m.chat || '');
   const buf = giBuffered(chat, 'video');
   const q = m.quoted;
@@ -76,6 +76,7 @@ const handler = async (m, { conn }) => {
   LOG('done', { buffered: buf.length, total, converted: stickers.length, sent, failed, packBytes });
 };
 
+const handler = videoStickerHandler;
 handler.command = ['تي', 'ti'];
 handler.usage = ['تي'];
 handler.category = 'sticker';

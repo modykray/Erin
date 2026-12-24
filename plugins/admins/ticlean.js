@@ -3,9 +3,17 @@
 import { isOn, setOn } from '../../lib/ticlean.js';
 import { botAdminInfo } from '../../lib/bot_admin.js';
 import { normArg } from '../../lib/toggle_card.js';
+import { giBuffered } from '../../lib/gi_pack.js';
+import { videoStickerHandler } from '../tools/gi_video_sticker.js';
 
 const handler = async (m, { conn, args }) => {
   const chat = m.chat || m.key?.remoteJid;
+  /* .تي بقى له معنيين: لو في فيديو مردود عليه أو فيديوهات في البافر → استيكرات فيديو.
+     غير كده يفضل أمر تنضيف رسايل البوتات زي ما هو. */
+  try {
+    const qv = !!m.quoted && (String(m.quoted.mtype || '') === 'videoMessage' || /^video\//.test(String(m.quoted.mimetype || '')));
+    if (qv || giBuffered(String(chat || ''), 'video').length) return videoStickerHandler(m, { conn });
+  } catch {}
   if (!String(chat || '').endsWith('@g.us')) return m.reply('*الأمر ده للجروبات بس*');
 
   let ok = false;
