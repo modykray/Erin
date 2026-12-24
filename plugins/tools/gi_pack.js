@@ -56,9 +56,10 @@ const handler = async (m, { conn }) => {
   }
 
   let packBytes = 0;
-  if (stickers.length) {
+  /* باك Sticker Maker لازم ٣ استيكرات على الأقل، وإلا الملف مش هيتفتح */
+  if (stickers.length >= 3) {
     try {
-      const zip = buildWastickers(stickers, 'حزمة إيرين', 'Erin');
+      const zip = await buildWastickers(stickers, 'حزمة إيرين', 'Erin');
       await conn.sendMessage(chat, { document: zip, mimetype: 'application/octet-stream', fileName: `ErinPack-${stickers.length}.wastickers` }, {});
       packBytes = zip.length;
     } catch (e) {
