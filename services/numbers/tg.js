@@ -1412,6 +1412,16 @@ const TRAFFIC_WINDOW_MS = Number(process.env.NUMBERS_TRAFFIC_WINDOW_MIN || 30) *
 const CODE_WINDOW_MS = Number(process.env.NUMBERS_CODE_WINDOW_MIN || 180) * 60 * 1000;
 const CODE_WINDOW_CHANNELS = new Set(String(process.env.NUMBERS_CODE_WINDOW_CHANNELS || '-1003727314790,-1003967414388')
   .split(',').map((x) => Number(String(x).trim())).filter((x) => Number.isFinite(x) && x !== 0));
+/* ===== ربط القناة بالمصدر =====
+   مصدران مختلفان: قنوات الأكواد (SMS) وقناة المكالمات. قبل كده كنا بنصنّف الحدث
+   من نص الرسالة بس، فقناة المكالمات كانت بتمدّ خدمات النص (رسايل #GN/#CM اللي جواها)،
+   وقناة النص كانت تمدّ خدمات المكالمات. الربط بقى على القناة نفسها:
+   - facebook / telegram / whatsapp  → قنوات الأكواد فقط
+   - whatsapp_call / telegram_call    → قناة المكالمات فقط
+   ونوع الرسالة جوه القناة بيفضل فلتر تاني (كود جوه قناة مكالمات ميتحسبش لمكالمة). */
+const CALL_SOURCE_CHANNELS = new Set(String(process.env.NUMBERS_CALL_CHANNELS || '-1003646225906')
+  .split(',').map((x) => Number(String(x).trim())).filter((x) => Number.isFinite(x) && x !== 0));
+const channelKind = (id) => (CALL_SOURCE_CHANNELS.has(Number(id)) ? 'call' : 'code');
 const TRAFFIC_LIMIT = Number(process.env.NUMBERS_TRAFFIC_LIMIT || 800);
 const slug = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
@@ -1478,7 +1488,11 @@ const trafficEvents = async (fresh) => {
            normalize القناة بترجع صفر أحداث وهي شغالة. */
         const body = (m && m.text) || (m && m.raw && m.raw.richMessage ? normalize(m).text : '');
         const parsed = parseTrafficText(body, at);
-        if (parsed.length) { events.push(...parsed); n += parsed.length; }
+        const chk = channelKind(id);
+        if (parsed.length) {
+          for (const e of parsed) { e.chKind = chk; if (chk === 'call') e.kind = 'call'; }
+          events.push(...parsed); n += parsed.length;
+        }
       }
       used.push({ id, events: n });
     } catch (e) {
@@ -1529,6 +1543,8 @@ export const channelTraffic = async ({ service = 'whatsapp', fresh = false } = {
   const wantLabel = SERVICE_LABEL[svc] || null;
   const scope = snap.events.filter((e) => {
     if (e.kind !== wantKind) return false;
+    /* المصدر: خدمات النص من قنوات الأكواد، وخدمات المكالمات من قناة المكالمات */
+    if (e.chKind && e.chKind !== wantKind) return false;
     if (!wantLabel) return true;
     return e.service ? e.service === wantLabel : false;
   });
