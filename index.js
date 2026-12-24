@@ -1880,7 +1880,7 @@ try { global.webRoutes.push({ prefix: '/suno-accounts', handler: sunoAdminRoute 
 /* اختبار الأزرار الذاتي: بيولّد ضغطة زي واتساب ويمرّرها على الهوك الحقيقي، وكل الإرسال بيتحوّل لسجل. */
 try { const { installButtonSelftestRoute } = await import('./lib/btn_selftest.js'); installButtonSelftestRoute(client); } catch (e) { console.error('[ERIN-ERR] btn-selftest route', e?.message); }
 try { const { installGuardSelftestRoute } = await import('./lib/guard_selftest.js'); installGuardSelftestRoute(); } catch (e) { console.error('[ERIN-ERR] guard-selftest route', e?.message); }
-try { const { installSongProbeRoute } = await import('./lib/song_probe.js'); installSongProbeRoute(); } catch (e) { console.error('[ERIN-ERR] song-probe route', e?.message); }
+try { const { installSongProbeRoute, installLyricsProbeRoute } = await import('./lib/song_probe.js'); installSongProbeRoute(); installLyricsProbeRoute(); } catch (e) { console.error('[ERIN-ERR] song-probe route', e?.message); }
 try { const { installAzlProbeRoute } = await import('./lib/azl_probe.js'); installAzlProbeRoute(); } catch (e) { console.error('[ERIN-ERR] azl-probe route', e?.message); }
 
 /* ===== /pair-now: الاقتران بطلب واحد وقت ما يكون جاهز على شاشة الأجهزة المرتبطة =====

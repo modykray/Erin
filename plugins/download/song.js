@@ -1188,7 +1188,7 @@ const lyrDeep = async (rawTitle) => {
         const text = lines.join('\n').trim();
         if (text.length > 200) return ok('genius', cand.title || song, cand.primary_artist?.name || artist, text, cand.title || song);
       }
-    } catch (e) { LYR_ERR('genius', e); }
+    } catch (e) { console.log('[ERIN-LYR] genius-skip', String(e?.message || e).slice(0, 80)); }
   }
   return { ok: false, via: 'none', text: '', tried, title: variants[0]?.song || clean || String(rawTitle || ''), artist: variants[0]?.artist || '' };
 };
