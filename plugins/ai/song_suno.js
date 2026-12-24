@@ -20,7 +20,7 @@ const ERR = (tag, e) => console.error('[ERIN-ERR] suno', tag, String(e?.message 
 const MESSAGES = {
   'not-configured': '*🎵 سونو لسه مش متظبط من ناحية السيرفر. المطور لازم يضيف حسابات سونو الأول.*',
   'all-exhausted': '*⏳ كل حسابات سونو خلصت كريدت النهاردة. جرب بكرة.*',
-  unauthorized: '*⚠️ توكن سونو مرفوض. المطور لازم يجدد الحسابات.*',
+  unauthorized: '*⚠️ الأغاني مشغولة دلوقتي، جرّب بعد شوية.*',
   'no-credits': '*⏳ حساب سونو خلص كريدت. جرب بكرة أو استنى لما المطور يضيف حساب تاني.*',
   unreachable: '*📡 سونو مش راد دلوقتي. جرب تاني بعد شوية.*',
   timeout: '*⏳ الأغنية خدت وقت أطول من المسموح. جرب تاني.*',
@@ -28,7 +28,7 @@ const MESSAGES = {
   'download-failed': '*⚠️ الأغنية اتولدت بس مش قادر أنزّلها. جرب تاني.*',
   'download-empty': '*⚠️ الملف اللي رجع من سونو فاضي. جرب تاني.*',
   'no-file': '*❌ سونو قال إن الأغنية جاهزة بس مفيش ملف صوت.*',
-  'token-stale': '*⚠️ الأغاني مش متاحة دلوقتي، جرّب بعد شوية.*',
+  'token-stale': '*⚠️ الأغاني مشغولة دلوقتي، جرّب بعد شوية.*',
   instrumental: '*⚠️ سونو رجّع موسيقى من غير كلام المرة دي. جرب تاني ووصف الأغنية أوضح (نوعها ومزاجها).*',
 };
 
@@ -120,7 +120,10 @@ const handler = async (m, { conn, text }) => {
     ERR('fail', e);
     refundBoth(user);
     await delNote();
-    const msg = MESSAGES[e?.code] || '*❌ حصلت مشكلة وأنا بعمل الأغنية على سونو. جرب تاني.*';
+    /* أي مشكلة توكن/صلاحية (٤٠١/٤٠٣/توكن بايظ) بتطلع للمستخدم كرسالة واحدة بسيطة،
+       مش تفاصيل داخلية عن التوكن أو الحسابات. التفاصيل بتتسجل في اللوج بس. */
+    const authish = ['unauthorized', 'token-stale'].includes(String(e?.code || '')) || /\b(401|403)\b|token|auth|session/i.test(String(e?.message || ''));
+    const msg = authish ? MESSAGES.unauthorized : (MESSAGES[e?.code] || '*❌ حصلت مشكلة وأنا بعمل الأغنية على سونو. جرب تاني.*');
     try { await m.reply(msg); } catch {}
   }
 };
