@@ -1572,7 +1572,9 @@ export const channelTraffic = async ({ service = 'whatsapp', fresh = false } = {
     r.total++;
     r.lastAt = Math.max(r.lastAt, e.at);
   }
-  const list = [...by.values()].sort((a, b) => b.total - a.total || b.lastAt - a.lastAt);
+  /* الترتيب على **أحدث حدث** مش على العدد: الدولة اللي حصل عليها نشاط دلوقتي
+     هي «النشط حاليًا» حتى لو غيرها عندها أحداث أكتر في النافذة. */
+  const list = [...by.values()].sort((a, b) => b.lastAt - a.lastAt || b.total - a.total);
   const all = list.reduce((n, r) => n + r.total, 0);
   const now = Date.now();
   return {
@@ -1592,6 +1594,7 @@ export const channelTraffic = async ({ service = 'whatsapp', fresh = false } = {
       total: r.total,
       share: all ? Math.round((r.total / all) * 1000) / 1000 : 0,
       lastAgoSec: r.lastAt ? Math.round((now - r.lastAt) / 1000) : null,
+      lastAt: r.lastAt ? new Date(r.lastAt).toISOString() : null,
     })),
   };
 };
