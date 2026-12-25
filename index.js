@@ -2080,7 +2080,8 @@ const armProactiveReconnect = () => {
     try {
       const livedSec = Math.round((Date.now() - proOpenedAt) / 1000);
       console.log('[ERIN-PRO] proactive reconnect', JSON.stringify({ livedSec, afterMs: PRO_MS }));
-      startReconnect({ client, reason: 'proactive', code: 0 }).catch(() => {});
+      /* startReconnect بترجع boolean مش Promise — .catch عليها بيرمي (حصل 25/12 12:08) */
+      try { startReconnect({ client, reason: 'proactive', code: 0 }); } catch {}
     } catch (e) { console.error('[ERIN-ERR] proactive', e?.message); }
   }, PRO_MS);
   try { proTimer.unref?.(); } catch {}
