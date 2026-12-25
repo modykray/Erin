@@ -213,6 +213,8 @@ async function sub(client) {
 
   global.subBots.on('pair', (uid, code) => {
     console.log(`🔐 [SubBot ${uid}] Pairing code: ${code}`);
+    /* اقتران جديد = محاولة جديدة عند الحارس (مش بوت موقوف من قبل) */
+    try { globalThis.__erinWatchResetNever?.(uid); } catch {}
   });
 
   const loadedCount = await global.subBots.load();
