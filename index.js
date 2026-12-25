@@ -1799,6 +1799,122 @@ if (!pairArmed && !sessionRegistered()) {
   } catch (e) { console.error('[ERIN-ERR] vault restore', String(e?.message || e).slice(0, 120)); }
 }
 
+/* ===== حارس الأوامر: أي أمر يرمي استثناء بيرد رسالة مفهومة فيها اسم الأمر =====
+   المكتبة كانت بتمسك الاستثناء وترد «الأمر فيه خطأ، كلم المطورين» من غير اسم الأمر
+   ولا سبب واضح للمستخدم (٢٥/١٢: .كلمات). هنا بنلف دالة التنفيذ بتاعة كل أمر، فبنعرف
+   اسم الأمر وبنرد بيه، ونسجل [ERIN-CMDERR] بالسبب الحقيقي في اللوج. */
+const ERIN_CMD_GUARD = (() => {
+  const seen = new WeakSet();
+  const nameOf = (c) => {
+    const raw = c && c.command;
+    const list = Array.isArray(raw) ? raw : String(raw || '').split(',');
+    return String(list[0] || c?.name || '?').trim() || '?';
+  };
+  const wrap = (c) => {
+    if (!c || typeof c !== 'object' || typeof c.execute !== 'function' || seen.has(c)) return c;
+    seen.add(c);
+    const orig = c.execute.bind(c);
+    c.execute = async (m, args, conn) => {
+      try {
+        return await orig(m, args, conn);
+      } catch (e) {
+        const cmd = nameOf(c);
+        console.log('[ERIN-CMDERR]', JSON.stringify({ cmd, why: String(e?.message || e).slice(0, 160) }));
+        try {
+          const chat = m?.chat;
+          if (conn && chat) {
+            await conn.sendMessage(chat, { text: `⚠️ الأمر *${cmd}* حصل فيه خطأ مؤقت.\n> جرّب تاني، ولو فضل بيحصل ابعت .المطور` }, m?.key ? { quoted: m } : undefined);
+          }
+        } catch {}
+        return false;
+      }
+    };
+    return c;
+  };
+  try {
+    const cs = client.commandSystem;
+    if (!cs || cs.__erinCmdGuard) return false;
+    cs.__erinCmdGuard = true;
+    const origRegister = typeof cs.register === 'function' ? cs.register.bind(cs) : null;
+    if (origRegister) {
+      cs.register = (cmd) => { try { wrap(cmd); } catch {} return origRegister(cmd); };
+    }
+    const origLoadFile = typeof cs.loadFile === 'function' ? cs.loadFile.bind(cs) : null;
+    if (origLoadFile) {
+      cs.loadFile = async (file, force) => {
+        const r = await origLoadFile(file, force);
+        try { for (const c of (cs.getAll?.() || [])) wrap(c); } catch {}
+        return r;
+      };
+    }
+    try { for (const c of (cs.getAll?.() || [])) wrap(c); } catch {}
+    /* مسار فحص: بيبني أمر وهمي بيرمي استثناء، بيلفه بنفس الحارس، وبيرجّع اللي حصل
+       (اتمسك؟ وإيه نص الرد؟) — من غير أي إرسال لأي شات حقيقي. */
+    globalThis.erinCmdGuardProbe = async (name) => {
+      const replies = [];
+      const fakeConn = { sendMessage: async (_chat, payload) => { replies.push(String(payload?.text || '')); return { ok: true }; } };
+      const fakeMsg = { chat: 'probe@s.whatsapp.net', key: { id: 'probe' } };
+      const fake = { command: [String(name || 'بروب')], execute: async () => { throw new Error('probe-boom'); } };
+      wrap(fake);
+      const out = await fake.execute(fakeMsg, [], fakeConn);
+      return { caught: out === false, reply: replies[0] || null, hasName: String(replies[0] || '').includes(String(name || 'بروب')) };
+    };
+    console.log('[ERIN-CMDGUARD] armed');
+    return true;
+  } catch (e) {
+    console.error('[ERIN-ERR] cmd guard', String(e?.message || e).slice(0, 120));
+    return false;
+  }
+})();
+
+try {
+  global.webRoutes ??= [];
+  global.webRoutes.push({
+    prefix: '/cmdguard-probe',
+    handler: async (req, res, url) => {
+      const out = (c, o) => { res.writeHead(c, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
+      const want = String(process.env.ERIN_ADMIN_TOKEN || '').trim();
+      const got = String((req.headers && req.headers['x-erin-token']) || '').trim();
+      if (!want || !got || got !== want) return out(404, { ok: false });
+      try {
+        const name = String(url.searchParams.get('name') || 'بروب').slice(0, 40);
+        const r = await globalThis.erinCmdGuardProbe(name);
+        return out(200, { ok: true, name, ...r });
+      } catch (e) { return out(500, { ok: false, why: String(e?.message || e).slice(0, 140) }); }
+    },
+  });
+  console.log('[ERIN-CMDGUARD] probe on /cmdguard-probe');
+} catch (e) { console.error('[ERIN-ERR] cmdguard probe', String(e?.message || e).slice(0, 120)); }
+
+/* فحص يوتيوب من غير أي إرسال: GET /yt-probe?url=<لينك يوتيوب> بهيدر x-erin-token.
+   بينزّل الصوت بنفس دالة الأمر (fetchMedia) ويرجّع المقاس والامتداد والوقت، وبعدها يمسح الملف. */
+try {
+  global.webRoutes ??= [];
+  global.webRoutes.push({
+    prefix: '/yt-probe',
+    handler: async (req, res, url) => {
+      const out = (c, o) => { res.writeHead(c, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
+      const want = String(process.env.ERIN_ADMIN_TOKEN || '').trim();
+      const got = String((req.headers && req.headers['x-erin-token']) || '').trim();
+      if (!want || !got || got !== want) return out(404, { ok: false });
+      const target = String(url.searchParams.get('url') || '').trim();
+      if (!/^https?:\/\//.test(target)) return out(400, { ok: false, why: 'url required' });
+      const kind = String(url.searchParams.get('kind') || 'audio').toLowerCase() === 'video' ? 'video' : 'audio';
+      const t0 = Date.now();
+      try {
+        const mod = await import('./system/ytdl.js');
+        const r = await mod.fetchMedia(target, kind);
+        let bytes = 0;
+        try { const fsmod = await import('node:fs'); bytes = fsmod.statSync(r.file).size; fsmod.rmSync(r.file, { force: true }); } catch {}
+        return out(200, { ok: true, kind, title: String(r.title || '').slice(0, 80), ext: r.ext || '', bytes, ms: Date.now() - t0 });
+      } catch (e) {
+        return out(500, { ok: false, kind, why: String(e?.message || e).replace(/\s+/g, ' ').slice(0, 220), ms: Date.now() - t0 });
+      }
+    },
+  });
+  console.log('[ERIN-YTPROBE] route on /yt-probe');
+} catch (e) { console.error('[ERIN-ERR] yt probe', String(e?.message || e).slice(0, 120)); }
+
 if (sessionRegistered() || process.env.ERIN_ALLOW_PAIR === '1' || pairArmed) {
   client.start();
   if ((process.env.ERIN_ALLOW_PAIR === '1' || pairArmed) && !sessionRegistered()) console.log('[ERIN-BOOT] pair mode: opening a socket to request a pairing code');
