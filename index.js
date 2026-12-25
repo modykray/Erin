@@ -199,6 +199,25 @@ const setPower = (off) => {
   try { off ? fs.writeFileSync(POWER_FILE, String(Date.now())) : fs.rmSync(POWER_FILE, { force: true }); } catch (e) { console.error('[ERIN-ERR] power file', e?.message); }
   console.log('[ERIN-POWER]', off ? 'OFF' : 'ON');
 };
+/* ===== الأعلام العامة لكل بوت لوحده =====
+   البوتات الفرعية بتشتغل في نفس العملية، وصاحب البوت الفرعي بيبقى "owner" في
+   جلسته — فكان يقدر يقفل البوت على الكل أو يشغّل وضع الادمنز عليهم. الأعلام دي
+   بقت لكل بوت: البوت الأساسي (رقمنا) هو اللي بيلمس globalThis، وأي بوت تاني ليه
+   خريطة خاصة بيه متأثرش على غيره. */
+const MAIN_BOT_NUM = String(process.env.ERIN_MAIN_NUMBER || '201554302724').replace(/\D/g, '');
+const botFlags = new Map();   /* botNum -> { off, adminOnly } */
+const botNumOfSock = (s) => String(s?.user?.id || s?.user?.lid || '').split(':')[0].split('@')[0].replace(/\D/g, '');
+const isMainBotSock = (s) => { const n = botNumOfSock(s); return !n || n === MAIN_BOT_NUM; };
+const botOff = (sock) => (isMainBotSock(sock) ? !!globalThis.erinOff : !!(botFlags.get(botNumOfSock(sock)) || {}).off);
+const botAdminOnly = (sock) => (isMainBotSock(sock) ? !!globalThis.erinAdminOnly : !!(botFlags.get(botNumOfSock(sock)) || {}).adminOnly);
+const botSetFlag = (sock, name, val) => {
+  if (isMainBotSock(sock)) return name === 'off' ? setPower(!!val) : setAdminOnly(!!val);
+  const k = botNumOfSock(sock);
+  const st = botFlags.get(k) || { off: false, adminOnly: false };
+  st[name] = !!val;
+  botFlags.set(k, st);
+  console.log('[ERIN-POWER] bot', JSON.stringify({ bot: k, [name]: !!val }));
+};
 const numOf = (j) => (j || '').split(':')[0].split('@')[0];
 const isOwnerMsg = (m) => {
   if (m.isOwner) return true;
@@ -385,17 +404,19 @@ const powerHook = async (m) => {
     const flat = t.replace(/[^\p{L}]/gu, '');
     const cmd = t.length <= 24 ? (flat === 'بوراوف' ? 'بور_اوف' : flat === 'بوراون' ? 'بور_اون' : undefined) : undefined;
     if (cmd) console.log('[ERIN-POWER] cmd', cmd, 'owner?', isOwnerMsg(m), JSON.stringify({ sender: m.sender, key: m.key }));
+    /* البوت اللي وصلت عليه الرسالة: الأساسي ولا فرعي — الأعلام بتتقرر منه */
+    let sock = null;
+    try { sock = await m.client(); } catch {}
     if (cmd && isOwnerMsg(m)) {
-      if (cmd === 'بور_اون') { setPower(false); try { await m.reply('*✅ البوت اشتغل تاني*'); } catch {} }
-      else { try { await m.reply('*⛔ البوت اتقفل، اكتب بور_اون عشان يشتغل*'); } catch {} setPower(true); }
+      if (cmd === 'بور_اون') { botSetFlag(sock, 'off', false); try { await m.reply('*✅ البوت اشتغل تاني*'); } catch {} }
+      else { try { await m.reply('*⛔ البوت اتقفل، اكتب بور_اون عشان يشتغل*'); } catch {} botSetFlag(sock, 'off', true); }
       return true;
     }
     const flat2 = t.replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/[^\p{L}]/gu, '');
     const mode = modeArg(t);
-    if (!globalThis.erinOff && mode.match && (isOwnerMsg(m) || await isGroupAdminMsg(m))) {
-      if (mode.want !== null) setAdminOnly(mode.want);
-      let conn = null;
-      try { conn = await m.client(); } catch {}
+    if (!botOff(sock) && mode.match && (isOwnerMsg(m) || await isGroupAdminMsg(m))) {
+      if (mode.want !== null) botSetFlag(sock, 'adminOnly', mode.want);
+      const conn = sock;
       const note = mode.want === null ? ''
         : (mode.want ? '*🔒 وضع الادمنز شغال، البوت هيتفاعل مع المالك والادمنز بس.*' : '*🔓 رجع للكل، البوت بيرد على الكل تاني*');
       if (conn) {
@@ -403,7 +424,7 @@ const powerHook = async (m) => {
           await toggleCard(conn, m, {
             title: 'وضع المشرفين فقط',
             emoji: '🔒',
-            on: !!globalThis.erinAdminOnly,
+            on: !!botAdminOnly(sock),
             onId: '.بلوك تفعيل',
             offId: '.بلوك ايقاف',
             note,
@@ -411,13 +432,13 @@ const powerHook = async (m) => {
           });
         } catch (e) { console.error('[ERIN-ERR] erin card', e?.message); }
       } else {
-        try { await m.reply(`*${globalThis.erinAdminOnly ? '🔒 وضع الادمنز شغال' : '🔓 رجع للكل'}*`); } catch {}
+        try { await m.reply(`*${botAdminOnly(sock) ? '🔒 وضع الادمنز شغال' : '🔓 رجع للكل'}*`); } catch {}
       }
       return true;
     }
-    if (!globalThis.erinOff && openGameIn(m.chat || (m.key && m.key.remoteJid)) && !isOwnerMsg(m)) return false;
-    if (globalThis.erinAdminOnly && !globalThis.erinOff && !isOwnerMsg(m) && !(await isGroupAdminMsg(m))) return true;
-    if (globalThis.erinOff) return true;
+    if (!botOff(sock) && openGameIn(m.chat || (m.key && m.key.remoteJid)) && !isOwnerMsg(m)) return false;
+    if (botAdminOnly(sock) && !botOff(sock) && !isOwnerMsg(m) && !(await isGroupAdminMsg(m))) return true;
+    if (botOff(sock)) return true;
   } catch (e) { console.error('[ERIN-ERR] powerHook', e?.message); }
   return false;
 };
