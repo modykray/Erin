@@ -320,7 +320,8 @@ const isGroupAdminMsg = async (m) => {
     }
     const k = m.key || {};
     return [m.sender, k.participant, k.participantAlt].some(j => j && e.ids.has(numOf(j)));
-  } catch (err) { console.error('[ERIN-ERR] adminCheck', err?.message); return false; }
+  /* مش إيرور: جروبات بترفض groupMetadata (forbidden) — بنسجّلها كملاحظة عشان متدفنش الإيرورات الحقيقية. */
+  } catch (err) { console.warn('[ERIN-ADMCHK] adminCheck degraded', err?.message); return false; }
 };
 const generalNotice = new Map();
 const ownerIdCache = new Map();
