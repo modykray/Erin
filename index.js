@@ -321,7 +321,9 @@ const ownerIdsIn = async (chat) => {
     ownerIdsDegraded.delete(chat);
   } catch (err) {
     ownerIdsDegraded.set(chat, Date.now());
-    console.error('[ERIN-ERR] ownerIds', chat, err?.message);
+    /* مش error: واتساب بيرفض قراءة مالك بعض الجروبات، والكود بيكمّل بصلاحية
+       المرسل (protectHook). سطر عادي عشان مايضربش إنذارات كل مرة. */
+    console.log('[ERIN-PROTECT] ownerIds-forbidden', chat, String(err?.message || '').slice(0, 40));
   }
   ownerIdCache.set(chat, { t: Date.now(), ids });
   return ids;
@@ -1048,7 +1050,11 @@ try {
         watch: mainWatch,
       };
       const liveSub = info.find((x) => x.lib || x.ws === 1) || null;
-      if (main && mainNum && wsOpen(main)) return { connected: true, number: mainNum, source: 'main', subs: info.length, subBots: info, main: mainView, mainOk: mainView.ok, guard, devs: devInfo, watch };
+      /* السوكت الأساسي مش دايماً بيعرّض ws.readyState، فالحكم عليه كان بيقع لصالح
+         بوت فرعي و/health يقول رقم غلط. بنقبل كمان: السوكت موجود وله user، وأحداث
+         الاتصال نفسها بتقول open — دي علامة كافية إن الرقم الأساسي هو اللي شغال. */
+      const mainUp = !!(main && mainNum && (wsOpen(main) || (diag.conn !== 'close' && diag.connIsOnline === true)));
+      if (mainUp) return { connected: true, number: mainNum, source: 'main', subs: info.length, subBots: info, main: mainView, mainOk: mainView.ok, guard, devs: devInfo, watch };
       if (liveSub && liveSub.phone) return { connected: true, number: liveSub.phone, source: 'sub', subs: info.length, subBots: info, main: mainView, mainOk: mainView.ok, guard, devs: devInfo, watch };
       return { connected: false, number: null, source: 'none', subs: info.length, subBots: info, main: mainView, mainOk: mainView.ok, guard, devs: devInfo, watch };
     });
