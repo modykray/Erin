@@ -303,6 +303,10 @@ const isGroupAdminMsg = async (m) => {
 };
 const generalNotice = new Map();
 const ownerIdCache = new Map();
+/* جروبات واتساب رفضت تدّينا مالكها (forbidden) — بنسجّلها هنا عشان أمر محمي
+   ميقعش بسببها؛ بيكمّل بصلاحية المرسل لو هو أدمن فعلاً. */
+const ownerIdsDegraded = new Map();
+const OWNER_DEGRADED_MS = 5 * 60 * 1000;
 const ownerIdsIn = async (chat) => {
   let e = ownerIdCache.get(chat);
   if (e && Date.now() - e.t < 60000) return e.ids;
@@ -314,7 +318,11 @@ const ownerIdsIn = async (chat) => {
       const all = [p.id, p.lid, p.jid, p.phoneNumber].filter(Boolean).map(numOf);
       if (all.some(x => OWNER_NUMS.has(x) || OWNER_LIDS.has(x))) all.forEach(x => ids.add(x));
     }
-  } catch (err) { console.error('[ERIN-ERR] ownerIds', err?.message); }
+    ownerIdsDegraded.delete(chat);
+  } catch (err) {
+    ownerIdsDegraded.set(chat, Date.now());
+    console.error('[ERIN-ERR] ownerIds', chat, err?.message);
+  }
   ownerIdCache.set(chat, { t: Date.now(), ids });
   return ids;
 };
@@ -339,6 +347,18 @@ const protectHook = async (m) => {
     if (isOwnerMsg(m)) return false;
     if (!chat.endsWith('@g.us')) return false;
     const ids = await ownerIdsIn(chat);
+    /* واتساب مش بيدّينا مالك الجروب (forbidden): بدل ما الأمر يفشل، بنكمّل
+       بصلاحية المرسل نفسه — بشرط إنه أدمن فعلاً، مش أي حد. */
+    const dg = ownerIdsDegraded.get(chat) || 0;
+    if (dg && Date.now() - dg < OWNER_DEGRADED_MS) {
+      const senderAdmin = m.isAdmin === true || (await isGroupAdminMsg(m));
+      console.log('[ERIN-PROTECT] ownerIds-degraded', JSON.stringify({ cmd: c, chat, sender: m.sender, admin: !!senderAdmin, action: senderAdmin ? 'allow' : 'block' }));
+      if (!senderAdmin) {
+        try { await m.reply('*⚠️ مش قادر أتحقق من مالك الجروب دلوقتي، والأمر ده للمشرفين بس*'); } catch {}
+        return true;
+      }
+      return false;
+    }
     const targets = [m.quoted?.sender, m.quoted?.participant, ...(m.mentionedJid || []), ...(m.msg?.contextInfo?.mentionedJid || [])].filter(Boolean);
     const rest = t.replace(/^[./!]?\s*[^\s]+/, '').replace(/[^0-9]/g, '');
     if (rest.length >= 8) targets.push(rest);
