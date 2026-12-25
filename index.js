@@ -2059,6 +2059,8 @@ const lidToPn = new Map();
 const PRO_MS = Math.max(600000, Number(process.env.ERIN_PROACTIVE_RECONNECT_MS || 48 * 60 * 1000));
 let proTimer = null, proOpenedAt = 0;
 const armProactiveReconnect = () => {
+  /* idempotent: لو التايمر شغال مش بنعيد ضبطه، وإلا الاتصال مايتقفلش أبدًا */
+  if (proTimer) return;
   proOpenedAt = Date.now();
   if (proTimer) { try { clearTimeout(proTimer); } catch {} proTimer = null; }
   proTimer = setTimeout(() => {
@@ -2072,6 +2074,12 @@ const armProactiveReconnect = () => {
   try { proTimer.unref?.(); } catch {}
   console.log('[ERIN-PRO] armed', JSON.stringify({ afterSec: Math.round(PRO_MS / 1000) }));
 };
+/* المكتبة مش بتبعت connection:'open' دايماً (بتبعت isOnline=true بس)، فحدث الفتح
+   اللي بنعتمد عليه ممكن مايجيش أصلًا والتايمر يفضل متسلحش. الفحص الدوري ده بيسد الفجوة. */
+const proPoll = setInterval(() => {
+  try { if (!proTimer && isOnlineNow()) armProactiveReconnect(); } catch {}
+}, 30000);
+try { proPoll.unref?.(); } catch {}
 const wrapTimer = setInterval(() => {
   const sock = client.sock;
   if (!sock || sock.__erinWrapped || typeof sock.sendMessage !== 'function') return;
@@ -2161,6 +2169,8 @@ const wrapTimer = setInterval(() => {
       try { vaultSave('open').catch(() => {}); } catch {}
       try { armProactiveReconnect(); } catch (e) { console.error('[ERIN-ERR] proactive arm', e?.message); }
     }
+    /* المكتبة ساعات بتقول isOnline=true من غير connection:'open' — بنسلّح التايمر برضه */
+    if (u?.isOnline === true && u?.connection !== 'close') { try { armProactiveReconnect(); } catch {} }
     if (u?.connection === 'close') { try { if (proTimer) { clearTimeout(proTimer); proTimer = null; } } catch {} noteCloseCode(u?.lastDisconnect?.error?.output?.statusCode); }
     guardSession(u, client).catch(() => {});
   }); } catch {}
