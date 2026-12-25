@@ -1781,6 +1781,18 @@ const PAIR_DATA_DIR = process.env.SESSION_PATH ? process.env.SESSION_PATH.replac
 const PAIR_MARK = PAIR_DATA_DIR + '/erin_pair_mode';
 const pairArmed = (() => { try { return fs.existsSync(PAIR_MARK); } catch { return false; } })();
 
+/* ===== نسخة من المتغيرات على الفوليوم =====
+   إعدادات Railway هي الحاجة الوحيدة اللي مش جزء من تصدير /data، ولو الورك سبيس اتقفل
+   بتضيع للأبد (مفاتيح، توكنات، أرقام). بنكتبها في /data/erin_env.json بصلاحية 600،
+   فتدخل تلقائيًا في أي نسخة احتياطية من الفوليوم. ممنوع تتطبع في اللوج أو تتبعت في رسالة. */
+try {
+  const envPath = (process.env.DATA_DIR || '/data') + '/erin_env.json';
+  const snap = {};
+  for (const [k, v] of Object.entries(process.env)) snap[k] = v;
+  fs.writeFileSync(envPath, JSON.stringify({ at: new Date().toISOString(), keys: Object.keys(snap).length, env: snap }), { mode: 0o600 });
+  console.log('[ERIN-ENV] snapshot written', JSON.stringify({ keys: Object.keys(snap).length }));
+} catch (e) { console.error('[ERIN-ERR] env snapshot', String(e?.message || e).slice(0, 80)); }
+
 /* الفوليوم سقط قبل كده ورجع فاضي وضاعت الجلسة. لو مفيش creds مسجّلة، بنرجّع
    النسخة المشفّرة من الريبو المستقل قبل أي قرار اتصال. */
 /* وضع الاقتران بيتقدّم على الاسترجاع: لو علامة /pair-now موجودة، الجلسة لازم تفضل
