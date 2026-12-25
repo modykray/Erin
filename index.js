@@ -62,7 +62,7 @@ import { makeTicleanHook } from './lib/ticlean_hook.js';
 import { makeBandHook } from './lib/band_hook.js';
 import { makeVoiceThreadHook } from './lib/voice_thread.js';
 import { selfNumbers, isSelfChat, noteSent, isSentByUs, isBotId, allowReply } from './lib/selfchat.js';
-import { isLost } from './lib/lost.js';
+import { isLost, lostAny } from './lib/lost.js';
 import { isGeneralOn } from './lib/general_mode.js';
 import { isDev, devs } from './lib/devlist.js';
 import { downloadContentFromMessage } from '@whiskeysockets/baileys';
@@ -219,6 +219,8 @@ const botSetFlag = (sock, name, val) => {
   console.log('[ERIN-POWER] bot', JSON.stringify({ bot: k, [name]: !!val }));
 };
 const numOf = (j) => (j || '').split(':')[0].split('@')[0];
+/* للملحقات: تعديلات الإعدادات المشتركة (زي قاموس الشتيمة) من البوت الرئيسي بس */
+globalThis.erinIsMainBotSock = (sock) => isMainBotSock(sock);
 const isOwnerMsg = (m) => {
   if (m.isOwner) return true;
   const k = m.key || {};
@@ -917,7 +919,10 @@ const powerTimer = setInterval(() => {
   /* وضع لوست: لو شغال، أي رسالة مش من صاحب البوت بتتسقط قبل أي أمر أو رد تلقائي */
   cs.beforeHandlers.unshift(async (m) => {
     try {
-      if (!isLost()) return false;
+      if (!lostAny()) return false;
+      let sock = null;
+      try { sock = await m.client(); } catch {}
+      if (!isLost(sock)) return false;
       if (m.fromMe) return false;
       if (isOwnerMsg(m)) return false;
       return true;

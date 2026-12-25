@@ -9,7 +9,10 @@ const isAllowed = async (m) => {
 
 const USAGE = '*❲ 🚫 ❳ طريقة الاستخدام:*\n.سب_اضافه كلمة أو جملة\n\n> كلمة أو جملة كاملة زي ما بتكتبها، ٣ حروف على الأقل. بتتضاف على طول كإدخال واحد وبتفضل بعد الريستارت.';
 
-const handler = async (m, { text }) => {
+const handler = async (m, { text, conn }) => {
+  /* القاموس مشترك بين كل البوتات (الفلتر واحد)، فتعديله من البوت الرئيسي بس —
+     أي بوت تاني بيستخدم الفلتر زي ما هو ومايضيفش/يمسحش. */
+  try { if (globalThis.erinIsMainBotSock && !globalThis.erinIsMainBotSock(conn)) return m.reply('*تعديل قاموس الشتيمة من البوت الرئيسي بس*'); } catch {}
   const raw = String(text || '').trim().replace(/\s+/g, ' ');
   if (!raw) return m.reply(USAGE);
   if (!(await isAllowed(m))) return m.reply('❌ الأمر ده للمطور أو أدمن الجروب بس.');
