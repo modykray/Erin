@@ -1225,10 +1225,13 @@ export const discoverCodeChannels = async (opts = {}) => {
   const skipped = [];
   for (const d of list) {
     const p = (d && d.peer) || {};
-    if (String(p.type || '') !== 'channel') continue;
     const raw = p.id != null ? String(p.id) : '';
-    if (!raw) continue;
-    const id = `-100${raw}`;
+    /* القنوات بتيجي من المكتبة بنوع 'chat' والـid بيبدأ بـ-100 — النوع مش بيفرّق
+       قناة عن جروب هنا، فالفلتر على شكل الـid نفسه (وبنسند 'channel' كمان لو
+       النسخة بترجّعه). */
+    const id = /^-100\d+$/.test(raw) ? raw
+      : (String(p.type || '') === 'channel' && raw ? `-100${raw}` : '');
+    if (!id) continue;
     if (known.has(id) || chanBlocked(id)) continue;
     const title = String(p.title || p.displayName || p.username || '');
     const preview = String((d && d.lastMessage && d.lastMessage.text) || '');
