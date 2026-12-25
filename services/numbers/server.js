@@ -230,6 +230,14 @@ const server = http.createServer(async (req, res) => {
       const n = Number(url.searchParams.get('n') || 40) || 40;
       return json(res, 200, { ok: true, dialogs: await tg.dialogs(n) });
     }
+    if (p === '/channel-discover') {
+      /* اكتشاف قنوات الأكواد: GET بيشغّله دلوقتي، والباقي بيتشغّل لوحده كل ساعة. */
+      const out = await tg.discoverCodeChannels({
+        limit: Number(url.searchParams.get('limit') || 0) || undefined,
+        minHits: Number(url.searchParams.get('minHits') || 0) || undefined,
+      });
+      return json(res, 200, out);
+    }
     if (p === '/panel-probe' && req.method === 'POST') {
       const b = await readBody(req);
       const ids = Array.isArray(b && b.ids) ? b.ids.map(String) : [];

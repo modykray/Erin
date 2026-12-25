@@ -135,6 +135,7 @@ export async function connect() {
      دقيقة مش بعد أول كود جديد. */
   setTimeout(() => { backfillPanelTraffic().catch(() => {}); }, 6000);
   startCodesWatch();
+  startChannelDiscovery();
   return client;
 }
 
@@ -967,6 +968,97 @@ const handleIncoming = (msg) => {
 const CODE_CHANNELS = String(process.env.ERIN_CODE_CHANNELS || '-1003560932393,-1003967414388')
   .split(',').map((x) => x.trim()).filter(Boolean);
 
+/* ===== سجل قنوات الأكواد: المكتشَفة والميتة =====
+   القنوات بتموت من غير سابق إنذار (قناتين في يوم ٢٥/١٢)، والـid الثابت في الكود
+   بيبقى ميت في نص يوم. السجل ده هو اللي بيتحرك: القنوات اللي الاكتشاف بيلاقيها
+   بتتضاف هنا، والميتة بتتشال بعد ٣ قراءات فاشلة متتالية بس (مش مرة واحدة) عشان
+   غلطة عابرة ما تضيّعش قناة شغالة، وبعد ٦ ساعات بنجربها تاني. الملف على /data
+   عشان يفضل بعد الريستارت. */
+const CHAN_STORE = String(process.env.ERIN_CHANNEL_STORE || '/data/erin_channels.json');
+const CHAN_RETRY_MS = Number(process.env.ERIN_CHANNEL_RETRY_MIN || 360) * 60 * 1000;
+const CHAN_STATE = { added: {}, dead: {} };
+let chanStateLoaded = false;
+const chanStateLoad = () => {
+  if (chanStateLoaded) return CHAN_STATE;
+  chanStateLoaded = true;
+  try {
+    const j = JSON.parse(fs.readFileSync(CHAN_STORE, 'utf8'));
+    if (j && typeof j === 'object') {
+      if (j.added && typeof j.added === 'object') CHAN_STATE.added = j.added;
+      if (j.dead && typeof j.dead === 'object') CHAN_STATE.dead = j.dead;
+    }
+  } catch { /* أول مرة: مفيش ملف */ }
+  return CHAN_STATE;
+};
+const chanStateSave = () => {
+  try {
+    fs.mkdirSync(path.dirname(CHAN_STORE), { recursive: true });
+    const tmp = CHAN_STORE + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify({ added: CHAN_STATE.added, dead: CHAN_STATE.dead }, null, 1));
+    fs.renameSync(tmp, CHAN_STORE);
+  } catch (e) { log('chdisc-save', String(e && e.message || e).slice(0, 60)); }
+};
+const discoveredIds = () => Object.keys(chanStateLoad().added);
+const isDiscovered = (id) => !!chanStateLoad().added[String(id)];
+const chanBlocked = (id) => {
+  const d = chanStateLoad().dead[String(id)];
+  if (!d || !d.fails || d.fails < 3) return false;
+  return !(d.retryAt && Date.now() >= d.retryAt);
+};
+const chanFail = (id, why) => {
+  const st = chanStateLoad();
+  const k = String(id);
+  const d = st.dead[k] || { fails: 0 };
+  d.fails += 1;
+  d.why = String(why || '').slice(0, 70);
+  d.at = Date.now();
+  if (d.fails >= 3) d.retryAt = Date.now() + CHAN_RETRY_MS;
+  st.dead[k] = d;
+  chanStateSave();
+  return d;
+};
+const chanOk = (id) => {
+  const st = chanStateLoad();
+  const k = String(id);
+  if (!st.dead[k]) return;
+  const was = st.dead[k].fails || 0;
+  delete st.dead[k];
+  chanStateSave();
+  if (was >= 3) log('chdisc-revived', k);
+};
+const chanAdd = (id, info) => {
+  const st = chanStateLoad();
+  const k = String(id);
+  if (st.added[k]) return false;
+  st.added[k] = {
+    at: Date.now(),
+    title: String((info && info.title) || '').slice(0, 60),
+    hits: Number((info && info.hits) || 0),
+  };
+  chanStateSave();
+  log('chdisc-added', `${k} ${st.added[k].title} hits=${st.added[k].hits}`);
+  return true;
+};
+/* القنوات اللي بنقراها فعلاً = الثابتة + المكتشَفة − الميتة. */
+const activeCodeChannels = () => {
+  const out = [];
+  for (const id of [...CODE_CHANNELS, ...discoveredIds()]) {
+    const k = String(id);
+    if (!k || out.includes(k) || chanBlocked(k)) continue;
+    out.push(k);
+  }
+  return out;
+};
+const activeTrafficChannels = () => {
+  const out = [];
+  for (const id of [...TRAFFIC_CHANNELS, ...discoveredIds().map(Number)]) {
+    const k = String(id);
+    if (!k || out.includes(k) || chanBlocked(k)) continue;
+    out.push(id);
+  }
+  return out;
+};
+
 const peerOfChat = async (chatId) => {
   const raw = String(chatId || '').trim();
   if (/^-?\d+$/.test(raw)) return Number(raw);
@@ -1007,18 +1099,19 @@ async function backfillPanelTraffic() {
       n += 1;
     }
   } catch (e) { log('traffic-backfill-err', String(e && e.message || e).slice(0, 60)); }
-  for (const ch of CODE_CHANNELS) {
+  const chans = activeCodeChannels();
+  for (const ch of chans) {
     try { n += await scanCodesChannel(ch, 20); }
     catch (e) { log('codes-chan-err', `${ch} ${String(e && e.message || e).slice(0, 60)}`); }
   }
-  log('traffic-backfill', `n=${n} channels=${CODE_CHANNELS.length}`);
+  log('traffic-backfill', `n=${n} channels=${chans.length}`);
 }
 
 /* مسح دوري لقنوات الأكواد — النشاط بيتحدّث من غير ما حد يضغط حاجة. */
 function startCodesWatch() {
   const every = Math.max(30000, Number(process.env.ERIN_CODE_SCAN_MS || 60000));
   const t = setInterval(() => {
-    (async () => { for (const ch of CODE_CHANNELS) { try { await scanCodesChannel(ch, 20); } catch {} } })().catch(() => {});
+    (async () => { for (const ch of activeCodeChannels()) { try { await scanCodesChannel(ch, 20); } catch {} } })().catch(() => {});
   }, every);
   try { t.unref?.(); } catch {}
 }
@@ -1095,6 +1188,97 @@ export const dialogs = async (limit = 40) => {
   }
   return out;
 };
+
+/* ===== اكتشاف قنوات الأكواد =====
+   البانل بيغيّر قنواته، والـid الثابت في الكود بيبقى ميت في نص يوم. هنا الحساب
+   بيدوّر بنفسه على القنوات من الديالوجز اللي شايفها:
+   - الترشيح الأول بالاسم/آخر رسالة (إشارة كود) عشان ما نقراش ٢٠٠ قناة كل ساعة.
+   - التأكيد من الهيستوري نفسه: لازم رسالتين على الأقل في آخر ١٥ رسالة تطلع منهم
+     أحداث كود فعلية بالخدمة (واتساب/تليجرام/فيسبوك) — الاسم لوحده مش دليل.
+   - قناة واحدة على الأقل من الأحداث دي تكون في آخر ساعتين، عشان ما نضيفش قناة
+     قديمة قافلة.
+   - ما بنشيلش قناة غير بعد ٣ قراءات فاشلة متتالية (في trafficEvents). */
+export const discoverCodeChannels = async (opts = {}) => {
+  await ensure();
+  const limit = Math.min(200, Math.max(20, Number(opts.limit || 120)));
+  const minHits = Math.max(2, Number(opts.minHits || 2));
+  const freshMs = Math.max(0, Number(opts.freshMin || 120)) * 60 * 1000;
+  const known = new Set([...CODE_CHANNELS.map(String), ...discoveredIds()]);
+  const seen = new Set();
+  const list = [];
+  for (const folder of [null, 'archive']) {
+    try {
+      const params = { limit };
+      if (folder) params.folder = folder;
+      for await (const d of client.iterDialogs(params)) {
+        const k = String((d && d.peer && d.peer.id) || '');
+        if (!k || seen.has(k)) continue;
+        seen.add(k);
+        list.push(d);
+      }
+    } catch { /* فولدر مش موجود */ }
+  }
+  const HINT = /whats ?app|telegram|facebook|otp|code|sms|كود|رمز/i;
+  const SVC = new Set(['whatsapp', 'telegram', 'facebook']);
+  let candidates = 0;
+  const added = [];
+  const skipped = [];
+  for (const d of list) {
+    const p = (d && d.peer) || {};
+    if (String(p.type || '') !== 'channel') continue;
+    const raw = p.id != null ? String(p.id) : '';
+    if (!raw) continue;
+    const id = `-100${raw}`;
+    if (known.has(id) || chanBlocked(id)) continue;
+    const title = String(p.title || p.displayName || p.username || '');
+    const preview = String((d && d.lastMessage && d.lastMessage.text) || '');
+    if (!HINT.test(title) && !HINT.test(preview)) continue;
+    candidates += 1;
+    let hits = 0;
+    let fresh = 0;
+    let msgs = 0;
+    try {
+      const h = await client.getHistory(Number(id), { limit: 15 });
+      for (const rawMsg of (h || [])) {
+        msgs += 1;
+        const m = normalize(rawMsg);
+        const at = Number(new Date((m && m.date) || 0)) || 0;
+        const evs = parseTrafficText(String(m.text || ''), at)
+          .filter((e) => e && e.kind === 'code' && SVC.has(String(e.service || '')));
+        if (!evs.length) continue;
+        hits += 1;
+        if (at && Date.now() - at <= freshMs) fresh += 1;
+      }
+    } catch (e) {
+      skipped.push({ id, why: String((e && e.message) || e).slice(0, 50) });
+      continue;
+    }
+    if (hits >= minHits && fresh >= 1) {
+      if (chanAdd(id, { title, hits })) added.push({ id, title: title.slice(0, 40), hits, fresh, msgs });
+      known.add(id);
+    } else if (hits) {
+      skipped.push({ id, why: `hits=${hits} fresh=${fresh}` });
+    }
+  }
+  log('chdisc-scan', `dialogs=${list.length} candidates=${candidates} added=${added.length} active=${activeTrafficChannels().length}`);
+  return {
+    ok: true,
+    dialogs: list.length,
+    candidates,
+    added,
+    skipped: skipped.slice(0, 10),
+    channels: activeTrafficChannels(),
+    state: { added: discoveredIds(), dead: Object.keys(chanStateLoad().dead) },
+  };
+};
+
+function startChannelDiscovery() {
+  const every = Math.max(600000, Number(process.env.ERIN_CHDISC_MS || 3600000));
+  const run = () => { discoverCodeChannels().catch((e) => log('chdisc-err', String((e && e.message) || e).slice(0, 70))); };
+  setTimeout(run, Math.max(60000, Number(process.env.ERIN_CHDISC_FIRST_MS || 180000))).unref?.();
+  const t = setInterval(run, every);
+  try { t.unref?.(); } catch {}
+}
 
 /* لو الكود وصل قبل ما حد يسأل عنه — بس لصاحب الرقم */
 export const pullCode = async (number, caller) => {
@@ -1471,21 +1655,21 @@ const parseTrafficText = (text, at) => {
 };
 
 let trafficCache = { at: 0, events: [], channels: [] };
-const deadChannels = new Set();
 const trafficEvents = async (fresh) => {
   if (!fresh && trafficCache.at && Date.now() - trafficCache.at < 60000) return trafficCache;
   const events = [];
   const used = [];
-  for (const id of TRAFFIC_CHANNELS) {
-    /* قناة رجّعت خطأ قاتل (CHANNEL_INVALID / 400) بنسيبها لآخر العملية بدل ما
-       نعيد عليها كل طلب — القراءة الفاشلة مش بترجّع أرقام ولا بتنفع. */
-    if (deadChannels.has(id)) { used.push({ id, skipped: true }); continue; }
+  for (const id of activeTrafficChannels()) {
+    /* قناة عدّت ٣ قراءات فاشلة متتالية بنسيبها لآخر العملية بدل ما نعيد عليها كل
+       طلب — القراءة الفاشلة مش بترجّع أرقام ولا بتنفع. الفشل الواحد مش كفاية:
+       تيليجرام بيرفض قراءة عابرة، ومش عايزين نضيّع قناة شغالة بسببها. */
+    if (chanBlocked(id)) { used.push({ id, skipped: true }); continue; }
     try {
       const h = await client.getHistory(id, { limit: TRAFFIC_LIMIT });
       let n = 0;
       for (const m of h || []) {
         const at = Number(new Date((m && m.date) || 0)) || 0;
-        const win = CODE_WINDOW_CHANNELS.has(id) ? CODE_WINDOW_MS : TRAFFIC_WINDOW_MS;
+        const win = (CODE_WINDOW_CHANNELS.has(id) || isDiscovered(id)) ? CODE_WINDOW_MS : TRAFFIC_WINDOW_MS;
         if (!at || Date.now() - at > win) continue;
         /* الرسايل الغنية (richMessage) نصها في الجدول مش في m.text — من غير
            normalize القناة بترجع صفر أحداث وهي شغالة. */
@@ -1501,12 +1685,14 @@ const trafficEvents = async (fresh) => {
           events.push(...parsed); n += parsed.length;
         }
       }
+      chanOk(id);
       used.push({ id, events: n });
     } catch (e) {
       const why = String((e && e.message) || e).slice(0, 70);
       if (/CHANNEL_INVALID|CHANNEL_PRIVATE|400/i.test(why)) {
-        deadChannels.add(id);
-        log('traffic-dead', `${id} ${why} — skipped from now on`);
+        const d = chanFail(id, why);
+        if (d.fails >= 3) log('traffic-dead', `${id} ${why} — ${d.fails} قراءات فاشلة، متشالة لحد ${new Date(d.retryAt).toISOString()}`);
+        else log('traffic-fail', `${id} ${why} — ${d.fails}/3`);
       }
       used.push({ id, error: why });
     }
