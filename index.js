@@ -2,7 +2,7 @@ import './lib/relink.js';
 import './lib/logredact.js';
 import { makeStaleHook } from './lib/stale_cmd.js';
 import { start as startNumbersSvc, info as numbersSvcInfo, route as numbersSvcRoute } from './lib/numbers_svc.js';
-import { noteInbound, noteDrop, noteSend, noteUpsert, noteConnection, noteHistory, installLastInRoute, installHealthRoute, setLiveProbe, isOnlineNow } from './lib/lastin.js';
+import { diag, noteInbound, noteDrop, noteSend, noteUpsert, noteConnection, noteHistory, installLastInRoute, installHealthRoute, setLiveProbe, isOnlineNow } from './lib/lastin.js';
 import "./lib/web.js";
 import { installErrorLog } from './lib/errlog.js';
 installErrorLog();
