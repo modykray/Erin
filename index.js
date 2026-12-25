@@ -2,7 +2,7 @@ import './lib/relink.js';
 import './lib/logredact.js';
 import { makeStaleHook } from './lib/stale_cmd.js';
 import { start as startNumbersSvc, info as numbersSvcInfo, route as numbersSvcRoute } from './lib/numbers_svc.js';
-import { noteInbound, noteDrop, noteSend, noteUpsert, noteConnection, noteHistory, installLastInRoute, installHealthRoute, setLiveProbe } from './lib/lastin.js';
+import { noteInbound, noteDrop, noteSend, noteUpsert, noteConnection, noteHistory, installLastInRoute, installHealthRoute, setLiveProbe, isOnlineNow } from './lib/lastin.js';
 import "./lib/web.js";
 import { installErrorLog } from './lib/errlog.js';
 installErrorLog();
@@ -1987,6 +1987,7 @@ try { startDeadSocketWatch({ client, canReconnect: () => sessionRegistered() && 
 }
 
 globalThis.__erinLiveSock = () => client.sock;
+globalThis.__erinIsOnline = isOnlineNow;
 /* ===== مخزون حسابات سونو: تحديث من برّه من غير redeploy =====
    مسار واحد بس، بهيدر x-suno-key (سر في SUNO_ADMIN_KEY)، وبياخد {email, session, device_id}.
    مفيش قراءة ولا أي فعل تاني. لو السر مش متظبط المسار بيرجع 404. */
@@ -2052,6 +2053,25 @@ try {
   console.log('[ERIN-NUMSVC] supervised on /lost');
 } catch (e) { console.error('[ERIN-ERR] numsvc start', e?.message); }
 const lidToPn = new Map();
+/* إعادة اتصال استباقية: واتساب بيقفل ستريم الجهاز المرتبط بعد ~3001 ثانية بالظبط
+   (اتأكد من livedSec في [ERIN-RC]: 3002/3001/3001 وفرق 50:03 بين كل قفلة والتانية).
+   بنقفل الاتصال بأنفسنا عند 48 دقيقة، فالفجوة تبقى ثانيتين محسوبين بدل دقيقة إرسال فاشل. */
+const PRO_MS = Math.max(600000, Number(process.env.ERIN_PROACTIVE_RECONNECT_MS || 48 * 60 * 1000));
+let proTimer = null, proOpenedAt = 0;
+const armProactiveReconnect = () => {
+  proOpenedAt = Date.now();
+  if (proTimer) { try { clearTimeout(proTimer); } catch {} proTimer = null; }
+  proTimer = setTimeout(() => {
+    proTimer = null;
+    try {
+      const livedSec = Math.round((Date.now() - proOpenedAt) / 1000);
+      console.log('[ERIN-PRO] proactive reconnect', JSON.stringify({ livedSec, afterMs: PRO_MS }));
+      startReconnect({ client, reason: 'proactive', code: 0 }).catch(() => {});
+    } catch (e) { console.error('[ERIN-ERR] proactive', e?.message); }
+  }, PRO_MS);
+  try { proTimer.unref?.(); } catch {}
+  console.log('[ERIN-PRO] armed', JSON.stringify({ afterSec: Math.round(PRO_MS / 1000) }));
+};
 const wrapTimer = setInterval(() => {
   const sock = client.sock;
   if (!sock || sock.__erinWrapped || typeof sock.sendMessage !== 'function') return;
@@ -2066,6 +2086,8 @@ const wrapTimer = setInterval(() => {
     /* المسافة دي كانت عامة على كل الشاتس: رد على جروب A كان بيستنى مسافة جروب B.
        بقت لكل شات، وفاضل حد أدنى صغير عام (٦٠٠ مللي) يمنع الرشقات. */
     const SEND_GLOBAL_GAP_MS = Math.max(0, Number(process.env.ERIN_SEND_GLOBAL_GAP_MS ?? 600));
+    /* مدة انتظار رجوع الاتصال قبل إعادة إرسال واحدة (القطع بيحصل كل ~50 دقيقة) */
+    const SEND_RETRY_WAIT_MS = Math.max(5000, Number(process.env.ERIN_SEND_RETRY_WAIT_MS || 90000));
     /* كان 60 ثانية: أي رد على رسالة أقدم من دقيقة يتلغي. مع سوكت بيقفل ويفتح، الرسايل بتوصل
        متأخرة دقايق فالردود كلها كانت بتتلغي (مثال حقيقي: رد .تنصيب اتلغي وعمر الرسالة 306 ثانية).
        15 دقيقة بتسمح بالردود المتأخرة وتمنع دفعة الـbacklog الكبيرة (ساعات) في نفس الوقت. */
@@ -2092,7 +2114,33 @@ const wrapTimer = setInterval(() => {
         sendState.nextAt = Date.now() + SEND_GLOBAL_GAP_MS;
         chatNextAt.set(jid, Date.now() + SEND_GAP_MS);
         if (chatNextAt.size > 200) { for (const [k, v] of chatNextAt) { if (v < Date.now()) chatNextAt.delete(k); } }
-        const out = await rawSend(jid, content, opts);
+        /* أي إرسال بيفشل لأن الاتصال قفل (Connection Closed / Stream Errored) بيتعاد مرة
+           واحدة بعد ما الاتصال يرجع. القطع بيحصل من ناحية واتساب كل ~3000 ثانية، والرسالة
+           اللي بتقع في اللحظة دي كانت بتضيع (أذان الظهر 25/12: 7 جروبات من 8). */
+        const RETRY_RE = /connection closed|stream errored|connection failure|econnreset|timed out|socket closed/i;
+        const waitOpen = async (ms) => {
+          const until = Date.now() + ms;
+          while (Date.now() < until) {
+            try { if (isOnlineNow()) return true; } catch {}
+            await new Promise((r) => setTimeout(r, 500));
+          }
+          return (() => { try { return isOnlineNow(); } catch { return false; } })();
+        };
+        let out = null;
+        try {
+          out = await rawSend(jid, content, opts);
+        } catch (e) {
+          const why = String(e?.message || e).slice(0, 60);
+          if (!RETRY_RE.test(why)) throw e;
+          const ready = await waitOpen(SEND_RETRY_WAIT_MS);
+          console.log('[ERIN-SEND] retry', JSON.stringify({ jid: String(jid).slice(0, 24), why, ready }));
+          if (!ready) throw e;
+          /* السوكت القديم ميت — لازم نبعت على السوكت الحالي بعد رجوع الاتصال */
+          const live = (client.sock && typeof client.sock.sendMessage === 'function')
+            ? client.sock.sendMessage.bind(client.sock) : rawSend;
+          out = await live(jid, content, opts);
+          console.log('[ERIN-SEND] retry ok', JSON.stringify({ jid: String(jid).slice(0, 24) }));
+        }
         sendState.sent++;
         try { noteSent(out?.key?.id); } catch {}
         return out;
@@ -2111,8 +2159,9 @@ const wrapTimer = setInterval(() => {
       try { clearTerminal(); } catch {}
       try { if (fs.existsSync(PAIR_MARK)) fs.rmSync(PAIR_MARK, { force: true }); } catch {}
       try { vaultSave('open').catch(() => {}); } catch {}
+      try { armProactiveReconnect(); } catch (e) { console.error('[ERIN-ERR] proactive arm', e?.message); }
     }
-    if (u?.connection === 'close') noteCloseCode(u?.lastDisconnect?.error?.output?.statusCode);
+    if (u?.connection === 'close') { try { if (proTimer) { clearTimeout(proTimer); proTimer = null; } } catch {} noteCloseCode(u?.lastDisconnect?.error?.output?.statusCode); }
     guardSession(u, client).catch(() => {});
   }); } catch {}
   try {

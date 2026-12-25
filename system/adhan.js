@@ -245,21 +245,58 @@ const fire = async (conn0, p) => {
   if (!chats.length) { console.log('[ERIN-ADHAN] round done', p.key, JSON.stringify({ groups: 0, ok: 0, note: 'no-targets' })); return; }
   // الجروب المتحدد في البيئة (لو موجود) الأول، وبعده الباقي بمسافة بينهم
   if (CHAT) chats.sort((x, y) => (x === CHAT ? -1 : y === CHAT ? 1 : 0));
+  /* الاتصال بيقفل من ناحية واتساب كل ~50 دقيقة؛ لو الدورة وقعت في اللحظة دي كل إرسال
+     بيرجع Connection Closed (حصل 25/12 مع الظهر: 7 جروبات من 8). بنستنى رجوع الاتصال
+     (سقف 90 ثانية) قبل ما نبدأ، وبعدها بنعيد محاولة الجروبات اللي فشلت مرة واحدة بس. */
+  const isOnline = () => { try { return globalThis.__erinIsOnline ? !!globalThis.__erinIsOnline() : true; } catch { return true; } };
+  const waitOnline = async (ms) => {
+    const until = Date.now() + ms;
+    while (Date.now() < until) { if (isOnline()) return true; await sleep(500); }
+    return isOnline();
+  };
+  if (!isOnline()) {
+    console.log('[ERIN-ADHAN] waiting for connection', JSON.stringify({ key: p.key }));
+    await waitOnline(90000);
+    conn = liveSock(conn0);
+  }
+  const sendOne = async (chat) => {
+    await closeForAdhan(conn, chat);
+    const mentions = await everyoneIn(conn, chat);
+    await conn.sendMessage(chat, mentions.length ? { text, mentions } : { text });
+    await sleep(1500);
+    await conn.sendMessage(chat, { audio: BUF, mimetype: 'audio/mpeg', ptt: false, fileName: `adhan-${p.key}.mp3` });
+  };
   let ok = 0;
+  const failed = [];
   for (let i = 0; i < chats.length; i++) {
     const chat = chats[i];
     try {
-      await closeForAdhan(conn, chat);
-      const mentions = await everyoneIn(conn, chat);
-      await conn.sendMessage(chat, mentions.length ? { text, mentions } : { text });
-      await sleep(1500);
-      await conn.sendMessage(chat, { audio: BUF, mimetype: 'audio/mpeg', ptt: false, fileName: `adhan-${p.key}.mp3` });
+      await sendOne(chat);
       ok++;
       console.log('[ERIN-ADHAN] sent', p.key, chat);
     } catch (e) {
+      failed.push(chat);
       console.error('[ERIN-ERR] adhan send failed', chat, e?.message);
     }
     if (i < chats.length - 1) await sleep(SPACING_MS);
+  }
+  if (failed.length) {
+    const ready = await waitOnline(90000);
+    let ok2 = 0;
+    if (ready) {
+      conn = liveSock(conn0);
+      for (let i = 0; i < failed.length; i++) {
+        try {
+          await sendOne(failed[i]);
+          ok++; ok2++;
+          console.log('[ERIN-ADHAN] retry sent', p.key, failed[i]);
+        } catch (e) {
+          console.error('[ERIN-ERR] adhan retry failed', failed[i], e?.message);
+        }
+        if (i < failed.length - 1) await sleep(SPACING_MS);
+      }
+    }
+    console.log('[ERIN-ADHAN] retry', JSON.stringify({ groups: failed.length, ok: ok2, ready }));
   }
   console.log('[ERIN-ADHAN] round done', p.key, JSON.stringify({ groups: chats.length, ok }));
 };

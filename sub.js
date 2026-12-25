@@ -220,9 +220,11 @@ async function sub(client) {
   /* فهرسنا الدائم: لو المكتبة رجعت صفر (مفاتيح ::phone ضاعت) بنشغّل الجلسات
      اللي عندنا في /data/sub-index.json — نفس الجلسة، من غير اقتران. */
   try {
-    const { autoloadSubIndex } = await import('./lib/sub_restore.js');
+    const { autoloadSubIndex, dedupeSubBots } = await import('./lib/sub_restore.js');
     const r = await autoloadSubIndex();
     if (r && (r.index || r.started)) console.log('[ERIN-SUBINDEX]', JSON.stringify(r));
+    /* بعد التحميل: نشيل أي بوت زيادة على نفس الرقم قبل ما يفتح سوكت */
+    try { const d = await dedupeSubBots(); if (d?.removed?.length) console.log('[ERIN-SUBDEDUPE] done', JSON.stringify(d)); } catch (e) { console.error('[ERIN-ERR] sub dedupe', e?.message); }
   } catch (e) { console.error('[ERIN-ERR] sub index autoload', e?.message); }
 
   /* حارس الحياة: «متصل» مش دليل حياة. كل بوت فرعي بيتفحص بـround trip للسيرفر،
