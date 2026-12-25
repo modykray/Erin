@@ -961,7 +961,10 @@ const handleIncoming = (msg) => {
 
 /* قنوات الأكواد: الأكواد مش بتيجي في شات البانل، بتيجي في قنوات الخدمة. القناة
    الافتراضية دي بتاعة SMSly، وERIN_CODE_CHANNELS بيضيف غيرها. */
-const CODE_CHANNELS = String(process.env.ERIN_CODE_CHANNELS || '-1003560932393,-1003727314790,-1003967414388')
+/* -1003727314790 (٢٥/١٢ ٠٦:٣٢Z) بقى CHANNEL_INVALID من تيليجرام نفسه — القناة اتشالت/اتقفلت،
+   فشيلناها من الافتراضي عشان مفيش طلب بيروح عليها. لو رجعت بقناة جديدة، حط الـid الجديد
+   في ERIN_CODE_CHANNELS. */
+const CODE_CHANNELS = String(process.env.ERIN_CODE_CHANNELS || '-1003560932393,-1003967414388')
   .split(',').map((x) => x.trim()).filter(Boolean);
 
 const peerOfChat = async (chatId) => {
@@ -1404,13 +1407,13 @@ export const panelCheck = async (target, { join = false } = {}) => {
    بنقرأ القنوات دي ونعد تكرار الدولة لكل خدمة، والنسبة بتطلع من التكرار نفسه. */
 /* قناة واحدة بس: التانية (-1003690918154) بترجع CHANNEL_INVALID من ناحية تيليجرام،
    وقراءتها كل طلب كانت بتضيع وقت وترجّع صفر. اللي مش موجود مش بنقراه. */
-const TRAFFIC_CHANNELS = String(process.env.NUMBERS_TRAFFIC_CHANNELS || '-1003646225906,-1003967414388,-1003727314790')
+const TRAFFIC_CHANNELS = String(process.env.NUMBERS_TRAFFIC_CHANNELS || '-1003646225906,-1003967414388')
   .split(',').map((x) => Number(String(x).trim())).filter((x) => Number.isFinite(x) && x !== 0);
 const TRAFFIC_WINDOW_MS = Number(process.env.NUMBERS_TRAFFIC_WINDOW_MIN || 30) * 60 * 1000;
 /* قنوات الأكواد بتشيل آخر ٣ ساعات: الكود نفسه بيوصل متفرق، ومحاولة «أونلاين»
    على نص ساعة بس بتخلي الدولة تختفي وهي لسه بتستقبل. */
 const CODE_WINDOW_MS = Number(process.env.NUMBERS_CODE_WINDOW_MIN || 180) * 60 * 1000;
-const CODE_WINDOW_CHANNELS = new Set(String(process.env.NUMBERS_CODE_WINDOW_CHANNELS || '-1003727314790,-1003967414388')
+const CODE_WINDOW_CHANNELS = new Set(String(process.env.NUMBERS_CODE_WINDOW_CHANNELS || '-1003967414388')
   .split(',').map((x) => Number(String(x).trim())).filter((x) => Number.isFinite(x) && x !== 0));
 /* ===== ربط القناة بالمصدر =====
    مصدران مختلفان: قنوات الأكواد (SMS) وقناة المكالمات. قبل كده كنا بنصنّف الحدث
