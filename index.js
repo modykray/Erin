@@ -140,7 +140,7 @@ config.info = {
     author: 'إيرن / مودي'
   },
   images: [
-    "https://erin-ams-production.up.railway.app/media/erin-bot.jpg"
+    (process.env.PUBLIC_URL ? String(process.env.PUBLIC_URL).replace(/\/$/, "") : (process.env.RAILWAY_PUBLIC_DOMAIN ? "https://" + process.env.RAILWAY_PUBLIC_DOMAIN : "https://erin-production-8c4c8d8a.up.railway.app")) + "/media/erin-bot.jpg"
   ]
 };
 /* رابط القناة في مكان واحد: أي مكان بيحتاجه (زي التنصيب) بياخده من هنا */
