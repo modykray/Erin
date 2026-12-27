@@ -29,6 +29,7 @@ const MESSAGES = {
   'download-empty': '*⚠️ الملف اللي رجع من سونو فاضي. جرب تاني.*',
   'no-file': '*❌ سونو قال إن الأغنية جاهزة بس مفيش ملف صوت.*',
   'token-stale': '*⚠️ الأغاني مشغولة دلوقتي، جرّب بعد شوية.*',
+  captcha: '*🎵 الأغاني واقفة مؤقتًا من سونو، بترجع تاني بعد شوية.*',
   instrumental: '*⚠️ سونو رجّع موسيقى من غير كلام المرة دي. جرب تاني ووصف الأغنية أوضح (نوعها ومزاجها).*',
 };
 
@@ -122,8 +123,11 @@ const handler = async (m, { conn, text }) => {
     await delNote();
     /* أي مشكلة توكن/صلاحية (٤٠١/٤٠٣/توكن بايظ) بتطلع للمستخدم كرسالة واحدة بسيطة،
        مش تفاصيل داخلية عن التوكن أو الحسابات. التفاصيل بتتسجل في اللوج بس. */
-    const authish = ['unauthorized', 'token-stale'].includes(String(e?.code || '')) || /\b(401|403)\b|token|auth|session/i.test(String(e?.message || ''));
-    const msg = authish ? MESSAGES.unauthorized : (MESSAGES[e?.code] || '*❌ حصلت مشكلة وأنا بعمل الأغنية على سونو. جرب تاني.*');
+    const code = String(e?.code || '');
+    const authish = ['unauthorized', 'token-stale'].includes(code) || /\b(401|403)\b|token|auth|session/i.test(String(e?.message || ''));
+    const msg = code === 'captcha'
+      ? MESSAGES.captcha
+      : (authish ? MESSAGES.unauthorized : (MESSAGES[code] || '*❌ حصلت مشكلة وأنا بعمل الأغنية على سونو. جرب تاني.*'));
     try { await m.reply(msg); } catch {}
   }
 };
